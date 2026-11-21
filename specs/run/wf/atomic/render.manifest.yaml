@@ -13,7 +13,7 @@ variables:
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   CLIENT: 'ao-fleet'  # The GUIs' login client
   FORMAT: 'yaml'  # The format: yaml (terraform: not built yet)
-  FILE: ''  # Write it to this file instead of standard output
+  FILE: ''  # Write it to this file (empty = standard output)
   PROFILE: 'keycloak'  # The driver profile
   REALM: 'ao'  # The realm
   URI: ''  # A redirect address of the login client (repeatable)

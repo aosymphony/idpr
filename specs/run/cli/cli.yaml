@@ -60,12 +60,14 @@ commands:
           token-env:
             help: |-
               Read the provider's token from this environment variable
+              (empty = no variable: the AO session, or --token-file)
             type: string
             value: VAR
           token-file:
             help: |-
               Read the provider's token from this file (`-`: standard
-              input)
+              input; empty = no token file: the AO session, or
+              --token-env)
             type: path
             value: FILE
       token:
@@ -117,12 +119,14 @@ commands:
           token-env:
             help: |-
               Read the provider's token from this environment variable
+              (empty = no variable: the AO session, or --token-file)
             type: string
             value: VAR
           token-file:
             help: |-
               Read the provider's token from this file (`-`: standard
-              input)
+              input; empty = no token file: the AO session, or
+              --token-env)
             type: path
             value: FILE
   diff:
@@ -242,7 +246,7 @@ commands:
             - terraform
           out:
             help: |-
-              Write it to this file instead of standard output
+              Write it to this file (empty = standard output)
             type: path
             value: FILE
           profile:
@@ -445,12 +449,14 @@ commands:
           token-env:
             help: |-
               Read the provider's token from this environment variable
+              (empty = no variable: the AO session, or --token-file)
             type: string
             value: VAR
           token-file:
             help: |-
               Read the provider's token from this file (`-`: standard
-              input)
+              input; empty = no token file: the AO session, or
+              --token-env)
             type: path
             value: FILE
       config:
@@ -497,12 +503,14 @@ commands:
           token-env:
             help: |-
               Read the provider's token from this environment variable
+              (empty = no variable: the AO session, or --token-file)
             type: string
             value: VAR
           token-file:
             help: |-
               Read the provider's token from this file (`-`: standard
-              input)
+              input; empty = no token file: the AO session, or
+              --token-env)
             type: path
             value: FILE
       profile:

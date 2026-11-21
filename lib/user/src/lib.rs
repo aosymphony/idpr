@@ -69,7 +69,7 @@ pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<Estate
         [] => {
             return Err(IdntError::Config(match name {
                 Some(n) => format!("no provider '{n}' in the identity file"),
-                None => "the identity file has no keycloak provider — name one (`provider:` in idnt's configuration, or --provider)".into(),
+                None => format!("the identity file has no keycloak provider — name one (`provider:` in {}'s configuration, or --provider)", idnt_core::FAMILY),
             }))
         }
         _ => return Err(IdntError::Config("the identity file has several keycloak providers — name one (`provider:` or --provider)".into())),
@@ -96,7 +96,7 @@ pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<Estate
             ca_file: o.ca_file.clone(),
             enabled: p.enabled,
         }),
-        other => Err(IdntError::NotBuilt(format!("provider '{}' is of kind {} — its idnt profile is not built (keycloak is)", p.name, kind_name(other)))),
+        other => Err(IdntError::NotBuilt(format!("provider '{}' is of kind {} — its {} profile is not built (keycloak is)", p.name, kind_name(other), idnt_core::FAMILY))),
     }
 }
 

@@ -12,10 +12,10 @@ Exit 0: valid (the verified claims\*(Aq summary is shown, never the token); exit
 .SH OPTIONS
 .TP
 \fB\-\-token\-file\fR \fI<FILE>\fR
-Read the provider\*(Aqs token from this file (`\-`: standard input)
+Read the provider\*(Aqs token from this file (`\-`: standard input; empty = no token file: the AO session, or \-\-token\-env)
 .TP
 \fB\-\-token\-env\fR \fI<VAR>\fR
-Read the provider\*(Aqs token from this environment variable
+Read the provider\*(Aqs token from this environment variable (empty = no variable: the AO session, or \-\-token\-file)
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)

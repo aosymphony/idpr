@@ -50,10 +50,12 @@ struct Cli {
 /// Where a provider's token comes from — never the command line itself.
 #[derive(clap::Args, Clone, Default)]
 struct TokenSource {
-    /// Read the provider's token from this file (`-`: standard input).
+    /// Read the provider's token from this file (`-`: standard input;
+    /// empty = no token file: the AO session, or --token-env).
     #[arg(long, value_name = "FILE")]
     token_file: Option<PathBuf>,
-    /// Read the provider's token from this environment variable.
+    /// Read the provider's token from this environment variable (empty =
+    /// no variable: the AO session, or --token-file).
     #[arg(long, value_name = "VAR")]
     token_env: Option<String>,
     /// The identity file's provider whose token it is (default: idnt's
@@ -243,7 +245,7 @@ enum RenderCmd {
         /// The format: yaml (terraform: not built yet).
         #[arg(long, default_value = "yaml", value_parser = ["yaml", "terraform"])]
         format: String,
-        /// Write it to this file instead of standard output.
+        /// Write it to this file (empty = standard output).
         #[arg(long, value_name = "FILE")]
         out: Option<PathBuf>,
     },

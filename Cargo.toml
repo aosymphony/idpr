@@ -1,0 +1,60 @@
+# Workspace of the family `idnt` — identity: the layer between AO's services
+# and the identity provider an estate runs (Keycloak today; iris, Entra ID,
+# ZITADEL, a generic OpenID Connect provider later). It turns a provider's
+# token or an AO session into one AO principal, maps the provider's report of
+# authentication strength to AO assurance levels (AAL1–3), holds the
+# per-action requirements with their step-up answer, and renders AO's
+# footprint in the provider (the manifest).
+#
+# The accounts, the provider logins, the subject links and AO's own sessions
+# stay op/user's (user-lib); idnt reads them (lib/user) and adds the parts
+# op/user does not have.
+#
+# Cross-repo deps resolve via git tags; local co-dev overrides live in the
+# gitignored .cargo/config.toml [patch] blocks.
+[workspace]
+resolver = "2"
+members = ["lib/core", "lib/oidc", "lib/axum", "lib/user", "cli"]
+
+[workspace.package]
+version      = "1.0.0"
+edition      = "2021"
+rust-version = "1.94.1"
+license      = "Proprietary"
+authors      = ["AOmation GmbH <info@aomation.de>"]
+readme       = "README.md"
+
+[workspace.dependencies]
+idnt-core    = { path = "lib/core" }
+idnt-oidc    = { path = "lib/oidc" }
+idnt-user    = { path = "lib/user" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.83", features = ["clap-bridge"] }
+user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.0.83" }
+async-trait  = "0.1"
+axum         = "0.7"
+clap         = { version = "4", features = ["derive", "env", "string"] }
+clap_mangen  = "0.2"
+jsonwebtoken = "9.3"
+regex        = "1"
+reqwest      = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde        = { version = "1", features = ["derive"] }
+serde_json   = "1"
+serde_yaml   = "0.9"
+thiserror    = "2"
+time         = { version = "0.3", features = ["serde", "formatting", "parsing"] }
+tokio        = { version = "1", features = ["sync", "time", "macros", "rt-multi-thread", "net"] }
+tower        = { version = "0.5", features = ["util"] }
+tempfile     = "3"
+
+# PBKDF2 at debug opt-level makes a session check in a test take seconds;
+# the hashing crates are optimised even in dev builds (as in ao-user).
+[profile.dev.package.user-lib]
+opt-level = 3
+[profile.dev.package.pbkdf2]
+opt-level = 3
+[profile.dev.package.sha2]
+opt-level = 3
+[profile.dev.package.hmac]
+opt-level = 3
+[profile.dev.package.digest]
+opt-level = 3

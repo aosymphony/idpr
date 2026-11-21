@@ -1,0 +1,23 @@
+[package]
+name = "idnt-user"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idnt over op/user: an AO session → the AO principal, op/user's subject links as idnt's link table (read only), and the identity file's provider as idnt's issuer, client and audience"
+publish = false
+
+[dependencies]
+idnt-core.workspace = true
+user-lib.workspace = true
+async-trait.workspace = true
+serde_json.workspace = true
+time.workspace = true
+toml = "0.8"
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true
+data-encoding = "2"

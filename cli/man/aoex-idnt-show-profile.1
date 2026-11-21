@@ -1,0 +1,19 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-show-profile 1  "aoex-idnt-show-profile " 
+.SH NAME
+aoex\-idnt\-show\-profile \- Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
+.SH SYNOPSIS
+\fBaoex\-idnt\-show\-profile\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fINAME\fR> 
+.SH DESCRIPTION
+Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
+.SH OPTIONS
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.TP
+<\fINAME\fR>
+The profile (`aoex idnt list profiles`): keycloak, iris, entra, zitadel, generic\-oidc, saml

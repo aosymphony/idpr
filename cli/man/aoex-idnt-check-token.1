@@ -1,0 +1,36 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-check-token 1  "aoex-idnt-check-token " 
+.SH NAME
+aoex\-idnt\-check\-token \- Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
+.SH SYNOPSIS
+\fBaoex\-idnt\-check\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-issuer\fR] [\fB\-\-audience\fR] [\fB\-\-ca\-file\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s.
+.PP
+Exit 0: valid (the verified claims\*(Aq summary is shown, never the token); exit 1: refused, with the rule it broke.
+.SH OPTIONS
+.TP
+\fB\-\-token\-file\fR \fI<FILE>\fR
+Read the provider\*(Aqs token from this file (`\-`: standard input)
+.TP
+\fB\-\-token\-env\fR \fI<VAR>\fR
+Read the provider\*(Aqs token from this environment variable
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)
+.TP
+\fB\-\-issuer\fR \fI<URL>\fR
+The issuer (default: the provider\*(Aqs)
+.TP
+\fB\-\-audience\fR \fI<AUDIENCE>\fR
+The audience the token must carry (default: idnt\*(Aqs configured audience, else the provider\*(Aqs client id)
+.TP
+\fB\-\-ca\-file\fR \fI<FILE>\fR
+A PEM bundle of the provider\*(Aqs private CA (default: the provider\*(Aqs `ca_file`)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

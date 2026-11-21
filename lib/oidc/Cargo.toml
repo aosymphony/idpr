@@ -1,0 +1,25 @@
+[package]
+name = "idnt-oidc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idnt — the OpenID Connect relying party of AO's services: discovery (issuer exact), the provider's keys cached by their HTTP cache headers with one rate-limited refresh on an unknown key id, and the token rules (algorithm allowlist, issuer and audience exact, ±60 s skew); a token → the AO principal"
+publish = false
+
+[dependencies]
+idnt-core.workspace = true
+async-trait.workspace = true
+base64 = "0.22"
+jsonwebtoken.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tokio = { workspace = true, features = ["test-util"] }

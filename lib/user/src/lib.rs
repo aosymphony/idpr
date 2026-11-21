@@ -1,0 +1,295 @@
+//! # idnt-user — idnt over op/user's account plane
+//!
+//! op/user holds the accounts, the provider logins, the subject links and
+//! AO's own sessions; idnt does not repeat them. This crate reads them:
+//!
+//! - [`AoSessionResolver`]: an AO session token (`aoex user login`, the
+//!   GUI's session) → the AO principal. An AO session records no
+//!   authentication methods, so its assurance is AAL1 with the login's
+//!   time — never guessed upwards (proposal P1 in docs/md/plans.md: op/user
+//!   keeps `acr`/`amr` of each login in the session record).
+//! - [`UserLinkStore`]: op/user's `external` table (account → provider +
+//!   subject, `users.toml`) as idnt's link table — read only; the link is
+//!   made by op/user at the first login or a directory sync.
+//! - [`EstateProvider`]: the identity file's provider (`identity.yaml`) as
+//!   idnt's issuer, client and audience.
+
+use std::path::{Path, PathBuf};
+
+use async_trait::async_trait;
+use idnt_core::{
+    AoPrincipal, AoUserId, Assurance, ExternalSubject, IdntError, IdpKind, LinkOutcome, LinkStore, PrincipalKind, PrincipalResolver, Result, SessionRef, SessionSource, TenantId,
+};
+use time::OffsetDateTime;
+use user_lib::identity::ProviderKind;
+use user_lib::{Auth, IdentityFile, UserStore};
+
+/// The issuer of a local AO account's subject.
+pub const AO_ISSUER: &str = "ao";
+
+/// op/user's account store: `AO_USERS_FILE`, else `$AO_DATA/ao/users.toml`
+/// (the rule of `user_lib::Auth::new`).
+pub fn users_file() -> PathBuf {
+    std::env::var("AO_USERS_FILE").ok().filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
+        PathBuf::from(std::env::var("AO_DATA").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "/dat/ao".into())).join("ao").join("users.toml")
+    })
+}
+
+/// The account store, read (missing: empty).
+pub fn read_store(path: &Path) -> Result<UserStore> {
+    match std::fs::read_to_string(path) {
+        Ok(t) => toml::from_str(&t).map_err(|e| IdntError::Config(format!("{}: {e}", path.display()))),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UserStore::default()),
+        Err(e) => Err(IdntError::Config(format!("{}: {e}", path.display()))),
+    }
+}
+
+/// The identity file's provider idnt checks tokens of.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EstateProvider {
+    pub name: String,
+    pub kind: IdpKind,
+    pub issuer: String,
+    pub client_id: String,
+    /// the audience a token must carry (the provider's `audience`, else the client id)
+    pub audience: String,
+    pub ca_file: Option<PathBuf>,
+    pub enabled: bool,
+}
+
+/// The provider named, or — none named — the identity file's only
+/// Keycloak provider.
+pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<EstateProvider> {
+    let pick: Vec<_> = match name {
+        Some(n) => file.providers.iter().filter(|p| p.name == n).collect(),
+        None => file.providers.iter().filter(|p| matches!(p.kind, ProviderKind::Keycloak(_))).collect(),
+    };
+    let p = match pick.as_slice() {
+        [p] => *p,
+        [] => {
+            return Err(IdntError::Config(match name {
+                Some(n) => format!("no provider '{n}' in the identity file"),
+                None => "the identity file has no keycloak provider — name one (`provider:` in idnt's configuration, or --provider)".into(),
+            }))
+        }
+        _ => return Err(IdntError::Config("the identity file has several keycloak providers — name one (`provider:` or --provider)".into())),
+    };
+    match &p.kind {
+        ProviderKind::Keycloak(k) => {
+            let kc = k.resolve().map_err(|e| IdntError::Config(format!("provider '{}': {e}", p.name)))?;
+            Ok(EstateProvider {
+                name: p.name.clone(),
+                kind: IdpKind::Keycloak,
+                issuer: kc.issuer(),
+                audience: kc.audience.clone().unwrap_or_else(|| kc.client_id.clone()),
+                client_id: kc.client_id,
+                ca_file: kc.ca_file,
+                enabled: p.enabled,
+            })
+        }
+        ProviderKind::Oidc(o) => Ok(EstateProvider {
+            name: p.name.clone(),
+            kind: IdpKind::GenericOidc,
+            issuer: o.issuer.clone(),
+            client_id: o.client_id.clone(),
+            audience: o.client_id.clone(),
+            ca_file: o.ca_file.clone(),
+            enabled: p.enabled,
+        }),
+        other => Err(IdntError::NotBuilt(format!("provider '{}' is of kind {} — its idnt profile is not built (keycloak is)", p.name, kind_name(other)))),
+    }
+}
+
+fn kind_name(k: &ProviderKind) -> String {
+    serde_json::to_value(k).ok().and_then(|v| v.get("kind").and_then(|k| k.as_str()).map(str::to_string)).unwrap_or_else(|| "?".into())
+}
+
+/// The providers whose issuer is `issuer`.
+fn providers_of(file: &IdentityFile, issuer: &str) -> Vec<String> {
+    file.providers
+        .iter()
+        .filter(|p| match &p.kind {
+            ProviderKind::Keycloak(k) => k.resolve().is_ok_and(|kc| kc.issuer().trim_end_matches('/') == issuer.trim_end_matches('/')),
+            ProviderKind::Oidc(o) => o.issuer.trim_end_matches('/') == issuer.trim_end_matches('/'),
+            _ => false,
+        })
+        .map(|p| p.name.clone())
+        .collect()
+}
+
+/// op/user's subject links as idnt's link table (read only).
+pub struct UserLinkStore {
+    pub users_file: PathBuf,
+    pub identity: IdentityFile,
+}
+
+#[async_trait]
+impl LinkStore for UserLinkStore {
+    async fn resolve(&self, _tenant: &TenantId, subject: &ExternalSubject, username: &str) -> Result<LinkOutcome> {
+        let names = providers_of(&self.identity, &subject.issuer);
+        if names.is_empty() {
+            return Err(IdntError::Link(format!("no provider of the identity file has the issuer {}", subject.issuer)));
+        }
+        let st = read_store(&self.users_file)?;
+        if let Some((name, l)) = st.external.iter().find(|(_, l)| names.contains(&l.provider) && !l.subject.is_empty() && l.subject == subject.sub) {
+            if l.disabled {
+                return Err(IdntError::Link(format!("'{name}' is disabled here ({})", l.disabled_why)));
+            }
+            return Ok(LinkOutcome::Linked(AoUserId(name.clone())));
+        }
+        // the rules of op/user's login: no service account, no local name, one provider and one subject per account
+        if st.services.iter().any(|s| s.name == username) {
+            return Err(IdntError::Link(format!("'{username}' is a service account here — a provider's token cannot reach it")));
+        }
+        match st.external.get(username) {
+            None if st.users.iter().any(|u| u.name == username) => Err(IdntError::Link(format!("a local account '{username}' exists — a provider's subject cannot act as it"))),
+            Some(l) if !names.contains(&l.provider) => Err(IdntError::Link(format!("'{username}' is proven by '{}'", l.provider))),
+            Some(l) if !l.subject.is_empty() => Err(IdntError::Link(format!("'{username}' is bound to another subject at '{}'", l.provider))),
+            _ => Ok(LinkOutcome::FirstLogin(AoUserId(username.to_string()))),
+        }
+    }
+}
+
+/// AO's own sessions → the principal.
+pub struct AoSessionResolver {
+    pub auth: Auth,
+    pub users_file: PathBuf,
+    pub identity: Option<IdentityFile>,
+}
+
+impl AoSessionResolver {
+    /// Over op/user's store at its usual places (`AO_USERS_FILE` /
+    /// `$AO_DATA/ao/users.toml`, `AO_ROLES_FILE`, `AO_IDENTITY_FILE`).
+    pub fn from_env() -> Self {
+        let users = users_file();
+        let identity_path = user_lib::default_identity_path();
+        let auth = Auth::with_paths(users.clone(), user_lib::default_roles_path()).with_identity_file(identity_path.clone());
+        let identity = IdentityFile::load(&identity_path).ok();
+        AoSessionResolver { auth, users_file: users, identity }
+    }
+
+    fn principal(&self, token: &str) -> Result<AoPrincipal> {
+        let info = self.auth.session_info(token).ok_or_else(|| IdntError::Time("the AO session is not valid (ended, idle too long, or logged out) — `aoex user login`".into()))?;
+        let st = read_store(&self.users_file)?;
+        let provider = self.auth.session_provider(token);
+        let subject = match (&provider, st.external.get(&info.user)) {
+            (Some(p), Some(l)) if !l.subject.is_empty() => {
+                let issuer = self.identity.as_ref().and_then(|f| estate_provider(f, Some(p)).ok()).map(|e| e.issuer).unwrap_or_else(|| p.clone());
+                ExternalSubject { issuer, sub: l.subject.clone() }
+            }
+            _ => ExternalSubject { issuer: AO_ISSUER.into(), sub: info.user.clone() },
+        };
+        let groups = st.users.iter().find(|u| u.name == info.user).map(|u| u.groups.clone()).unwrap_or_default();
+        let kind = if self.auth.is_service(&info.user) { PrincipalKind::Service } else { PrincipalKind::Person };
+        let mut assurance = Assurance::floor();
+        assurance.auth_time = OffsetDateTime::from_unix_timestamp(info.logged_in as i64).ok();
+        assurance.raw.reasoning = "an AO session records no authentication methods → aal1".into();
+        Ok(AoPrincipal {
+            id: AoUserId(info.user.clone()),
+            tenant: TenantId::default(),
+            kind,
+            subject,
+            username: info.user,
+            email: None,
+            display_name: None,
+            groups,
+            idp_roles: Vec::new(),
+            assurance,
+            session: SessionRef {
+                source: SessionSource::AoSession,
+                id: self.auth.session_id(token).unwrap_or_default(),
+                provider,
+                expires: OffsetDateTime::from_unix_timestamp(info.expires as i64).ok(),
+            },
+        })
+    }
+}
+
+#[async_trait]
+impl PrincipalResolver for AoSessionResolver {
+    async fn resolve(&self, bearer: &str) -> Result<AoPrincipal> {
+        // an AO session is `<payload>.<signature>`; a JWT (two dots) is not this resolver's
+        if bearer.matches('.').count() != 1 {
+            return Err(IdntError::NoCredential);
+        }
+        self.principal(bearer)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn identity(dir: &Path) -> IdentityFile {
+        let p = dir.join("identity.yaml");
+        std::fs::write(
+            &p,
+            "providers:\n  - name: kc\n    kind: keycloak\n    base_url: https://kc.test\n    realm: ao\n    client_id: ao-fleet\n    client_secret_env: KC_SECRET_UNUSED\n",
+        )
+        .unwrap();
+        IdentityFile::load(&p).unwrap()
+    }
+
+    #[test]
+    fn the_estates_keycloak_provider() {
+        let d = tempfile::tempdir().unwrap();
+        let f = identity(d.path());
+        let e = estate_provider(&f, None).unwrap();
+        assert_eq!(e.issuer, "https://kc.test/realms/ao");
+        assert_eq!(e.audience, "ao-fleet");
+        assert_eq!(e.kind, IdpKind::Keycloak);
+        assert!(estate_provider(&f, Some("nope")).is_err());
+    }
+
+    #[tokio::test]
+    async fn links_are_read_from_the_account_store() {
+        let d = tempfile::tempdir().unwrap();
+        let users = d.path().join("users.toml");
+        std::fs::write(
+            &users,
+            "[[users]]\nname = \"anna\"\npassword = \"\"\ntotp = \"\"\n[[users]]\nname = \"aobreakglass\"\npassword = \"x\"\ntotp = \"\"\n[external.anna]\nprovider = \"kc\"\nsubject = \"f81d\"\n",
+        )
+        .unwrap();
+        let s = UserLinkStore { users_file: users, identity: identity(d.path()) };
+        let t = TenantId::default();
+        let sub = |s: &str| ExternalSubject { issuer: "https://kc.test/realms/ao".into(), sub: s.into() };
+        assert_eq!(s.resolve(&t, &sub("f81d"), "renamed").await.unwrap(), LinkOutcome::Linked(AoUserId("anna".into())));
+        assert_eq!(s.resolve(&t, &sub("new"), "bert").await.unwrap(), LinkOutcome::FirstLogin(AoUserId("bert".into())));
+        // a local account's name is never taken over; a bound account is not taken by another subject
+        assert!(s.resolve(&t, &sub("x"), "aobreakglass").await.is_err());
+        assert!(s.resolve(&t, &sub("other"), "anna").await.is_err());
+        // an issuer the identity file does not know
+        let foreign = ExternalSubject { issuer: "https://evil.test/realms/ao".into(), sub: "f81d".into() };
+        assert!(s.resolve(&t, &foreign, "anna").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn an_ao_session_is_the_principal() {
+        let d = tempfile::tempdir().unwrap();
+        let users = d.path().join("users.toml");
+        let auth = Auth::with_paths(users.clone(), d.path().join("roles.yaml"));
+        let (totp, _) = auth.register("root", "root-local-pw-1", &[], None).unwrap();
+        let user_lib::LoginStep::Challenge(ch) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("a challenge") };
+        let step = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 30;
+        let code = user_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step);
+        let token = auth.mfa(&ch, &code).unwrap().0;
+        let r = AoSessionResolver { auth: Auth::with_paths(users.clone(), d.path().join("roles.yaml")), users_file: users, identity: None };
+        let p = r.resolve(&token).await.unwrap();
+        assert_eq!(p.id.0, "root");
+        assert_eq!(p.kind, PrincipalKind::Person);
+        assert_eq!(p.subject.issuer, AO_ISSUER);
+        assert_eq!(p.session.source, SessionSource::AoSession);
+        // no methods recorded → aal1, with the login's time
+        assert_eq!(p.assurance.level, idnt_core::AssuranceLevel::Aal1);
+        assert!(p.assurance.auth_time.is_some());
+        assert!(!p.session.id.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_jwt_is_not_an_ao_session() {
+        let d = tempfile::tempdir().unwrap();
+        let r = AoSessionResolver { auth: Auth::with_paths(d.path().join("users.toml"), d.path().join("roles.yaml")), users_file: d.path().join("users.toml"), identity: None };
+        assert_eq!(r.resolve("a.b.c").await.unwrap_err(), IdntError::NoCredential);
+        assert!(matches!(r.resolve("forged.sig").await, Err(IdntError::Time(_))));
+    }
+}

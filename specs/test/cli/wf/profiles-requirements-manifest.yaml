@@ -1,0 +1,63 @@
+# AO workflow — scenario: profiles-requirements-manifest
+#
+# WHAT IDNT KNOWS WITHOUT A PROVIDER, in a scratch estate (AO_HOME and AO_DATA
+# under the case's own directory — never the operator's): the driver profiles
+# (keycloak built, the others with their phase), the per-action requirements
+# (built-in, raised by the estate's configuration; a lowering one refused), the
+# Keycloak profile, the manifest of AO's footprint (yaml; terraform and `diff
+# manifest` not built yet, exit 2).
+name: profiles-requirements-manifest
+description: |-
+  Scenario: list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2).
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: profiles
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e;
+    aoex idnt list profiles > "${WORK}/profiles.txt";
+    grep -Eq '^keycloak +yes' "${WORK}/profiles.txt";
+    grep -Eq '^entra +no +phase 1' "${WORK}/profiles.txt";
+    aoex idnt show profile keycloak > "${WORK}/kc.txt";
+    grep -q 'realm_access.roles' "${WORK}/kc.txt";
+    grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt";
+    rc=0; aoex idnt show profile okta 2> "${WORK}/okta.err" || rc=$?; test "$rc" -eq 1
+- name: requirements-raised-never-lowered
+  depends_on: [profiles]
+  command: >-
+    set -e;
+    aoex idnt list requirements > "${WORK}/req.txt";
+    grep -Eq '^prot.keys.rotate +aal3 +5m' "${WORK}/req.txt";
+    grep -Eq '^default +aal2' "${WORK}/req.txt";
+    printf '%s\n' 'actions:' '  actions: { "proj.read": { min: aal2 } }' '  default: { min: aal2 }' > "${AO_HOME}/config/idnt/idnt.yaml";
+    aoex idnt list requirements > "${WORK}/raised.txt";
+    grep -Eq '^proj.read +aal2' "${WORK}/raised.txt";
+    printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idnt/idnt.yaml";
+    rc=0; aoex idnt list requirements 2> "${WORK}/lowered.err" || rc=$?;
+    test "$rc" -eq 1 && grep -q 'only raise' "${WORK}/lowered.err";
+    rm -f "${AO_HOME}/config/idnt/idnt.yaml"
+- name: the-manifest
+  depends_on: [requirements-raised-never-lowered]
+  command: >-
+    set -e;
+    aoex idnt render manifest --redirect 'https://ao.example.org/*' --out "${WORK}/manifest.yaml";
+    grep -q '^realm: ao' "${WORK}/manifest.yaml";
+    grep -q 'included.client.audience: ao-fleet' "${WORK}/manifest.yaml";
+    grep -q 'https://ao.example.org/\*' "${WORK}/manifest.yaml";
+    rc=0; aoex idnt render manifest --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
+    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 2 && grep -q 'not built yet' "${WORK}/diff.err"

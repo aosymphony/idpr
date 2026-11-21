@@ -1,0 +1,33 @@
+[package]
+name = "aoex-idnt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "aoex idnt — identity: show principal | assurance | profile | config, check token | assurance, list requirements | profiles, render | diff manifest"
+publish = false
+
+[[bin]]
+name = "aoex-idnt"
+path = "src/main.rs"
+
+[dependencies]
+idnt-core.workspace = true
+idnt-oidc.workspace = true
+idnt-user.workspace = true
+# THE FLEET POLICY (set | get policy, --policy P) and the REST API (`aoex idnt serve`)
+command-spec = { workspace = true, features = ["rest"] }
+user-lib.workspace = true
+clap.workspace = true
+clap_mangen.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+time.workspace = true
+tokio.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+jsonwebtoken.workspace = true
+axum.workspace = true

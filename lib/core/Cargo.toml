@@ -1,0 +1,24 @@
+[package]
+name = "idnt-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idnt — the AO principal, assurance levels (AAL1–3) and authentication methods, the driver/mapper/manager traits, claim mapping profiles, the per-action requirements with their step-up answer, and the manifest model"
+publish = false
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+thiserror.workspace = true
+time.workspace = true
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio.workspace = true

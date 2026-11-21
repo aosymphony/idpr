@@ -1,0 +1,41 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-render-manifest 1  "aoex-idnt-render-manifest " 
+.SH NAME
+aoex\-idnt\-render\-manifest \- Render AO\*(Aqs footprint in the identity provider: its clients with redirect addresses and flows, its roles, the claim mappers, the step\-up levels — for the provider\*(Aqs team (nothing is changed in the provider)
+.SH SYNOPSIS
+\fBaoex\-idnt\-render\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-format\fR] [\fB\-\-out\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Render AO\*(Aqs footprint in the identity provider: its clients with redirect addresses and flows, its roles, the claim mappers, the step\-up levels — for the provider\*(Aqs team (nothing is changed in the provider)
+.SH OPTIONS
+.TP
+\fB\-\-profile\fR \fI<PROFILE>\fR [default: keycloak]
+The driver profile
+.TP
+\fB\-\-realm\fR \fI<REALM>\fR [default: ao]
+The realm
+.TP
+\fB\-\-client\fR \fI<CLIENT>\fR [default: ao\-fleet]
+The GUIs\*(Aq login client
+.TP
+\fB\-\-redirect\fR \fI<URI>\fR
+A redirect address of the login client (repeatable)
+.TP
+\fB\-\-format\fR \fI<FORMAT>\fR [default: yaml]
+The format: yaml (terraform: not built yet)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+yaml
+.IP \(bu 2
+terraform
+.RE
+.TP
+\fB\-\-out\fR \fI<FILE>\fR
+Write it to this file instead of standard output
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

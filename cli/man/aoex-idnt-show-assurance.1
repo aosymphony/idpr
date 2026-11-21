@@ -1,0 +1,27 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-show-assurance 1  "aoex-idnt-show-assurance " 
+.SH NAME
+aoex\-idnt\-show\-assurance \- Show the caller\*(Aqs assurance: the level (aal1–3), the methods, when they authenticated, and the provider\*(Aqs own words
+.SH SYNOPSIS
+\fBaoex\-idnt\-show\-assurance\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Show the caller\*(Aqs assurance: the level (aal1–3), the methods, when they authenticated, and the provider\*(Aqs own words.
+.PP
+An unknown or unverifiable strength is aal1 — never guessed upwards.
+.SH OPTIONS
+.TP
+\fB\-\-token\-file\fR \fI<FILE>\fR
+Read the provider\*(Aqs token from this file (`\-`: standard input)
+.TP
+\fB\-\-token\-env\fR \fI<VAR>\fR
+Read the provider\*(Aqs token from this environment variable
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

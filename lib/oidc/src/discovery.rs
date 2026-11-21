@@ -1,0 +1,100 @@
+//! The issuer's discovery document.
+
+use std::path::Path;
+use std::time::Duration;
+
+use idnt_core::{IdntError, Result};
+use serde_json::Value;
+
+/// The parts of the discovery document idnt uses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Discovery {
+    pub issuer: String,
+    pub jwks_uri: String,
+    pub authorization_endpoint: Option<String>,
+    pub token_endpoint: Option<String>,
+    pub device_authorization_endpoint: Option<String>,
+    pub end_session_endpoint: Option<String>,
+    pub acr_values_supported: Vec<String>,
+}
+
+impl Discovery {
+    /// The document's fields; its issuer must be `issuer` exactly.
+    pub fn from_json(issuer: &str, d: &Value) -> Result<Discovery> {
+        let s = |k: &str| d.get(k).and_then(Value::as_str).map(str::to_string);
+        let got = s("issuer").ok_or_else(|| IdntError::Provider("the discovery document has no issuer".into()))?;
+        if got != issuer {
+            return Err(IdntError::WrongIssuer { got, want: issuer.to_string() });
+        }
+        let jwks_uri = s("jwks_uri").ok_or_else(|| IdntError::Provider("the discovery document has no jwks_uri".into()))?;
+        let list = |k: &str| d.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default();
+        Ok(Discovery {
+            issuer: got,
+            jwks_uri,
+            authorization_endpoint: s("authorization_endpoint"),
+            token_endpoint: s("token_endpoint"),
+            device_authorization_endpoint: s("device_authorization_endpoint"),
+            end_session_endpoint: s("end_session_endpoint"),
+            acr_values_supported: list("acr_values_supported"),
+        })
+    }
+}
+
+/// An HTTP client: the system's roots plus a private CA (PEM) when named;
+/// https only, except to the loopback (a test, a provider on this host).
+pub fn http_client(ca_file: Option<&Path>, timeout: Duration) -> Result<reqwest::Client> {
+    let mut b = reqwest::Client::builder().timeout(timeout).user_agent("ao-identity").redirect(reqwest::redirect::Policy::none());
+    if let Some(ca) = ca_file {
+        let pem = std::fs::read(ca).map_err(|e| IdntError::Config(format!("ca_file {}: {e}", ca.display())))?;
+        for c in reqwest::Certificate::from_pem_bundle(&pem).map_err(|e| IdntError::Config(format!("ca_file {}: {e}", ca.display())))? {
+            b = b.add_root_certificate(c);
+        }
+    }
+    b.build().map_err(|e| IdntError::Config(e.to_string()))
+}
+
+/// Refuse plain http off the loopback.
+pub(crate) fn check_url(url: &str) -> Result<()> {
+    let u = reqwest::Url::parse(url).map_err(|e| IdntError::Config(format!("{url}: {e}")))?;
+    let loopback = matches!(u.host_str(), Some("127.0.0.1" | "localhost" | "[::1]" | "::1"));
+    if u.scheme() == "https" || (u.scheme() == "http" && loopback) {
+        Ok(())
+    } else {
+        Err(IdntError::Config(format!("{url}: https only (plain http only to the loopback)")))
+    }
+}
+
+/// THE DISCOVERY of an issuer (`<issuer>/.well-known/openid-configuration`).
+pub async fn discover(client: &reqwest::Client, issuer: &str) -> Result<Discovery> {
+    let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
+    check_url(&url)?;
+    let r = client.get(&url).send().await.map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+    if !r.status().is_success() {
+        return Err(IdntError::Provider(format!("{url} answered {}", r.status())));
+    }
+    let d: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+    let disc = Discovery::from_json(issuer, &d)?;
+    check_url(&disc.jwks_uri)?;
+    Ok(disc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn the_issuer_must_match_exactly() {
+        let d = json!({"issuer": "https://kc/realms/ao/", "jwks_uri": "https://kc/certs"});
+        assert!(matches!(Discovery::from_json("https://kc/realms/ao", &d), Err(IdntError::WrongIssuer { .. })));
+        let d = json!({"issuer": "https://kc/realms/ao", "jwks_uri": "https://kc/certs", "acr_values_supported": ["0", "1"]});
+        assert_eq!(Discovery::from_json("https://kc/realms/ao", &d).unwrap().acr_values_supported, vec!["0", "1"]);
+    }
+
+    #[test]
+    fn https_only_off_the_loopback() {
+        assert!(check_url("https://kc.example/x").is_ok());
+        assert!(check_url("http://127.0.0.1:8080/x").is_ok());
+        assert!(check_url("http://kc.example/x").is_err());
+    }
+}

@@ -1,0 +1,2 @@
+TEST-ONLY keys of the idnt-oidc tests (generated with openssl for these tests; never used anywhere else).
+rsa1, rsa2: RSA 2048 (RS256/PS256); ec1: P-256 (ES256); ed1: Ed25519 (EdDSA). *.jwk.json: the public keys as JWKs.

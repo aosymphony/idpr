@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt 1  "aoex-idnt 1.0.0" 
+.SH NAME
+aoex\-idnt \- Identity: the caller as AO services see them, their assurance level, the per\-action requirements, and AO\*(Aqs footprint in the identity provider
+.SH SYNOPSIS
+\fBaoex idnt\fR [\fB\-h\fR|\fB\-\-help\fR] [\fB\-V\fR|\fB\-\-version\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Identity: the caller as AO services see them, their assurance level, the per\-action requirements, and AO\*(Aqs footprint in the identity provider.
+.PP
+The provider sits behind op/user\*(Aqs identity file (`$AO_HOME/config/identity.yaml`); idnt\*(Aqs own configuration (`$AO_HOME/config/idnt/idnt.yaml`) names which provider\*(Aqs tokens are accepted and raises the per\-action requirements.
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)
+.TP
+\fB\-V\fR, \fB\-\-version\fR
+Print version
+.SH SUBCOMMANDS
+.TP
+aoex\-idnt\-show(1)
+Show: principal — the caller; assurance — their level; profile — a driver profile; config — idnt\*(Aqs configuration
+.TP
+aoex\-idnt\-check(1)
+Check: token — a provider\*(Aqs token against the rules; assurance — an action\*(Aqs requirement
+.TP
+aoex\-idnt\-list(1)
+List: requirements — per action; profiles — the driver profiles
+.TP
+aoex\-idnt\-render(1)
+Render: manifest — AO\*(Aqs footprint in the identity provider
+.TP
+aoex\-idnt\-diff(1)
+Compare: manifest — the provider against the manifest (not built yet)
+.TP
+aoex\-idnt\-set(1)
+Set a parameter policy (`set policy`)
+.TP
+aoex\-idnt\-get(1)
+Show the stored parameter policies (`get policy`)
+.SH VERSION
+v1.0.0

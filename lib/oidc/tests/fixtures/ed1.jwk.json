@@ -1,0 +1,8 @@
+{
+ "kty": "OKP",
+ "kid": "ed1",
+ "use": "sig",
+ "alg": "EdDSA",
+ "crv": "Ed25519",
+ "x": "C-PuZJJEStAjJzd9rAEjpMcEevlT5NkcddKR9kDG7j8"
+}

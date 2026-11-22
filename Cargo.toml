@@ -20,7 +20,7 @@ members = ["lib/core", "lib/oidc", "lib/axum", "lib/user", "cli"]
 version      = "1.0.0"
 edition      = "2021"
 rust-version = "1.94.1"
-license      = "Proprietary"
+license      = "MPL-2.0"
 authors      = ["AOmation GmbH <info@aomation.de>"]
 readme       = "README.md"
 

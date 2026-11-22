@@ -1,0 +1,61 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example get-policy
+#
+# `aoex idnt get policy` reads the parameter policies stored for idnt's
+# commands: all of them, one by name, those of one command, as text or JSON.
+# Two are stored first (for `render manifest` and for `check assurance`); a
+# name that is not stored is exit 1 and the answer lists what is. The store is
+# the scratch estate's $AO_DATA/idnt/policies/.
+
+name: get-policy
+kind: atomic
+group: govern
+card: get policy
+description: |-
+  Read the stored parameter policies: all, by name, by command, as JSON — and an unknown name refused with the list of the stored ones.
+runner: shell
+variables:
+  COMMAND: ''    # --command: empty — every command's policies; a later step names one
+  JSON: 'false'  # --json: text; a later step shows the JSON
+  NAME: ''       # --name: empty — every policy; a later step names one
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: two-policies
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; aoex idnt set policy --command "render manifest" --name ao-prod --description "the production realm" --realm ao-prod --client ao-gui;
+    aoex idnt set policy --command "check assurance" --name key-rotation --description "may the caller rotate a key" --action prot.keys.rotate
+- name: get-all
+  depends_on: [two-policies]
+  # name@version, the command, the description, the parameters
+  command: >-
+    aoex idnt get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" | tee "${WORK}/all.txt";
+    grep -q '^ao-prod@1' "${WORK}/all.txt" && grep -q '^key-rotation@1' "${WORK}/all.txt"
+- name: get-one-by-name
+  depends_on: [get-all]
+  command: >-
+    aoex idnt get policy --name key-rotation | tee "${WORK}/one.txt"; grep -q -- '--action  *prot.keys.rotate' "${WORK}/one.txt"
+- name: get-by-command-as-json
+  depends_on: [get-one-by-name]
+  command: >-
+    aoex idnt get policy --command "render manifest" --json true | tee "${WORK}/cmd.json";
+    grep -q '"name":"ao-prod"' "${WORK}/cmd.json" && ! grep -q 'key-rotation' "${WORK}/cmd.json"
+- name: an-unknown-name
+  depends_on: [get-by-command-as-json]
+  # exit 1, and the answer names what is stored
+  command: >-
+    rc=0; aoex idnt get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err";
+    test "$rc" -eq 1 && grep -q 'no policy `nightly`' "${WORK}/unknown.err"

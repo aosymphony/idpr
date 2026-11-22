@@ -1,0 +1,56 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example render-manifest-not-built-yet
+#
+# WHAT `render manifest` DOES NOT RENDER YET, said honestly: the manifest of an
+# Entra tenant (the Entra profile is phase 1), of iris, of a generic OIDC
+# provider or a SAML one (later phases), and the Terraform rendering of the
+# Keycloak manifest (phase 2). Each answers IDNT1001E "not built yet" with exit
+# 2 and writes nothing — no half manifest a provider team could apply by
+# mistake.
+
+name: render-manifest-not-built-yet
+kind: atomic
+group: execute
+card: render manifest
+description: |-
+  The manifests not built yet — the entra, iris, generic-oidc and saml profiles, and the terraform format — each IDNT1001E with exit 2 and nothing written.
+runner: shell
+variables:
+  PROFILE: 'entra'                        # --profile: a profile whose manifest is not built yet
+  REALM: 'ao'                             # --realm: the realm (Keycloak's word; kept for every profile)
+  CLIENT: 'ao-fleet'                      # --client: the login client
+  URI: 'https://ao.example.net/*'         # --redirect: a redirect address
+  FORMAT: 'yaml'                          # --format: yaml; the last step asks for terraform
+  OUT_FILE: '${WORK}/never-written.yaml'  # --out: no case may write it
+  WORK: ''                                # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-entra-manifest
+  depends_on: [a-scratch-estate]
+  # phase 1: group overage via Microsoft Graph, authentication contexts
+  command: >-
+    rc=0; aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${OUT_FILE}"
+    2> "${WORK}/entra.err" || rc=$?; cat "${WORK}/entra.err"; test "$rc" -eq 2 && grep -q 'IDNT1001E the entra manifest' "${WORK}/entra.err" && ! test -e "${OUT_FILE}"
+- name: the-other-profiles
+  depends_on: [the-entra-manifest]
+  command: >-
+    set -e; for p in iris generic-oidc saml; do rc=0; aoex idnt render manifest --profile "$p" --out "${OUT_FILE}" 2> "${WORK}/$p.err" || rc=$?;
+    cat "${WORK}/$p.err"; test "$rc" -eq 2; grep -q 'IDNT1001E' "${WORK}/$p.err"; ! test -e "${OUT_FILE}"; done
+- name: the-terraform-format
+  depends_on: [the-other-profiles]
+  # the Keycloak manifest as Terraform: phase 2
+  command: >-
+    rc=0; aoex idnt render manifest --profile keycloak --format terraform --out "${OUT_FILE}" 2> "${WORK}/tf.err" || rc=$?; cat "${WORK}/tf.err";
+    test "$rc" -eq 2 && grep -q 'terraform rendering (phase 2) is not built yet' "${WORK}/tf.err" && ! test -e "${OUT_FILE}"

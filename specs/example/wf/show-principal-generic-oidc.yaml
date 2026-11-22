@@ -1,0 +1,81 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example show-principal-generic-oidc
+#
+# A GENERIC OIDC PROVIDER, mapped from the estate's configuration: the identity
+# file names a provider of kind `oidc` (issuer `…/oidc` — a stand-in on
+# 127.0.0.1, fixtures/oidc-stand-in.py). idnt's own generic-oidc profile is
+# not built yet (`list profiles`), so the estate's idnt.yaml names the built
+# Keycloak driver and sets the mapping itself: where the groups are, which
+# groups reach AO (`group_filter`), where the roles are. Carol's token has no
+# `acr` and no `auth_time`, only `amr` [hwk, pin]: a hardware key → AAL3 —
+# but an action with a maximum age refuses an unknown authentication time.
+
+name: show-principal-generic-oidc
+kind: compound
+group: execute
+card: show principal
+description: |-
+  A generic OIDC provider's token mapped by the estate's own idnt.yaml (groups path, group filter, no roles): the principal, the assurance from amr alone, and a step-up for an unknown authentication time.
+runner: shell
+variables:
+  TOKEN_FILE: '${WORK}/carol.jwt'   # --token-file: carol's token (minted below)
+  VAR: ''                           # --token-env: empty — the token comes from the file
+  PROVIDER: 'sso'                   # --provider: the identity file's generic OIDC provider
+  JSON: 'false'                     # --json: text
+  ACTION: 'prot.keys.rotate'        # check assurance --action: needs aal3 within 5 minutes
+  WORK: ''                          # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-provider
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/sso" --kid sso-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/sso" --path /oidc --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/sso/url" && break; sleep 0.2; done; test -s "${WORK}/sso/url"
+- name: the-estate-configuration
+  depends_on: [the-stand-in-provider]
+  # the identity file names the provider; idnt.yaml says how its claims map
+  command: >-
+    set -e;
+    printf 'providers:\n  - name: sso\n    kind: oidc\n    label: Example SSO\n    issuer: %s\n    client_id: ao-fleet\n    groups_claim: groups\n' "$(cat "${WORK}/sso/url")"
+    > "${AO_HOME}/config/identity.yaml";
+    printf '%s\n' 'provider: sso' 'profile: keycloak' 'mapping:' '  groups_path: groups' '  roles_paths: []' '  group_filter: "^ao-"'
+    '  username_path: preferred_username' '  email_path: email' > "${AO_HOME}/config/idnt/idnt.yaml";
+    cat "${AO_HOME}/config/idnt/idnt.yaml"; aoex idnt show config
+- name: carols-token
+  depends_on: [the-estate-configuration]
+  command: >-
+    set -e; iss="$(cat "${WORK}/sso/url")";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/sso" --out "${TOKEN_FILE}" --claims
+    "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"c4r0l-0001\",\"preferred_username\":\"carol\",
+    \"email\":\"carol@example.org\",\"groups\":[\"ao-viewers\",\"wiki-editors\"],\"amr\":[\"hwk\",\"pin\"]}"
+- name: show-principal
+  depends_on: [carols-token]
+  # wiki-editors is filtered out: only ao-* groups reach AO
+  command: >-
+    aoex idnt show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+    | tee "${WORK}/principal.txt";
+    grep -q '^groups *ao-viewers$' "${WORK}/principal.txt" && grep -q '^assurance aal3' "${WORK}/principal.txt"
+- name: an-unknown-authentication-time
+  depends_on: [show-principal]
+  # AAL3, but no auth_time: a maximum age cannot be met, so step up (exit 1)
+  command: >-
+    rc=0; aoex idnt check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" 2> "${WORK}/stepup.err" || rc=$?;
+    cat "${WORK}/stepup.err"; test "$rc" -eq 1 && grep -q 'authentication time is not known' "${WORK}/stepup.err"
+- name: stop-the-stand-in
+  depends_on: [an-unknown-authentication-time]
+  command: >-
+    kill "$(cat "${WORK}/sso/pid")" 2>/dev/null || true

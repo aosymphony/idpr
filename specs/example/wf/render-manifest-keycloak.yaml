@@ -1,0 +1,59 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example render-manifest-keycloak
+#
+# AO'S FOOTPRINT IN THE IDENTITY PROVIDER, for the provider's team: `aoex idnt
+# render manifest` writes what AO needs in a Keycloak realm — the login client
+# with its redirect addresses and flows (PKCE, no direct grants), the claim
+# mappers (groups, amr, audience), the roles, the group, the step-up levels
+# with their authenticators — and changes NOTHING in the provider. The manifest
+# carries its SHA-256, so the team that applies it and the estate that asked
+# for it can prove they mean the same text: the same inputs give the same
+# hash, another redirect address another one. Needs no provider.
+
+name: render-manifest-keycloak
+kind: atomic
+group: execute
+card: render manifest
+description: |-
+  The Keycloak manifest of AO's footprint — client, redirect addresses, mappers, roles, step-up levels — to standard output and to a file, with a SHA-256 that is stable for the same inputs.
+runner: shell
+variables:
+  PROFILE: 'keycloak'                # --profile: the driver profile (the one built)
+  REALM: 'ao'                        # --realm: the realm AO logs in to
+  CLIENT: 'ao-fleet'                 # --client: the GUIs' login client
+  URI: 'https://ao.example.net/*'    # --redirect: a redirect address of the login client (repeatable)
+  FORMAT: 'yaml'                     # --format: yaml (terraform is not built yet)
+  OUT_FILE: '${WORK}/ao-realm.yaml'  # --out: the manifest file; empty prints it
+  WORK: ''                           # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: render-manifest
+  depends_on: [a-scratch-estate]
+  # everything written out; the first line names the manifest's hash
+  command: >-
+    set -e; aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${OUT_FILE}";
+    cat "${OUT_FILE}"; grep -q '^realm: ao' "${OUT_FILE}"; grep -q 'included.client.audience: ao-fleet' "${OUT_FILE}"; grep -q 'https://ao.example.net/\*' "${OUT_FILE}"
+- name: the-same-inputs-the-same-hash
+  depends_on: [render-manifest]
+  # rendered again to standard output: byte for byte the file
+  command: >-
+    aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" > "${WORK}/again.yaml";
+    head -1 "${WORK}/again.yaml"; cmp "${WORK}/again.yaml" "${OUT_FILE}"
+- name: another-address-another-hash
+  depends_on: [the-same-inputs-the-same-hash]
+  # a second redirect address (a second GUI name) is a different footprint
+  command: >-
+    aoex idnt render manifest --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --redirect 'https://ao3.example.net/*' > "${WORK}/two.yaml";
+    head -1 "${WORK}/two.yaml"; grep -q 'https://ao3.example.net/\*' "${WORK}/two.yaml" && ! cmp -s <(head -1 "${WORK}/two.yaml") <(head -1 "${OUT_FILE}")

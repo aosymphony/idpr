@@ -1,0 +1,85 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example check-token-keycloak
+#
+# `aoex idnt check token` against a Keycloak-shaped issuer (`…/realms/ao`): a
+# stand-in provider on 127.0.0.1 (fixtures/oidc-stand-in.py) publishes the
+# discovery document and the keys of a test key made fresh by this run; a
+# token for alice is minted with that key and checked by the token rules —
+# the algorithm on the allowlist, a key the issuer published, the issuer and
+# the audience exact, exp/nbf/iat within ±60 s. The token itself is never
+# printed; the check shows the verified claims' summary. Then the same check
+# by the identity file's provider instead of an explicit issuer.
+
+name: check-token-keycloak
+kind: atomic
+group: execute
+card: check token
+description: |-
+  Check a Keycloak-shaped token against idnt's token rules — by an explicit issuer and audience, then by the identity file's provider, as text and as JSON.
+runner: shell
+variables:
+  TOKEN_FILE: '${WORK}/alice.jwt'   # --token-file: the provider's token (minted below, mode 0600)
+  VAR: ''                           # --token-env: empty — the token comes from the file (naming it twice is refused)
+  PROVIDER: 'kc'                    # --provider: the identity file's Keycloak provider (second check)
+  URL: ''                           # --issuer: the stand-in's realm URL, read from its url file at run time
+  AUDIENCE: 'ao-fleet'              # --audience: the client the token must be meant for
+  FILE: ''                          # --ca-file: empty — the loopback issuer is plain http, no private CA
+  JSON: 'false'                     # --json: text first; the last step shows the JSON form
+  WORK: ''                          # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-keycloak
+  depends_on: [a-scratch-estate]
+  # a throwaway test key and a realm `ao` that publishes it — nothing leaves 127.0.0.1
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/kc" --kid kc-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/kc" --path /realms/ao --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url";
+    echo "issuer: $(cat "${WORK}/kc/url")"
+- name: alices-token
+  depends_on: [the-stand-in-keycloak]
+  # the claims a Keycloak access token of realm `ao` carries for client ao-fleet
+  command: >-
+    set -e; iss="$(cat "${WORK}/kc/url")";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${TOKEN_FILE}" --claims
+    "{\"iss\":\"$iss\",\"aud\":[\"ao-fleet\",\"account\"],\"azp\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",
+    \"preferred_username\":\"alice\",\"email\":\"alice@example.com\",\"groups\":[\"/ao-users\",\"/ao-operators\"],
+    \"realm_access\":{\"roles\":[\"operator\"]},\"acr\":\"urn:ao:acr:aal2\",\"amr\":[\"pwd\",\"otp\"],\"auth_time\":$(date +%s)}"
+- name: check-token-by-issuer
+  depends_on: [alices-token]
+  # no identity file is needed when the issuer and the audience are named
+  command: >-
+    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(cat "${WORK}/kc/url")"
+    --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/by-issuer.txt";
+    grep -q '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet' "${WORK}/by-issuer.txt"
+- name: the-identity-file
+  depends_on: [check-token-by-issuer]
+  # op/user's identity file names the provider: a Keycloak base URL + realm gives the issuer
+  command: >-
+    set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
+    > "${AO_HOME}/config/identity.yaml";
+    cat "${AO_HOME}/config/identity.yaml"
+- name: check-token-by-provider
+  depends_on: [the-identity-file]
+  # the issuer and the audience now come from the provider; --json for a machine
+  command: >-
+    aoex idnt check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/by-provider.json";
+    grep -q '"subject": "0b6e0c11-alice"' "${WORK}/by-provider.json"
+- name: stop-the-stand-in
+  depends_on: [check-token-by-provider]
+  command: >-
+    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true

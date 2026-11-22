@@ -1,0 +1,81 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example check-token-entra-style
+#
+# AN ENTRA-STYLE TOKEN: the issuer is `<host>/<tenant id>/v2.0`, the audience
+# is the application's client id (a GUID), the token carries the tenant (`tid`),
+# app roles in `roles` and group OBJECT IDS in `groups`. The provider is a
+# stand-in on 127.0.0.1 (fixtures/oidc-stand-in.py); the tenant and client ids
+# are made-up GUIDs. The token rules are the same for every provider, so
+# `check token` with the issuer and audience named accepts it. idnt's Entra
+# profile (group overage via Graph, authentication contexts) is phase 1: a
+# principal through an identity-file provider of kind `entra` answers "not
+# built yet" with exit 2 — the honest answer, not a guess.
+
+name: check-token-entra-style
+kind: atomic
+group: execute
+card: check token
+description: |-
+  An Entra-shaped token (tenant issuer, GUID audience, tid, app roles, group object ids) passes the token rules; the Entra profile itself is not built yet (exit 2).
+runner: shell
+variables:
+  TOKEN_FILE: '${WORK}/bob.jwt'                           # --token-file: bob's token (minted below)
+  VAR: ''                                                 # --token-env: empty — the token comes from the file
+  PROVIDER: ''                                            # --provider: empty for the first check (issuer + audience named)
+  URL: ''                                                 # --issuer: the stand-in tenant's issuer, read at run time
+  AUDIENCE: '00000000-0000-4000-8000-0000000000aa'        # --audience: the application's client id (made up)
+  FILE: ''                                                # --ca-file: empty — the loopback issuer is plain http
+  JSON: 'false'                                           # --json: text
+  TENANT: '00000000-0000-4000-8000-00000000e001'          # the tenant id in the issuer path and in tid (made up)
+  WORK: ''                                                # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-tenant
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/entra" --kid entra-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/entra" --path "/${TENANT}/v2.0" --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/entra/url" && break; sleep 0.2; done; test -s "${WORK}/entra/url";
+    echo "issuer: $(cat "${WORK}/entra/url")"
+- name: bobs-token
+  depends_on: [the-stand-in-tenant]
+  command: >-
+    set -e; iss="$(cat "${WORK}/entra/url")";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/entra" --out "${TOKEN_FILE}" --claims
+    "{\"iss\":\"$iss\",\"aud\":\"${AUDIENCE}\",\"tid\":\"${TENANT}\",\"sub\":\"AAAAAAAAAAAAAAAAAAAAAExampleBob\",
+    \"oid\":\"00000000-0000-4000-8000-0000000b0b01\",\"preferred_username\":\"bob@example.com\",\"name\":\"Bob Example\",
+    \"roles\":[\"AO.Operator\"],\"groups\":[\"00000000-0000-4000-8000-00000000a001\"],\"acrs\":[\"c1\"],\"amr\":[\"pwd\",\"mfa\"]}"
+- name: check-token
+  depends_on: [bobs-token]
+  # the token rules hold for any provider: allowlisted RS256, the tenant's key, issuer and audience exact
+  command: >-
+    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(cat "${WORK}/entra/url")"
+    --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/check.txt";
+    grep -q '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com' "${WORK}/check.txt"
+- name: the-entra-profile-is-not-built
+  depends_on: [check-token]
+  # an identity-file provider of kind entra: idnt says its profile is phase 1 (exit 2)
+  command: >-
+    set -e;
+    printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    issuer: %s\n    client_id: %s\n    groups_claim: roles\n    group_prefix: "entra:"\n'
+    "${TENANT}" "$(cat "${WORK}/entra/url")" "${AUDIENCE}" > "${AO_HOME}/config/identity.yaml";
+    aoex idnt list profiles | grep -E '^(PROFILE|entra)';
+    rc=0; aoex idnt show principal --provider entra --token-file "${TOKEN_FILE}" 2> "${WORK}/entra.err" || rc=$?;
+    cat "${WORK}/entra.err"; test "$rc" -eq 2 && grep -q 'not built' "${WORK}/entra.err"
+- name: stop-the-stand-in
+  depends_on: [the-entra-profile-is-not-built]
+  command: >-
+    kill "$(cat "${WORK}/entra/pid")" 2>/dev/null || true

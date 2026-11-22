@@ -297,6 +297,8 @@ fn not_built(what: &str) -> Fail {
 }
 
 fn main() -> ExitCode {
+    // the release this binary was built from: `--version`, `info`, the GUI
+    command_spec::release_main!();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if argv.first().map(String::as_str) == Some(command_spec::rest::SERVE_VERB) {
         return match command_spec::rest::server::serve_main(&rest_family(), &argv[1..], command_spec::rest::server::Options::default()) {

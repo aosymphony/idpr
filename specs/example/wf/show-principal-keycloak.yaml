@@ -1,0 +1,79 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example show-principal-keycloak
+#
+# THE CALLER AS AO SERVICES SEE THEM, for a Keycloak estate: the identity file
+# names a Keycloak provider (realm `ao`, client `ao-fleet`) — here a stand-in
+# on 127.0.0.1 (fixtures/oidc-stand-in.py) with a test key made by this run.
+# Alice's access token carries Keycloak's claims: full-path groups (`/ao-users`
+# — the profile cuts the `/`), realm roles, `acr` as AO's URN, `amr` (RFC 8176).
+# idnt shows her principal — account (first login: no subject link yet),
+# subject, groups, roles, assurance, session — as text and as JSON.
+
+name: show-principal-keycloak
+kind: atomic
+group: execute
+card: show principal
+description: |-
+  A Keycloak token turned into the AO principal: account, subject, groups with the path cut, realm roles, assurance from acr + amr, the session — text and JSON.
+runner: shell
+variables:
+  TOKEN_FILE: '${WORK}/alice.jwt'   # --token-file: alice's access token (minted below)
+  VAR: ''                           # --token-env: empty — the token comes from the file
+  PROVIDER: 'kc'                    # --provider: the identity file's Keycloak provider
+  JSON: 'false'                     # --json: text first, then the JSON form
+  WORK: ''                          # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-keycloak
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/kc" --kid kc-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/kc" --path /realms/ao --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url"
+- name: the-identity-file
+  depends_on: [the-stand-in-keycloak]
+  # op/user's identity file: the estate's provider (idnt reads it, never writes it)
+  command: >-
+    set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
+    > "${AO_HOME}/config/identity.yaml"
+- name: alices-token
+  depends_on: [the-identity-file]
+  command: >-
+    set -e; iss="$(cat "${WORK}/kc/url")";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${TOKEN_FILE}" --claims
+    "{\"iss\":\"$iss\",\"aud\":[\"ao-fleet\",\"account\"],\"azp\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",
+    \"preferred_username\":\"alice\",\"email\":\"alice@example.com\",\"name\":\"Alice Example\",
+    \"groups\":[\"/ao-users\",\"/ao-operators\"],\"realm_access\":{\"roles\":[\"operator\",\"offline_access\"]},
+    \"resource_access\":{\"ao-fleet\":{\"roles\":[\"prot-restore\"]}},
+    \"acr\":\"urn:ao:acr:aal2\",\"amr\":[\"pwd\",\"otp\"],\"auth_time\":$(date +%s)}"
+- name: show-principal
+  depends_on: [alices-token]
+  command: >-
+    aoex idnt show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+    | tee "${WORK}/principal.txt";
+    grep -q '^account *alice (first login' "${WORK}/principal.txt" && grep -q '^groups *ao-operators ao-users' "${WORK}/principal.txt"
+    && grep -q '^assurance aal2' "${WORK}/principal.txt"
+- name: show-principal-as-json
+  depends_on: [show-principal]
+  # what a service or a script reads
+  command: >-
+    aoex idnt show principal --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/principal.json";
+    grep -q '"username": "alice"' "${WORK}/principal.json"
+- name: stop-the-stand-in
+  depends_on: [show-principal-as-json]
+  command: >-
+    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true

@@ -1,0 +1,43 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example diff-manifest
+#
+# `aoex idnt diff manifest` is assisted mode: read the provider with a
+# read-only account and compare it with the manifest. It is not built yet
+# (phase 2): IDNT1001E, exit 2, and no provider is contacted. What serves
+# today is the manifest itself and its hash (`render manifest`), which the last
+# step renders.
+
+name: diff-manifest
+kind: atomic
+group: execute
+card: diff manifest
+description: |-
+  `diff manifest` (compare the provider with the manifest, read only) is not built yet: IDNT1001E, exit 2 — and `render manifest` as what serves today.
+runner: shell
+variables:
+  PROFILE: 'keycloak'  # --profile: the driver profile
+  WORK: ''             # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: not-built-yet
+  depends_on: [a-scratch-estate]
+  # exit 2 is "not built yet" across AO — never a silent success
+  command: >-
+    rc=0; aoex idnt diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; cat "${WORK}/diff.err";
+    test "$rc" -eq 2 && grep -q 'IDNT1001E' "${WORK}/diff.err" && grep -q 'not built yet' "${WORK}/diff.err"
+- name: what-serves-today
+  depends_on: [not-built-yet]
+  command: >-
+    aoex idnt render manifest --profile "${PROFILE}" | head -1

@@ -1,0 +1,77 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example show-config
+#
+# IDNT'S CONFIGURATION IN FORCE: `aoex idnt show config` says which file is
+# read, which provider's tokens are accepted, the issuer and the audience a
+# token must carry, and the key cache's timing. With only op/user's identity
+# file (a Keycloak provider — here a stand-in on 127.0.0.1) everything is the
+# default. The scratch estate then writes idnt.yaml: another audience and a
+# slower key refresh. A misspelled key, or a duration that does not read,
+# refuses the file — a typo never silently changes who is let in.
+
+name: show-config
+kind: atomic
+group: execute
+card: show config
+description: |-
+  The configuration in force — file, provider, issuer, audience, key-cache timing: the defaults from the identity file alone, an estate idnt.yaml that changes audience and timing, and two broken files refused.
+runner: shell
+variables:
+  JSON: 'false'  # --json: text; a later step shows the JSON
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-keycloak
+  depends_on: [a-scratch-estate]
+  # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
+  # file that names it as the provider kc — nothing leaves the host
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/kc" --kid kc-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/kc" --path /realms/ao --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url";
+    base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
+    > "${AO_HOME}/config/identity.yaml"; echo "issuer: $(cat "${WORK}/kc/url")"
+- name: the-defaults
+  depends_on: [the-stand-in-keycloak]
+  # no idnt.yaml: the identity file's only Keycloak provider, its client id as the audience
+  command: >-
+    aoex idnt show config --json "${JSON}" | tee "${WORK}/defaults.txt";
+    grep -q 'absent: the defaults' "${WORK}/defaults.txt" && grep -q '^audience  *ao-fleet' "${WORK}/defaults.txt"
+- name: the-estates-file
+  depends_on: [the-defaults]
+  command: >-
+    set -e; printf '%s\n' 'provider: kc' 'audience: ao-api' 'jwks: { min_refresh: 1m, default_ttl: 10m }' > "${AO_HOME}/config/idnt/idnt.yaml";
+    aoex idnt show config | tee "${WORK}/estate.txt"; grep -q '^audience  *ao-api' "${WORK}/estate.txt"; grep -q 'every 60s; 600s' "${WORK}/estate.txt"
+- name: as-json
+  depends_on: [the-estates-file]
+  command: >-
+    aoex idnt show config --json true | tee "${WORK}/estate.json"; grep -q '"audience": "ao-api"' "${WORK}/estate.json"
+- name: a-misspelled-key
+  depends_on: [as-json]
+  # `audiance`: refused with the keys that exist
+  command: >-
+    printf '%s\n' 'audiance: ao-api' > "${AO_HOME}/config/idnt/idnt.yaml";
+    rc=0; aoex idnt show config 2> "${WORK}/typo.err" || rc=$?; cat "${WORK}/typo.err"; test "$rc" -eq 1 && grep -q 'unknown field `audiance`' "${WORK}/typo.err"
+- name: a-duration-that-does-not-read
+  depends_on: [a-misspelled-key]
+  command: >-
+    printf '%s\n' 'jwks: { min_refresh: soon }' > "${AO_HOME}/config/idnt/idnt.yaml";
+    rc=0; aoex idnt show config 2> "${WORK}/dur.err" || rc=$?; cat "${WORK}/dur.err"; test "$rc" -eq 1 && grep -q 'duration "soon"' "${WORK}/dur.err"
+- name: stop-the-stand-in
+  depends_on: [a-duration-that-does-not-read]
+  command: >-
+    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true

@@ -1,0 +1,87 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example show-assurance
+#
+# HOW SURE AO IS WHO THE CALLER IS: `aoex idnt show assurance` reads the level
+# (aal1–3) from a provider's token — `acr` (what the provider claims) AND `amr`
+# (how the login really happened, RFC 8176), and takes the LOWER of the two.
+# Four tokens of alice from a stand-in Keycloak realm on 127.0.0.1
+# (fixtures/oidc-stand-in.py): a password (aal1), a password and a one-time
+# code (aal2), a hardware key with user verification (aal3) — and a token whose
+# acr SAYS aal3 while amr shows only a password: it is held at aal1, the
+# provider's word alone is not enough.
+
+name: show-assurance
+kind: atomic
+group: execute
+card: show assurance
+description: |-
+  The assurance level idnt reads from a token — acr and amr, the lower of the two: a password (aal1), password + OTP (aal2), a hardware key (aal3), and an acr of aal3 that amr does not back (held at aal1).
+runner: shell
+variables:
+  TOKEN_FILE: '${WORK}/aal3.jwt'  # --token-file: the provider's token; the steps below read four
+  VAR: ''                         # --token-env: empty — the token comes from the file
+  PROVIDER: 'kc'                  # --provider: the identity file's Keycloak provider
+  JSON: 'false'                   # --json: text; the last step shows the JSON
+  WORK: ''                        # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-stand-in-keycloak
+  depends_on: [a-scratch-estate]
+  # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
+  # file that names it as the provider kc — nothing leaves the host
+  command: >-
+    set -e;
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/kc" --kid kc-example-1;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/kc" --path /realms/ao --ttl 300 >/dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url";
+    base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
+    > "${AO_HOME}/config/identity.yaml"; echo "issuer: $(cat "${WORK}/kc/url")"
+- name: four-logins
+  depends_on: [the-stand-in-keycloak]
+  # the same person, four ways of logging in — acr and amr as Keycloak would issue them
+  command: >-
+    set -e; iss="$(cat "${WORK}/kc/url")"; now="$(date +%s)";
+    m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${WORK}/$1.jwt" --claims
+    "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",\"preferred_username\":\"alice\",\"groups\":[\"/ao-operators\"],$2}"; };
+    m aal1 "\"acr\":\"urn:ao:acr:aal1\",\"amr\":[\"pwd\"],\"auth_time\":$now";
+    m aal2 "\"acr\":\"urn:ao:acr:aal2\",\"amr\":[\"pwd\",\"otp\"],\"auth_time\":$now";
+    m aal3 "\"acr\":\"urn:ao:acr:aal3\",\"amr\":[\"hwk\",\"user\"],\"auth_time\":$now";
+    m acr-only "\"acr\":\"urn:ao:acr:aal3\",\"amr\":[\"pwd\"],\"auth_time\":$now"; ls "${WORK}"
+- name: show-assurance
+  depends_on: [four-logins]
+  # the level, the methods, when — and the provider's own words with what each was read as
+  command: >-
+    aoex idnt show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/aal3.txt";
+    grep -q '^assurance aal3 — methods hardware-key user' "${WORK}/aal3.txt"
+- name: the-lower-levels
+  depends_on: [show-assurance]
+  command: >-
+    set -e; aoex idnt show assurance --token-file "${WORK}/aal1.jwt" | tee "${WORK}/aal1.txt"; grep -q '^assurance aal1' "${WORK}/aal1.txt";
+    aoex idnt show assurance --token-file "${WORK}/aal2.jwt" | tee "${WORK}/aal2.txt"; grep -q '^assurance aal2 — methods password otp' "${WORK}/aal2.txt"
+- name: an-acr-that-amr-does-not-back
+  depends_on: [the-lower-levels]
+  # acr says aal3, amr says password: the level is aal1 — a misconfigured flow cannot talk a login up
+  command: >-
+    aoex idnt show assurance --token-file "${WORK}/acr-only.jwt" | tee "${WORK}/acr-only.txt";
+    grep -q '^assurance aal1' "${WORK}/acr-only.txt" && grep -q 'acr urn:ao:acr:aal3 → aal3; amr pwd → aal1' "${WORK}/acr-only.txt"
+- name: as-json
+  depends_on: [an-acr-that-amr-does-not-back]
+  command: >-
+    aoex idnt show assurance --token-file "${TOKEN_FILE}" --json true | tee "${WORK}/aal3.json"; grep -q '"level": "aal3"' "${WORK}/aal3.json"
+- name: stop-the-stand-in
+  depends_on: [as-json]
+  command: >-
+    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true

@@ -1,0 +1,44 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example docs
+#
+# `aoex idnt docs`: the family's documents — installed with it, else the
+# checkout's — listed by name and title, and one of them printed (`--name
+# commands`). A name that is no document is exit 1.
+
+name: docs
+kind: atomic
+group: execute
+card: docs
+description: |-
+  List idnt's documents, print one by name, and an unknown name refused (exit 1).
+runner: shell
+variables:
+  JSON: 'false'  # --json: text
+  NAME: ''       # --name: empty — the list; the second step names `commands`
+  WORK: ''       # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: the-documents
+  depends_on: [a-scratch-estate]
+  command: >-
+    aoex idnt docs --json "${JSON}" --name "${NAME}" | tee "${WORK}/docs.txt"; grep -q '^commands ' "${WORK}/docs.txt"
+- name: one-document
+  depends_on: [the-documents]
+  command: >-
+    aoex idnt docs --name commands | head -12 | tee "${WORK}/commands.txt"; grep -q 'IDNT commands' "${WORK}/commands.txt"
+- name: an-unknown-name
+  depends_on: [one-document]
+  command: >-
+    rc=0; aoex idnt docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err"; test "$rc" -eq 1

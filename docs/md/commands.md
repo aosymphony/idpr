@@ -21,6 +21,8 @@ topic: commands
 | `list profiles [--json]` | the driver profiles, built or with their phase |
 | `render manifest [--profile keycloak] [--realm R] [--client C] [--redirect URI]… [--format yaml] [--out F]` | AO's footprint in the provider, with its SHA-256 |
 | `diff manifest [--profile P]` | not built yet (phase 2), exit 2 |
+| `info [--json]` | what idnt is, and which of its commands are built |
+| `docs [--name N] [--json]` | idnt's documents (installed, else the checkout's), or one of them |
 | `set policy`, `get policy` | the fleet's parameter policies |
 | `serve [--listen ADDR]` | the family's REST API |
 

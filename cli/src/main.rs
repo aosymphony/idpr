@@ -20,12 +20,14 @@
 //! Exit codes: 0 done (allowed, valid); 1 refused (an invalid token, a
 //! step-up needed, a wrong configuration); 2 not built yet.
 
+mod about;
+
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
 
-use clap::{Parser, Subcommand};
+use clap::{CommandFactory, Parser, Subcommand};
 use idnt_core::config::{config_path, IdntConfig};
 use idnt_core::profile::{self, Profile};
 use idnt_core::{AoPrincipal, Decision, IdntError, LinkOutcome, LinkStore, PrincipalResolver, FAMILY};
@@ -90,6 +92,21 @@ enum Top {
     Diff {
         #[command(subcommand)]
         cmd: DiffCmd,
+    },
+    /// What idnt is, and which of its commands are built.
+    Info {
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
+    },
+    /// The documents of idnt, or one of them.
+    Docs {
+        /// One document by its name (commands, design …); empty = the list.
+        #[arg(long, value_name = "NAME")]
+        name: Option<String>,
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
     },
     /// Write the man pages (`aoex-idnt.1`, `aoex-idnt-<verb>.1`).
     #[command(hide = true)]
@@ -327,6 +344,11 @@ fn run(cli: Cli) -> Result<(), Fail> {
     match cli.command {
         Top::GenMan { out } => gen_man(&out),
         Top::GenSpecsCli { out } => gen_specs_cli(&out),
+        Top::Info { json } => {
+            about::info(FAMILY, &Cli::command(), json);
+            Ok(())
+        }
+        Top::Docs { name, json } => about::docs(FAMILY, name.as_deref(), json).map_err(|m| Fail(1, m)),
         Top::Show { cmd: ShowCmd::Principal { token, json } } => {
             let (p, link) = runtime()?.block_on(principal(&token))?;
             if json {

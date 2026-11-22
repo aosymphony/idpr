@@ -146,6 +146,22 @@ commands:
             type: string
             value: PROFILE
             default: keycloak
+  docs:
+    about: The documents of idnt, or one of them
+    parameters:
+      json:
+        help: |-
+          As JSON
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
+      name:
+        help: |-
+          One document by its name (commands, design …); empty =
+          the list
+        type: string
+        value: NAME
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -182,6 +198,16 @@ commands:
               command's default policy, each named like its command)
             type: string
             value: NAME
+  info:
+    about: What idnt is, and which of its commands are built
+    parameters:
+      json:
+        help: |-
+          As JSON
+        value: JSON
+        possible_values:
+        - 'true'
+        - 'false'
   list:
     about: |-
       List: requirements — per action; profiles — the driver
@@ -300,6 +326,8 @@ commands:
             - list profiles
             - render manifest
             - diff manifest
+            - info
+            - docs
           description:
             help: |-
               What the policy is for — kept with it, shown by `get
@@ -361,6 +389,14 @@ commands:
               read only) — not built yet (phase 2)
             parameters:
             - profile
+          docs:
+            about: The documents of idnt, or one of them
+            parameters:
+            - json
+          info:
+            about: What idnt is, and which of its commands are built
+            parameters:
+            - json
           list profiles:
             about: List the driver profiles and whether each is built
             parameters:

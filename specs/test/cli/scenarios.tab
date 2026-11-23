@@ -6,5 +6,6 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
+info-docs-config-assurance      single  wf/info-docs-config-assurance.yaml
 profiles-requirements-manifest  single  wf/profiles-requirements-manifest.yaml
 refusals                        single  wf/refusals.yaml

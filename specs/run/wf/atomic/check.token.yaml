@@ -11,17 +11,17 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  FILE: ''  # Read the provider's token from this file (`-`: standard input; empty = no token file: the AO session, or --token-env)
+  TOKEN_FILE: ''  # Read the provider's token from this file (`-`: standard input; empty = no token file: the AO session, or --token-env)
   VAR: ''  # Read the provider's token from this environment variable (empty = no variable: the AO session, or --token-file)
   PROVIDER: ''  # The identity file's provider whose token it is (default: idnt's configured provider, else the only Keycloak provider)
   URL: ''  # The issuer (default: the provider's)
   AUDIENCE: ''  # The audience the token must carry (default: idnt's configured audience, else the provider's client id)
-  CA_FILE: ''  # A PEM bundle of the provider's private CA (default: the provider's `ca_file`)
+  FILE: ''  # A PEM bundle of the provider's private CA (default: the provider's `ca_file`)
   JSON: 'false'  # As JSON — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: token
   command: >-
-    aoex idnt check token --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${CA_FILE}" --json "${JSON}"
+    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

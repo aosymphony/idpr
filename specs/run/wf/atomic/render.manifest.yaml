@@ -11,16 +11,16 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  CLIENT: 'ao-fleet'  # The GUIs' login client
-  FORMAT: 'yaml'  # The format: yaml (terraform: not built yet)
-  FILE: ''  # Write it to this file (empty = standard output)
   PROFILE: 'keycloak'  # The driver profile
   REALM: 'ao'  # The realm
+  CLIENT: 'ao-fleet'  # The GUIs' login client
   URI: ''  # A redirect address of the login client (repeatable)
+  FORMAT: 'yaml'  # The format: yaml (terraform: not built yet)
+  FILE: ''  # Write it to this file (empty = standard output)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: manifest
   command: >-
-    aoex idnt render manifest --client "${CLIENT}" --format "${FORMAT}" --out "${FILE}" --profile "${PROFILE}" --realm "${REALM}" --redirect "${URI}"
+    aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${FILE}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

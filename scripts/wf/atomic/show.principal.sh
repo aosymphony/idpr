@@ -4,17 +4,17 @@
 # provider roles, assurance, session
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --json, --provider, --var, --file, --time-limit, --memory-limit
+# --file, --var, --provider, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-JSON="${JSON:-false}"
-PROVIDER="${PROVIDER:-}"
-VAR="${VAR:-}"
 FILE="${FILE:-}"
+VAR="${VAR:-}"
+PROVIDER="${PROVIDER:-}"
+JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -22,10 +22,10 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
-    --provider) PROVIDER="$2"; shift 2 ;;
-    --var) VAR="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
+    --var) VAR="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -36,6 +36,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: principal"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt show principal --json "${JSON}" --provider "${PROVIDER}" --token-env "${VAR}" --token-file "${FILE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt show principal --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
 
 log "show principal complete."

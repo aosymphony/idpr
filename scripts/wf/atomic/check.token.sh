@@ -6,7 +6,7 @@
 # s
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --audience, --file, --url, --json, --provider, --var, --token-file,
+# --file, --var, --provider, --url, --audience, --ca-file, --json,
 # --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -14,13 +14,13 @@ set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-AUDIENCE="${AUDIENCE:-}"
 FILE="${FILE:-}"
-URL="${URL:-}"
-JSON="${JSON:-false}"
-PROVIDER="${PROVIDER:-}"
 VAR="${VAR:-}"
-TOKEN_FILE="${TOKEN_FILE:-}"
+PROVIDER="${PROVIDER:-}"
+URL="${URL:-}"
+AUDIENCE="${AUDIENCE:-}"
+CA_FILE="${CA_FILE:-}"
+JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -28,13 +28,13 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --audience) AUDIENCE="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
-    --url) URL="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
-    --provider) PROVIDER="$2"; shift 2 ;;
     --var) VAR="$2"; shift 2 ;;
-    --token-file) TOKEN_FILE="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
+    --url) URL="$2"; shift 2 ;;
+    --audience) AUDIENCE="$2"; shift 2 ;;
+    --ca-file) CA_FILE="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -45,6 +45,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: token"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check token --audience "${AUDIENCE}" --ca-file "${FILE}" --issuer "${URL}" --json "${JSON}" --provider "${PROVIDER}" --token-env "${VAR}" --token-file "${TOKEN_FILE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check token --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${CA_FILE}" --json "${JSON}"
 
 log "check token complete."

@@ -28,8 +28,8 @@ readme       = "README.md"
 idnt-core    = { path = "lib/core" }
 idnt-oidc    = { path = "lib/oidc" }
 idnt-user    = { path = "lib/user" }
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.92", features = ["clap-bridge"] }
-user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.0.92" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.0.93", features = ["clap-bridge"] }
+user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.0.93" }
 async-trait  = "0.1"
 axum         = "0.7"
 clap         = { version = "4", features = ["derive", "env", "string"] }

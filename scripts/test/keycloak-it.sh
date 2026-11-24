@@ -16,12 +16,12 @@ KC_PORT="${KC_PORT:-18080}"
 NAME="${fam}-it-keycloak"
 export KC_URL="http://127.0.0.1:$KC_PORT"
 work="$(mktemp -d)"; chmod 700 "$work"
-cleanup() { [ "${KEEP:-0}" = 1 ] || podman rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$work"; }
+cleanup() { [ "${KEEP:-0}" = 1 ] || podman rm -f -v "$NAME" >/dev/null 2>&1 || true; rm -rf "$work"; }
 trap cleanup EXIT
 secret() { head -c 18 /dev/urandom | base64 | tr -d '/+='; }
 secret > "$work/admin.pw"; export IT_CLIENT_SECRET="$(secret)" IT_USER_PASSWORD="$(secret)" KC_ADMIN_PASSWORD_FILE="$work/admin.pw"
 
-podman rm -f "$NAME" >/dev/null 2>&1 || true
+podman rm -f -v "$NAME" >/dev/null 2>&1 || true
 podman run -d --name "$NAME" --network host \
     -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat "$work/admin.pw")" \
     "quay.io/keycloak/keycloak:$KC_VERSION" start-dev --http-host=127.0.0.1 --http-port="$KC_PORT" --http-management-port=$((KC_PORT + 900)) >/dev/null

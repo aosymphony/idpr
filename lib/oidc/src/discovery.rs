@@ -40,17 +40,31 @@ impl Discovery {
     }
 }
 
-/// An HTTP client: the system's roots plus a private CA (PEM) when named;
+/// An HTTP client: the webpki roots plus a private CA (PEM) when named;
 /// https only, except to the loopback (a test, a provider on this host).
+/// TLS runs on the AO provider (fndn-tls: aws-lc-rs, hybrid post-quantum key
+/// exchange X25519MLKEM768 first, ML-DSA certificates).
 pub fn http_client(ca_file: Option<&Path>, timeout: Duration) -> Result<reqwest::Client> {
-    let mut b = reqwest::Client::builder().timeout(timeout).user_agent("ao-identity").redirect(reqwest::redirect::Policy::none());
+    use rustls_pki_types::pem::PemObject;
+    let mut roots = fndn_tls::webpki_roots();
     if let Some(ca) = ca_file {
-        let pem = std::fs::read(ca).map_err(|e| IdntError::Config(format!("ca_file {}: {e}", ca.display())))?;
-        for c in reqwest::Certificate::from_pem_bundle(&pem).map_err(|e| IdntError::Config(format!("ca_file {}: {e}", ca.display())))? {
-            b = b.add_root_certificate(c);
+        let bad = |e: &dyn std::fmt::Display| IdntError::Config(format!("ca_file {}: {e}", ca.display()));
+        let mut n = 0;
+        for c in rustls_pki_types::CertificateDer::pem_file_iter(ca).map_err(|e| bad(&e))? {
+            roots.add(c.map_err(|e| bad(&e))?).map_err(|e| bad(&e))?;
+            n += 1;
+        }
+        if n == 0 {
+            return Err(bad(&"no certificate in it (PEM expected)"));
         }
     }
-    b.build().map_err(|e| IdntError::Config(e.to_string()))
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .user_agent("ao-identity")
+        .redirect(reqwest::redirect::Policy::none())
+        .use_preconfigured_tls(fndn_tls::http_client_config(roots))
+        .build()
+        .map_err(|e| IdntError::Config(e.to_string()))
 }
 
 /// Refuse plain http off the loopback.

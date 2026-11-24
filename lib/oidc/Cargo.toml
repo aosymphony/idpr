@@ -15,11 +15,14 @@ async-trait.workspace = true
 base64 = "0.22"
 jsonwebtoken.workspace = true
 reqwest.workspace = true
+fndn-tls.workspace = true
+rustls-pki-types.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
+fndn-tls = { workspace = true, features = ["testkit"] }
 axum.workspace = true
 tokio = { workspace = true, features = ["test-util"] }

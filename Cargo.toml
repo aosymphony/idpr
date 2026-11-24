@@ -36,7 +36,11 @@ clap         = { version = "4", features = ["derive", "env", "string"] }
 clap_mangen  = "0.2"
 jsonwebtoken = "9.3"
 regex        = "1"
-reqwest      = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+# TLS is always a preconfigured rustls config on THE AO TLS provider
+# (fndn-tls: aws-lc-rs, hybrid post-quantum key exchange X25519MLKEM768 first, ML-DSA)
+reqwest      = { version = "0.12", default-features = false, features = ["json", "rustls-tls-no-provider"] }
+fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.0.96" }
+rustls-pki-types = { version = "1.9", features = ["std"] }
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"
 serde_yaml   = "0.9"

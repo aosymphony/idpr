@@ -15,14 +15,14 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 3 cases in 3 scenario files |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
-| unit tests | `#[test]` in the crates' `src/` | 46 |
+| unit tests | `#[test]` in the crates' `src/` | 52 |
 | integration tests | `#[test]` in the crates' `tests/` | 29 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-idnt` | 2 | 0 | 0 |
+| `aoex-idnt` | 8 | 0 | 0 |
 | `idnt-axum` | 0 | 9 | 0 |
 | `idnt-core` | 35 | 0 | 0 |
 | `idnt-oidc` | 5 | 20 | 1 |
@@ -30,7 +30,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 ## 2. The commands and their tests
 
-14 commands; 0 have every test kind their class requires.
+14 commands; 12 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -39,39 +39,36 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
 | `check assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `check assurance` | unit | `aoex-idnt` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
 | `check token` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
+| `check token` | unit | `aoex-idnt` `check_token_validates_against_the_providers_published_keys` | test | check token validates against the providers published keys |
 | `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `diff manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_and_diff_is_not_built` | test | render manifest writes aos footprint and diff is not built |
 | `docs` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `docs` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `info` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |
 | `list profiles` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `list profiles` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 | `list requirements` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `list requirements` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `list requirements` | unit | `aoex-idnt` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
 | `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `render manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_and_diff_is_not_built` | test | render manifest writes aos footprint and diff is not built |
 | `set policy` | — | — | — | excluded by the test plan |
 | `show assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `show assurance` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
 | `show config` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `show config` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 | `show principal` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
+| `show principal` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
 | `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `show profile` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 
 ## 3. Not tested yet
 
-A required kind without a test, and the rule that requires it.
-
-| command | missing | required because |
-|---|---|---|
-| `check assurance` | unit | a spec command of a family with Rust crates |
-| `check token` | unit | a spec command of a family with Rust crates |
-| `diff manifest` | unit | a spec command of a family with Rust crates |
-| `docs` | unit | a spec command of a family with Rust crates |
-| `info` | unit | a spec command of a family with Rust crates |
-| `list profiles` | unit | a spec command of a family with Rust crates |
-| `list requirements` | unit | a spec command of a family with Rust crates |
-| `render manifest` | unit | a spec command of a family with Rust crates |
-| `show assurance` | unit | a spec command of a family with Rust crates |
-| `show config` | unit | a spec command of a family with Rust crates |
-| `show principal` | unit | a spec command of a family with Rust crates |
-| `show profile` | unit | a spec command of a family with Rust crates |
+Every command has every required kind.
 
 ## 4. Called, the result not checked
 
@@ -81,6 +78,6 @@ None.
 
 | command | reason |
 |---|---|
-| `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, in the clap and aoex suites |
-| `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, in the clap and aoex suites |
+| `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
+| `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 

@@ -690,3 +690,7 @@ fn gen_man(out: &std::path::Path) -> Result<(), Fail> {
     }
     write(&command_spec::clap_bridge::with_policy(Cli::command(), FAMILY), &idnt_core::binary(), out)
 }
+
+#[cfg(test)]
+#[path = "command_tests.rs"]
+mod command_tests;

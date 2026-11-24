@@ -1,0 +1,91 @@
+# AO workflow — scenario: info-docs-config-assurance
+#
+# WHAT IDNT IS, ITS CONFIGURATION IN FORCE, AND THE ASSURANCE COMMANDS WITHOUT
+# AN IDENTITY: `info` and `docs` as every family's; `show config` names the
+# configuration file (absent: the defaults), the identity file, the key
+# refresh limits, and says why no provider is in force in an estate that has
+# none (text and JSON); `show assurance` and `check assurance` need the
+# caller — without an AO session they are refused naming the two ways to
+# give one, with a token but no provider configured they are refused naming
+# the configuration, and `check assurance` without its action is refused by
+# the must. No identity provider is reached: the positive path (a token of a
+# live Keycloak) is the family's live proof.
+name: info-docs-config-assurance
+description: |-
+  Scenario: idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the action.
+runner: shell
+variables:
+  WORK: ''        # the answers. Required.
+sandbox:
+  env:
+    AO_HOME: $CASE_TMP/ao-home
+    AO_SESSION_FILE: $CASE_TMP/no-session
+  dirs: ['$WORK', '$CASE_TMP/ao-home']
+tier: single
+tasks:
+- name: info-says-what-is-built
+  command: >-
+    aoex idnt info --json > "${WORK}/info.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); c={x["command"]: x for x in v["commands"]};
+    assert v["family"]==sys.argv[2] and v["binary"]=="aoex-"+sys.argv[2] and v["version"], v;
+    assert v["built"]==sum(1 for x in c.values() if x["built"]) and {"info", "docs"} <= {k for k, x in c.items() if x["built"]}, v;
+    assert all(x["about"] for x in c.values()), c' "${WORK}/info.json" idnt
+    && aoex idnt info > "${WORK}/info.txt"
+    && head -1 "${WORK}/info.txt" | grep -q '^idnt — '
+    && grep -Eq '^[0-9]+ of [0-9]+ command\(s\) built' "${WORK}/info.txt"
+    && grep -Eq '^ +info +built ' "${WORK}/info.txt"
+- name: docs-lists-and-prints
+  command: >-
+    aoex idnt docs --json > "${WORK}/docs.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); d={x["name"]: x["title"] for x in v["documents"]};
+    assert {"commands", "configs"} <= set(d) and all(d.values()), d; assert v["dir"].endswith("docs/md"), v["dir"]' "${WORK}/docs.json"
+    && aoex idnt docs > "${WORK}/docs.txt"
+    && grep -Eq '^commands +' "${WORK}/docs.txt"
+    && test "$(wc -l < "${WORK}/docs.txt")" -eq "$(python3 -c 'import json,sys; print(len(json.load(open(sys.argv[1]))["documents"]))' "${WORK}/docs.json")"
+    && aoex idnt docs --name commands > "${WORK}/commands.md"
+    && grep -q '^# ' "${WORK}/commands.md"
+    && { rc=0; aoex idnt docs --name no-such-document > "${WORK}/nodoc.out" 2> "${WORK}/nodoc.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'no document no-such-document' "${WORK}/nodoc.err" && test ! -s "${WORK}/nodoc.out"
+- name: show-config-says-what-is-in-force
+  command: >-
+    aoex idnt show config --json > "${WORK}/config.json"
+    && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); h=sys.argv[2];
+    assert v["config"]==h+"/config/idnt/idnt.yaml" and v["exists"] is False and v["identity_file"]==h+"/config/identity.yaml", v;
+    assert v["provider"] is None and "no keycloak provider" in v["provider_problem"], v;
+    assert v["jwks"]=={"default_ttl_secs": 300, "max_ttl_secs": 86400, "min_refresh_secs": 30}, v["jwks"];
+    assert v["assurance_override"] is False and v["mapping_override"] is False and v["estate_requirements"] is False, v' "${WORK}/config.json" "${AO_HOME}"
+    && aoex idnt show config > "${WORK}/config.txt"
+    && grep -Eq "^config +${AO_HOME}/config/idnt/idnt.yaml \(absent: the defaults\)$" "${WORK}/config.txt"
+    && grep -Eq '^provider +- \(configuration: the identity file has no keycloak provider' "${WORK}/config.txt"
+    && grep -Eq '^keys +refresh at most every 30s; 300s without a cache header; 86400s at most$' "${WORK}/config.txt"
+- name: assurance-needs-the-caller
+  command: >-
+    { rc=0; aoex idnt show assurance > "${WORK}/show.out" 2> "${WORK}/show.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'no AO session — `aoex user login`, or name a provider.s token (--token-file, --token-env)' "${WORK}/show.err" && test ! -s "${WORK}/show.out"
+    && { rc=0; aoex idnt check assurance --action prot.backup.delete > "${WORK}/check.out" 2> "${WORK}/check.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'no AO session' "${WORK}/check.err" && test ! -s "${WORK}/check.out"
+- name: a-token-needs-a-configured-provider
+  command: >-
+    echo 'aaa.bbb.ccc' > "${WORK}/some.jwt"
+    && { rc=0; aoex idnt show assurance --token-file "${WORK}/some.jwt" --json > "${WORK}/show2.out" 2> "${WORK}/show2.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'the identity file has no keycloak provider — name one' "${WORK}/show2.err" && test ! -s "${WORK}/show2.out"
+    && { rc=0; aoex idnt check assurance --action prot.backup.delete --token-file "${WORK}/some.jwt" > "${WORK}/check2.out" 2> "${WORK}/check2.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'the identity file has no keycloak provider' "${WORK}/check2.err"
+    && { rc=0; T=aaa.bbb.ccc aoex idnt check assurance --action prot.backup.delete --token-env T > /dev/null 2> "${WORK}/check3.err" || rc=$?; test "$rc" -eq 1; }
+- name: check-assurance-needs-its-action
+  command: >-
+    rc=0; aoex idnt check assurance --token-file "${WORK}/some.jwt" > "${WORK}/must.out" 2>&1 || rc=$?;
+    test "$rc" -ne 0 && grep -q -- '--action' "${WORK}/must.out"
+    && aoex idnt list requirements --json > "${WORK}/req.json"
+    && grep -q 'prot.backup.delete' "${WORK}/req.json"
+edges:
+- from: info-says-what-is-built
+  to: docs-lists-and-prints
+- from: docs-lists-and-prints
+  to: show-config-says-what-is-in-force
+- from: show-config-says-what-is-in-force
+  to: assurance-needs-the-caller
+- from: assurance-needs-the-caller
+  to: a-token-needs-a-configured-provider
+- from: a-token-needs-a-configured-provider
+  to: check-assurance-needs-its-action

@@ -59,5 +59,7 @@ tasks:
     grep -q '^realm: ao' "${WORK}/manifest.yaml";
     grep -q 'included.client.audience: ao-fleet' "${WORK}/manifest.yaml";
     grep -q 'https://ao.example.org/\*' "${WORK}/manifest.yaml";
+    grep -q '^- ao-platform-admin$' "${WORK}/manifest.yaml";
+    grep -q 'the group ao-platform-admin holds the platform' "${WORK}/manifest.yaml";
     rc=0; aoex idnt render manifest --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
     rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 2 && grep -q 'not built yet' "${WORK}/diff.err"

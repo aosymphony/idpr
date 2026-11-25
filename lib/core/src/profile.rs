@@ -145,7 +145,7 @@ pub fn keycloak_manifest(app: &AoAppSpec) -> Manifest {
         realm_attributes: BTreeMap::from([("acr.loa.map".to_string(), serde_json::to_string(&loa).unwrap_or_default())]),
         clients,
         roles: app.roles.iter().map(|(n, d)| RoleSpec { name: n.clone(), description: d.clone() }).collect(),
-        groups: if app.approval_group.is_empty() { Vec::new() } else { vec![app.approval_group.clone()] },
+        groups: [&app.approval_group, &app.platform_admin_group].into_iter().filter(|g| !g.is_empty()).cloned().collect(),
         step_up: vec![
             StepUpLevel { level: AssuranceLevel::Aal1, acr: AssuranceLevel::Aal1.urn(), loa: Some(1), methods: vec!["password".into()] },
             StepUpLevel { level: AssuranceLevel::Aal2, acr: AssuranceLevel::Aal2.urn(), loa: Some(2), methods: vec!["password + otp".into(), "passkey".into()] },
@@ -156,7 +156,15 @@ pub fn keycloak_manifest(app: &AoAppSpec) -> Manifest {
             "the AMR mapper reports nothing until each authenticator execution names its reference value (pwd, otp, hwk, sc) — without amr an aal3 level is held at aal2".into(),
             "auth_time comes from the default scope basic in a browser login; a token of the password grant has none, and fails every maximum authentication age".into(),
             "mode manifest: nothing is changed in the realm by AO".into(),
-        ],
+        ]
+        .into_iter()
+        .chain((!app.platform_admin_group.is_empty()).then(|| {
+            format!(
+                "the group {g} holds the platform's administrators: AO maps it to its role ao-platform-admin and audits every login of a member; the realm's own administrators keep its membership (separate admin accounts), AO's sync client is given no right over it",
+                g = app.platform_admin_group
+            )
+        }))
+        .collect(),
     }
 }
 
@@ -175,6 +183,7 @@ pub fn ao_estate_app(realm: &str, client_id: &str, redirect_uris: Vec<String>) -
         ]),
         groups_claim: "groups".into(),
         approval_group: "ao-users".into(),
+        platform_admin_group: "ao-platform-admin".into(),
     }
 }
 
@@ -207,7 +216,16 @@ mod tests {
         assert!(y.contains("included.client.audience: ao-fleet"));
         assert!(m.realm_attributes["acr.loa.map"].contains("\"urn:ao:acr:aal3\":3"));
         assert_eq!(m.roles.len(), 4);
+        // the people AO admits, and the platform's administrators
+        assert_eq!(m.groups, vec!["ao-users".to_string(), "ao-platform-admin".to_string()]);
+        assert!(y.contains("- ao-platform-admin") && m.notes.iter().any(|n| n.contains("the group ao-platform-admin holds the platform's administrators")));
         assert_eq!(m.hash().unwrap().len(), 64);
+        // an app without the group names none
+        let mut app = ao_estate_app("ao", "ao-fleet", vec![]);
+        app.platform_admin_group.clear();
+        let bare = keycloak_manifest(&app);
+        assert_eq!(bare.groups, vec!["ao-users".to_string()]);
+        assert!(!bare.notes.iter().any(|n| n.contains("platform")));
         // the same spec, the same hash
         assert_eq!(m.hash().unwrap(), keycloak_manifest(&ao_estate_app("ao", "ao-fleet", vec!["https://ao.aomation.net/*".into()])).hash().unwrap());
     }

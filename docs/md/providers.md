@@ -21,5 +21,5 @@ topic: providers
 ## Keycloak
 
 - The estate's Keycloak (realm `ao`, client `ao-fleet`) is made by op/ao's node installation.
-- `aoex idnt render manifest` renders what idnt needs in the realm: `acr.loa.map` with AO's URNs, the client's default scopes (`acr`, `basic`, `roles`, `profile`, `email`), the mappers `groups`, `amr`, `audience`, the realm roles, the group `ao-users`, the step-up levels.
+- `aoex idnt render manifest` renders what idnt needs in the realm: `acr.loa.map` with AO's URNs, the client's default scopes (`acr`, `basic`, `roles`, `profile`, `email`), the mappers `groups`, `amr`, `audience`, the realm roles, the groups `ao-users` (the people AO admits) and `ao-platform-admin` (the platform's administrators: AO maps it to its role of that name, op/user `maintaining-roles.md` §12), the step-up levels.
 - Checked against Keycloak 26.8.2 in a container on the loopback: `scripts/test/keycloak-it.sh` ([`architecture.md`](architecture.md#keycloak-as-checked-2682-scriptstestkeycloak-itsh)).

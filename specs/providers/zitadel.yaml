@@ -1,0 +1,24 @@
+# idnt's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idnt does with the outside system for ITS purpose (one AO
+# principal and one assurance level, whatever identity provider the estate
+# runs).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: zitadel
+title: Zitadel
+vendor: ZITADEL
+what: the ZITADEL identity platform — a profile for its tokens is declared, not built
+class: identity
+version: 0.1.0
+state: planned
+licence: Proprietary
+docs: [docs/md/providers.md]
+contributes:
+  - point: idnt.profile@1
+    name: zitadel
+    load: builtin
+    crate: idnt-core
+    state: planned
+    note: "listed by `aoex idnt list profiles` as not built: phase 3; the step-up would be asked by prompt=login. The claim mapper already reads ZITADEL's role objects (lib/core/src/mapping.rs, a unit test) — no ZITADEL instance was asked"

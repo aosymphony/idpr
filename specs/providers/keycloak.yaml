@@ -1,0 +1,36 @@
+# idnt's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idnt does with the outside system for ITS purpose (one AO
+# principal and one assurance level, whatever identity provider the estate
+# runs).
+# The realm's logins, accounts and subject links stay ao-user's (its own keycloak
+# part); idnt reads the tokens.
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: keycloak
+title: Keycloak
+vendor: the Keycloak project (CNCF)
+what: "an identity and access management server — its realm's tokens become the AO principal and an assurance level; the realm's client, mappers and step-up levels are rendered as a manifest"
+class: identity
+version: 1.0.0
+supports:
+  - "Keycloak 26.8 (tested)"
+state: live
+licence: Proprietary
+docs: [docs/md/providers.md, docs/md/architecture.md]
+contributes:
+  - point: idnt.profile@1
+    name: keycloak
+    load: builtin
+    crate: idnt-core
+    operations: [map, assess, step-up]
+    state: live
+    note: "lib/core/src/profile.rs keycloak(): groups from `groups` (full paths, the leading / cut), roles from realm_access.roles and resource_access.<client>.roles, acr through the table (0 and 1 → AAL1, urn:ao:acr:aalN → AALN), amr by RFC 8176, step-up by acr_values + max_age. Live: Keycloak 26.8.2 in a container on the loopback — discovery, the realm's keys, the access token of a browser login → the principal, and the refusals (another audience, a tampered token, a made-up key id) (scripts/test/keycloak-it.sh, lib/oidc/tests/keycloak.rs — ignored by default)"
+  - point: idnt.manifest@1
+    name: keycloak
+    load: builtin
+    crate: idnt-core
+    operations: [render]
+    state: partial
+    note: "`aoex idnt render manifest`: acr.loa.map with AO's URNs, the client's default scopes (acr, basic, roles, profile, email), the mappers groups, amr, audience, the realm roles, the group ao-users, the step-up levels — YAML for the realm's team. `aoex idnt diff manifest` answers not built yet (exit 2); apply is not built"

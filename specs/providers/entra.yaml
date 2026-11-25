@@ -1,0 +1,24 @@
+# idnt's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idnt does with the outside system for ITS purpose (one AO
+# principal and one assurance level, whatever identity provider the estate
+# runs).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: entra
+title: Microsoft Entra ID
+vendor: Microsoft
+what: "Microsoft's cloud directory and OpenID Connect provider — a profile for its tokens is declared, not built"
+class: identity
+version: 0.1.0
+state: planned
+licence: Proprietary
+docs: [docs/md/providers.md]
+contributes:
+  - point: idnt.profile@1
+    name: entra
+    load: builtin
+    crate: idnt-core
+    state: planned
+    note: "listed by `aoex idnt list profiles` as not built: phase 1 (group overage via Microsoft Graph, authentication contexts); the step-up would be asked by a claims request. The example check-token-entra-style checks a token of that shape against a stand-in issuer with the generic token rules — no Entra tenant was asked"

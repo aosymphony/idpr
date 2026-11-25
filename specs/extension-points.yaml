@@ -1,0 +1,27 @@
+# The extension points ao-idnt HOSTS (ao-ao/docs/md/provider-concept.md §2.3).
+# idnt turns a provider's token into one AO principal: a DRIVER PROFILE per
+# provider says where its claims are and how strong its login was. The
+# protocols generic-oidc and saml are profiles too, but protocols, not
+# products (concept §2.9) — they have no manifest part.
+# A provider's manifest part (specs/providers/<p>.yaml in the family that holds
+# its code) names a point here as <family>.<point>, optionally @<contract>;
+# `aoex prvd check` refuses a point that is not declared here and a contract
+# that does not match. The contract is an integer in data — never a version
+# label in code. external: true = the family has an adapter that runs a program
+# speaking the provider protocol (prvd-protocol). None here.
+family: idnt
+points:
+  - id: idnt.profile
+    contract: 1
+    what: "a driver profile of one identity provider: where its tokens carry the name, the groups and the roles (the claim mapping), how its report of strength (acr, amr) becomes an AO assurance level AAL1 to AAL3, and how a step-up is asked of it"
+    rust: idnt_core::profile::Profile
+    protocol: {operations: [map, assess, step-up]}
+    selection: "the provider's kind in the identity configuration, or its `profile:` override (`aoex idnt show config`); `aoex idnt list profiles` lists the profiles, `aoex idnt show profile <name>` shows one"
+    external: false
+  - id: idnt.manifest
+    contract: 1
+    what: "AO's footprint in the provider — the client, its scopes, the claim mappers, the roles, the groups, the step-up levels — rendered for the provider's team; comparing it with the provider (diff) and applying it are not built"
+    rust: idnt_core::traits::IdpManager
+    protocol: {operations: [render, diff, apply]}
+    selection: "`aoex idnt render manifest [--realm R] [--client C]` — the keycloak profile; any other profile answers not built yet"
+    external: false

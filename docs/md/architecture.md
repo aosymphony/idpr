@@ -8,6 +8,11 @@ kind: architecture
 
 ## Place in AO
 
+The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in front of the GUI (the planned pieces dashed):
+
+<!-- diag:view flow_platform_login -->
+![The login path — browser to the GUI](../diagrams/likec4/flow_platform_login.svg)
+
 - idnt is the authentication part of AO's identity and access management; the rights (roles, grants, four eyes) stay op/user's and ao-clap's.
 - op/user holds the accounts, the provider logins (LDAP, OIDC, Keycloak and its presets), the subject links, AO's signed sessions and the service accounts.
 - idnt reads op/user and adds what op/user does not have: assurance levels, per-action requirements with step-up, a cached token validator for services, the extractors of AO's services, the driver profiles and the provider manifest.

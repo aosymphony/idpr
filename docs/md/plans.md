@@ -29,8 +29,8 @@ topic: plans
 
 ## Proposals for op/user
 
-- **P1** — op/user's session record keeps the login's `acr`, `amr` and factors, so an AO session's assurance is known instead of AAL1.
+- **P1** — taken by op/user: its session record keeps the login's `acr`, `amr`, authentication time and level; idnt reads them (`session_assurance`), so an AO session's assurance is what its login proved.
 - **P2** — op/user offers the link of a provider's bearer subject at its first use (today only a login or a directory sync links), so idnt's `first login` becomes `linked`.
-- **P3** — op/user's `verify_jwt` takes idnt's allowlist (RS256, PS256, ES256, EdDSA) and checks `nbf` and `iat`, and fetches the keys through a cache like idnt's.
-- **P4** — op/user's redirect start passes `acr_values` and `max_age`, so the GUI can restart a login for step-up.
+- **P3** — op/user's `verify_jwt` checks `nbf` and `iat` (taken); it still takes a wider asymmetric allowlist than idnt's (RS256, PS256, ES256, EdDSA) and fetches the keys without a cache like idnt's.
+- **P4** — taken by op/user: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.

@@ -17,14 +17,14 @@ Every value pair, proposition and maxim of [the idnt manifesto](manifesto.md) is
 | 1 | Every AO service sees the same principal, whatever provider proved it. | partly kept | the Keycloak profile; the other drivers are not built | the drivers of phases 1 and 3 |
 | 1.1 | Account, subject, groups, the provider's roles, assurance and session have one shape. | kept | `AoPrincipal` | — |
 | 1.2 | Adding a provider adds a driver and a profile; no AO service changes. | kept | services use `PrincipalResolver` and the extractors only | — |
-| 2 | A strength that cannot be established is the lowest level. | kept | `TableAssuranceMapper`; an AO session is aal1 | P1 (op/user) lifts AO sessions honestly |
+| 2 | A strength that cannot be established is the lowest level. | kept | `TableAssuranceMapper`; an AO session carries the level op/user recorded at its login (`session_assurance`), `aal1` when its record names no methods; a break-glass session is the lowest level here | — |
 | 2.1 | idnt never guesses a level upwards; an unknown authentication time fails every maximum age. | kept | `ShortBy::UnknownAuthTime`; test `an_unknown_auth_time_fails_a_max_age` | — |
 | 2.2 | SMS and e-mail codes never lift a password above the lowest level. | kept | `level_of_methods`; test `sms_never_lifts_a_password` | — |
-| 3 | Every token is checked by the same rules. | partly kept | `lib/oidc` `TokenValidator`; op/user's own login check has a wider algorithm list and no `nbf`/`iat` check | P3 (op/user) |
+| 3 | Every token is checked by the same rules. | partly kept | `lib/oidc` `TokenValidator`; op/user's own login check refuses `nbf` and a future `iat` too, and has a wider asymmetric algorithm list | P3 (op/user), the allowlist |
 | 3.1 | An asymmetric algorithm on the allowlist, a key the provider published, the issuer and the audience exact, the time window with a fixed skew. | kept | `lib/oidc/tests/tokens.rs` | — |
 | 3.2 | A key the token brings along is never used. | kept | test `a_key_the_token_brings_along_is_never_used` | — |
 | 3.3 | An unknown key id costs at most one fetch of the keys per interval. | kept | `JwksCache::key`; tests `an_unknown_kid_storm_costs_one_fetch`, `a_concurrent_storm_costs_one_fetch` | — |
-| 4 | An action names what it needs; a session that falls short is asked to step up once. | partly kept | the step-up answer (`StepUp::www_authenticate`); no login restart carries it yet | P4, P5 and phase 1 |
+| 4 | An action names what it needs; a session that falls short is asked to step up once. | partly kept | the step-up answer (`StepUp::www_authenticate`); op/user's requirements, `aoex user login --step-up` and its step-up login at a provider; the GUI does not restart a login from the answer yet | P5 and phase 1 |
 | 4.1 | An estate may raise a requirement, never lower it. | kept | `ActionPolicy::raise_only`; test `an_estate_may_only_raise`; scenario `profiles-requirements-manifest` | — |
 | 5 | The default management mode changes nothing in the provider. | kept | only `render manifest` is built | — |
 | 6 | Authorisation stays in AO: idnt supplies facts, AO's rights decide. | kept | idnt decides only assurance; rights stay op/user's | — |

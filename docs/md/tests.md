@@ -16,13 +16,13 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 3 cases in 3 scenario files |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
 | unit tests | `#[test]` in the crates' `src/` | 52 |
-| integration tests | `#[test]` in the crates' `tests/` | 30 |
+| integration tests | `#[test]` in the crates' `tests/` | 31 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-idnt` | 8 | 0 | 0 |
+| `aoex-idnt` | 8 | 1 | 0 |
 | `idnt-axum` | 0 | 9 | 0 |
 | `idnt-core` | 35 | 0 | 0 |
 | `idnt-oidc` | 5 | 21 | 1 |

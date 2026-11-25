@@ -27,6 +27,10 @@ pub struct AoAppSpec {
     /// the provider's group of the people AO admits (empty: none)
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub approval_group: String,
+    /// the provider's group of the platform's administrators — AO maps it to
+    /// its role `ao-platform-admin`, given by this group alone (empty: none)
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub platform_admin_group: String,
 }
 
 /// One AO client.

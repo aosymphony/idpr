@@ -70,7 +70,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | extractor `AoPrincipal` | `Principal(AoPrincipal)` | the extractor trait (axum) and the model (idnt-core) live in different crates |
 | `RequireAssurance<"action">` | `RequireAssurance<A>` with `action!(Name = "action")` | string const generics are not stable Rust |
 | crates `drv-keycloak`, `policy`, `mgmt` | the Keycloak profile, the policy and the manifest model in `idnt-core` | phase 0 holds only what is built; they split out when the drivers and the management plane are built |
-| an AO session carries its methods | an AO session is AAL1 with the login's time | op/user's session records keep no `acr`/`amr` (proposal P1) |
+| an AO session carries its methods | an AO session carries the methods, the class and the level op/user's session record keeps; a break-glass session, which is its own level in op/user, is the lowest level here | idnt's ladder has three levels; op/user decides what a break-glass session may do |
 | toolchain 1.94.1 | the fleet's pin, 1.100.0 | fleet toolchain |
 
 ## Keycloak as checked (26.8.2, `scripts/test/keycloak-it.sh`)

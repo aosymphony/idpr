@@ -13,9 +13,9 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 3 cases in 3 scenario files |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 3 |
-| unit tests | `#[test]` in the crates' `src/` | 52 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 4 cases in 4 scenario files |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 4 |
+| unit tests | `#[test]` in the crates' `src/` | 54 |
 | integration tests | `#[test]` in the crates' `tests/` | 31 |
 
 ### Rust tests per crate
@@ -26,7 +26,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `idnt-axum` | 0 | 9 | 0 |
 | `idnt-core` | 35 | 0 | 0 |
 | `idnt-oidc` | 5 | 21 | 1 |
-| `idnt-user` | 4 | 0 | 0 |
+| `idnt-user` | 6 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -38,6 +38,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
+| `check assurance` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `check assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `check assurance` | unit | `aoex-idnt` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
 | `check token` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
@@ -57,10 +58,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
 | `render manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_and_diff_is_not_built` | test | render manifest writes aos footprint and diff is not built |
 | `set policy` | — | — | — | excluded by the test plan |
+| `show assurance` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `show assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `show assurance` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
 | `show config` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `show config` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
+| `show principal` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `show principal` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
 | `show principal` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
 | `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |

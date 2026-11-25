@@ -4,10 +4,11 @@
 //! AO's own sessions; idnt does not repeat them. This crate reads them:
 //!
 //! - [`AoSessionResolver`]: an AO session token (`aoex user login`, the
-//!   GUI's session) → the AO principal. An AO session records no
-//!   authentication methods, so its assurance is AAL1 with the login's
-//!   time — never guessed upwards (proposal P1 in docs/md/plans.md: op/user
-//!   keeps `acr`/`amr` of each login in the session record).
+//!   GUI's session) → the AO principal. Its assurance is what op/user's
+//!   session record keeps of the login: the methods (`amr`), the
+//!   provider's class (`acr`), the moment and the level
+//!   ([`session_assurance`]) — read, never judged again, never guessed
+//!   upwards; a record that names no methods is AAL1.
 //! - [`UserLinkStore`]: op/user's `external` table (account → provider +
 //!   subject, `users.toml`) as idnt's link table — read only; the link is
 //!   made by op/user at the first login or a directory sync.
@@ -18,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
 use idnt_core::{
-    AoPrincipal, AoUserId, Assurance, ExternalSubject, IdntError, IdpKind, LinkOutcome, LinkStore, PrincipalKind, PrincipalResolver, Result, SessionRef, SessionSource, TenantId,
+    AoPrincipal, AoUserId, Assurance, AssuranceLevel, AuthMethod, ExternalSubject, IdntError, IdpKind, LinkOutcome, LinkStore, PrincipalKind, PrincipalResolver, Result, SessionRef, SessionSource, TenantId,
 };
 use time::OffsetDateTime;
 use user_lib::identity::ProviderKind;
@@ -181,9 +182,7 @@ impl AoSessionResolver {
         };
         let groups = st.users.iter().find(|u| u.name == info.user).map(|u| u.groups.clone()).unwrap_or_default();
         let kind = if self.auth.is_service(&info.user) { PrincipalKind::Service } else { PrincipalKind::Person };
-        let mut assurance = Assurance::floor();
-        assurance.auth_time = OffsetDateTime::from_unix_timestamp(info.logged_in as i64).ok();
-        assurance.raw.reasoning = "an AO session records no authentication methods → aal1".into();
+        let assurance = session_assurance(&info);
         Ok(AoPrincipal {
             id: AoUserId(info.user.clone()),
             tenant: TenantId::default(),
@@ -202,6 +201,48 @@ impl AoSessionResolver {
                 expires: OffsetDateTime::from_unix_timestamp(info.expires as i64).ok(),
             },
         })
+    }
+}
+
+/// WHAT AN AO SESSION PROVED, in idnt's shape: op/user keeps the login's
+/// methods (`amr`), the provider's class (`acr`), the moment and the level
+/// in the session's record; this reads them — it does not judge again.
+/// A break-glass session is its own level in AO and has no place on idnt's
+/// ladder: here it is the lowest level, said so in the reasoning (never
+/// upwards). A session whose record names no methods is `aal1`.
+pub fn session_assurance(info: &user_lib::SessionInfo) -> Assurance {
+    use user_lib::assurance::Level;
+    let a = &info.assurance;
+    let level = match a.level {
+        Level::Aal1 | Level::BreakGlass => AssuranceLevel::Aal1,
+        Level::Aal2 => AssuranceLevel::Aal2,
+        Level::Aal3 => AssuranceLevel::Aal3,
+    };
+    let mut methods: Vec<AuthMethod> = a
+        .amr
+        .iter()
+        .filter_map(|m| match m.as_str() {
+            // op/user's own words beside RFC 8176's
+            "backup-code" => Some(AuthMethod::Otp),
+            "x509" => Some(AuthMethod::Certificate),
+            "key" => Some(AuthMethod::Unknown("service-key".into())),
+            other => AuthMethod::from_amr(other),
+        })
+        .collect();
+    methods.sort();
+    methods.dedup();
+    let at = if a.auth_time > 0 { a.auth_time } else { info.logged_in };
+    let reasoning = match a.level {
+        Level::BreakGlass => format!("a break-glass session — its own level in AO (amr {}); on this ladder the lowest", a.amr.join(" ")),
+        _ if a.amr.is_empty() => "the AO session records no authentication methods → aal1".to_string(),
+        _ if a.why.is_empty() => format!("the AO session's record: amr {} → {}", a.amr.join(" "), a.level),
+        _ => format!("the AO session's record: {}", a.why),
+    };
+    Assurance {
+        level,
+        methods,
+        auth_time: OffsetDateTime::from_unix_timestamp(at as i64).ok(),
+        raw: idnt_core::RawAssurance { acr: Some(a.acr.clone()).filter(|x| !x.is_empty()), amr: a.amr.clone(), authn_context: None, reasoning },
     }
 }
 
@@ -279,10 +320,60 @@ mod tests {
         assert_eq!(p.kind, PrincipalKind::Person);
         assert_eq!(p.subject.issuer, AO_ISSUER);
         assert_eq!(p.session.source, SessionSource::AoSession);
-        // no methods recorded → aal1, with the login's time
-        assert_eq!(p.assurance.level, idnt_core::AssuranceLevel::Aal1);
+        // password and authenticator code, as the session's record keeps them → aal2
+        assert_eq!(p.assurance.level, idnt_core::AssuranceLevel::Aal2);
+        assert_eq!(p.assurance.methods, vec![AuthMethod::Password, AuthMethod::Otp]);
+        assert_eq!(p.assurance.raw.amr, vec!["pwd".to_string(), "otp".to_string()]);
         assert!(p.assurance.auth_time.is_some());
         assert!(!p.session.id.is_empty());
+    }
+
+    /// A one-factor estate: root logs in with the password alone.
+    fn one_factor(d: &Path) -> (Auth, String, String) {
+        let users = d.join("users.toml");
+        std::fs::write(&users, "[policy]\nfactors = 1\n").unwrap();
+        let auth = Auth::with_paths(users, d.join("roles.yaml"));
+        let (totp, _) = auth.register("root", "root-local-pw-1", &[], None).unwrap();
+        let user_lib::LoginStep::Session(token, _) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("one factor") };
+        (auth, token, totp)
+    }
+
+    #[tokio::test]
+    async fn a_one_factor_session_is_aal1_and_its_step_up_aal2() {
+        let d = tempfile::tempdir().unwrap();
+        let (auth, token, totp) = one_factor(d.path());
+        let users = d.path().join("users.toml");
+        let r = AoSessionResolver { auth: Auth::with_paths(users.clone(), d.path().join("roles.yaml")), users_file: users, identity: None };
+        let p = r.resolve(&token).await.unwrap();
+        assert_eq!((p.assurance.level, p.assurance.methods.clone()), (idnt_core::AssuranceLevel::Aal1, vec![AuthMethod::Password]));
+        // a per-action requirement of aal2 falls short by the level
+        let policy = idnt_core::ActionPolicy::default();
+        assert!(matches!(policy.check("anything.else", &p.assurance, OffsetDateTime::now_utc()), idnt_core::Decision::StepUp(_)));
+        // the step-up in op/user: the same session, aal2, authenticated now
+        let step = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 30;
+        auth.step_up(&token, &user_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step)).unwrap();
+        let p = r.resolve(&token).await.unwrap();
+        assert_eq!(p.assurance.level, idnt_core::AssuranceLevel::Aal2);
+        assert_eq!(policy.check("anything.else", &p.assurance, OffsetDateTime::now_utc()), idnt_core::Decision::Allow);
+    }
+
+    #[test]
+    fn a_break_glass_session_is_never_lifted_and_says_what_it_is() {
+        let info = user_lib::SessionInfo {
+            user: "glass".into(),
+            roles: vec!["admin".into()],
+            expires: 2_000_000_000,
+            logged_in: 1_900_000_000,
+            idle_left_secs: None,
+            renew_until: None,
+            id: "s1".into(),
+            provider: String::new(),
+            assurance: user_lib::assurance::Proof { level: user_lib::assurance::Level::BreakGlass, acr: String::new(), amr: vec!["otp".into(), "pwd".into()], auth_time: 1_900_000_001, why: String::new() },
+        };
+        let a = session_assurance(&info);
+        assert_eq!(a.level, idnt_core::AssuranceLevel::Aal1, "outside the ladder: the lowest here, although two factors were proven");
+        assert!(a.raw.reasoning.contains("break-glass session"), "{}", a.raw.reasoning);
+        assert_eq!(a.auth_time.unwrap().unix_timestamp(), 1_900_000_001);
     }
 
     #[tokio::test]

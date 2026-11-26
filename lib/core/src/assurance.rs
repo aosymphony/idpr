@@ -12,6 +12,13 @@
 //!   evidence of a phishing-resistant method when the estate demands it
 //!   (default) — without `amr` it is capped at AAL2. Neither: AAL1.
 //!
+//! - The claim that carries the acr is the profile's (`acr`; Entra ID:
+//!   `acrs`, the authentication contexts the login satisfied — a list,
+//!   whose highest level the table names counts).
+//! - A profile whose `amr` words cannot prove hardware on their own (Entra
+//!   ID: `fido` names no approved model) asks for an acr as well: an AAL3
+//!   from `amr` alone is held at AAL2 (`aal3_needs_acr`).
+//!
 //! Unknown or unverifiable → AAL1; never guessed upwards.
 
 use std::collections::BTreeMap;
@@ -35,11 +42,18 @@ pub struct AssurancePolicy {
     /// the `mfa` marker alone counts as AAL2 (a provider whose `mfa` is
     /// known to exclude SMS and e-mail codes)
     pub mfa_marker_counts: bool,
+    /// the claims that carry the acr, the first present counts (`acr`;
+    /// Entra ID `acrs`, a list of satisfied authentication contexts)
+    pub acr_claims: Vec<String>,
+    /// AAL3 from `amr` alone is held at AAL2 — an acr naming AAL3 must
+    /// confirm it (Entra ID: an authentication context bound to a
+    /// phishing-resistant authentication strength)
+    pub aal3_needs_acr: bool,
 }
 
 impl Default for AssurancePolicy {
     fn default() -> Self {
-        AssurancePolicy { acr: BTreeMap::new(), amr: BTreeMap::new(), require_phishing_resistant_for_aal3: true, mfa_marker_counts: false }
+        AssurancePolicy { acr: BTreeMap::new(), amr: BTreeMap::new(), require_phishing_resistant_for_aal3: true, mfa_marker_counts: false, acr_claims: vec!["acr".into()], aal3_needs_acr: false }
     }
 }
 
@@ -50,6 +64,29 @@ impl AssurancePolicy {
         m.sort();
         m.dedup();
         m
+    }
+
+    /// The provider's own acr word for a level: an AO URN the table maps to
+    /// it first, else the table's first word of exactly that level, else the
+    /// AO URN (what `acr_values` or a claims request asks for).
+    pub fn acr_for(&self, level: AssuranceLevel) -> String {
+        if self.acr.get(&level.urn()) == Some(&level) {
+            return level.urn();
+        }
+        self.acr.iter().find(|(_, l)| **l == level).map(|(k, _)| k.clone()).unwrap_or_else(|| level.urn())
+    }
+
+    /// The acr value(s) of the claims, by `acr_claims` (the first present).
+    pub fn acr_values(&self, claims: &Value) -> Vec<String> {
+        let names: Vec<&str> = if self.acr_claims.is_empty() { vec!["acr"] } else { self.acr_claims.iter().map(String::as_str).collect() };
+        for n in names {
+            match claims.get(n) {
+                Some(Value::String(s)) if !s.is_empty() => return vec![s.clone()],
+                Some(Value::Array(a)) if !a.is_empty() => return a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
+                _ => {}
+            }
+        }
+        Vec::new()
     }
 }
 
@@ -77,7 +114,8 @@ pub struct TableAssuranceMapper;
 
 impl AssuranceMapper for TableAssuranceMapper {
     fn assess(&self, raw: &RawIdentity, policy: &AssurancePolicy) -> Assurance {
-        let acr = raw.claims.get("acr").and_then(Value::as_str).map(str::to_string);
+        let acrs = policy.acr_values(&raw.claims);
+        let acr = (!acrs.is_empty()).then(|| acrs.join(" "));
         let amr: Vec<String> = match raw.claims.get("amr") {
             Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).map(str::to_string).collect(),
             Some(Value::String(s)) => vec![s.clone()],
@@ -85,7 +123,8 @@ impl AssuranceMapper for TableAssuranceMapper {
         };
         let methods = policy.methods(&amr);
         let mfa = policy.mfa_marker_counts && amr.iter().any(|v| v == "mfa");
-        let acr_level = acr.as_ref().and_then(|a| policy.acr.get(a).copied());
+        // of several (Entra's satisfied contexts) the highest the table names
+        let acr_level = acrs.iter().filter_map(|a| policy.acr.get(a).copied()).max();
         let amr_level = (!amr.is_empty()).then(|| level_of_methods(&methods, mfa));
         let mut why = Vec::new();
         if let Some(a) = &acr {
@@ -104,6 +143,10 @@ impl AssuranceMapper for TableAssuranceMapper {
                 AssuranceLevel::Aal2
             }
             (Some(a), None) => a,
+            (None, Some(m)) if m == AssuranceLevel::Aal3 && policy.aal3_needs_acr => {
+                why.push("aal3 from amr alone needs an acr that confirms it — held at aal2".into());
+                AssuranceLevel::Aal2
+            }
             (None, Some(m)) => m,
             (None, None) => AssuranceLevel::Aal1,
         };
@@ -198,6 +241,29 @@ mod tests {
         assert_eq!(TableAssuranceMapper.assess(&raw(json!({"amr": ["mfa"]})), &p).level, AssuranceLevel::Aal1);
         p.mfa_marker_counts = true;
         assert_eq!(TableAssuranceMapper.assess(&raw(json!({"amr": ["mfa"]})), &p).level, AssuranceLevel::Aal2);
+    }
+
+    #[test]
+    fn entra_contexts_the_highest_named_counts() {
+        let mut p = AssurancePolicy { acr_claims: vec!["acrs".into(), "acr".into()], aal3_needs_acr: true, mfa_marker_counts: true, ..Default::default() };
+        p.acr.insert("c1".into(), AssuranceLevel::Aal3);
+        p.acr.insert("c2".into(), AssuranceLevel::Aal2);
+        p.amr.insert("fido".into(), AuthMethod::HardwareKey);
+        // fido alone: aal3 needs a context that confirms it
+        let a = TableAssuranceMapper.assess(&raw(json!({"amr": ["fido"]})), &p);
+        assert_eq!(a.level, AssuranceLevel::Aal2, "{}", a.raw.reasoning);
+        // fido and the phishing-resistant context
+        let b = TableAssuranceMapper.assess(&raw(json!({"amr": ["fido", "mfa"], "acrs": ["c2", "c1"]})), &p);
+        assert_eq!(b.level, AssuranceLevel::Aal3, "{}", b.raw.reasoning);
+        assert_eq!(b.raw.acr.as_deref(), Some("c2 c1"));
+        // mfa with an aal2 context
+        let c = TableAssuranceMapper.assess(&raw(json!({"amr": ["pwd", "mfa"], "acrs": ["c2"]})), &p);
+        assert_eq!(c.level, AssuranceLevel::Aal2);
+        // a context the table does not name counts for nothing
+        let d = TableAssuranceMapper.assess(&raw(json!({"amr": ["pwd"], "acrs": ["c9"]})), &p);
+        assert_eq!(d.level, AssuranceLevel::Aal1);
+        assert_eq!(p.acr_for(AssuranceLevel::Aal3), "c1");
+        assert_eq!(kc().acr_for(AssuranceLevel::Aal2), "urn:ao:acr:aal2");
     }
 
     #[test]

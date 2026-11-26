@@ -14,16 +14,22 @@
 //!   by the profile, assessed by the assurance table, linked to the AO
 //!   account).
 //!
-//! The login flows (authorization code + PKCE, back-channel logout) are
-//! op/user's and the fgui daemon's; this crate checks what they and every
-//! service are handed.
+//! - [`OidcClient`]: the logins of a person — the authorization code with
+//!   PKCE (S256, state, nonce) and the device authorization grant (RFC
+//!   8628), each with the step-up parameters; [`verify_id_token`] checks
+//!   the ID token (the client as audience, the nonce).
+//!
+//! op/user keeps the GUI's login and AO's sessions; this crate checks what
+//! they and every service are handed, and logs the command line in.
 
 mod authenticator;
 mod discovery;
 mod jwks;
+mod login;
 mod validate;
 
-pub use authenticator::{OidcAuthenticator, OidcDriver};
+pub use authenticator::{GroupSource, OidcAuthenticator, OidcDriver};
 pub use discovery::{discover, http_client, Discovery};
 pub use jwks::{HttpJwks, JwksCache, JwksSource, KeySet};
+pub use login::{callback_query, pkce_challenge, random_token, verify_id_token, CodeStart, DeviceAuthorization, OidcClient, TokenAuth, TokenSet};
 pub use validate::{TokenValidator, ValidatorConfig, DEFAULT_ALGORITHMS, DEFAULT_SKEW};

@@ -25,6 +25,7 @@
 pub mod assurance;
 pub mod config;
 pub mod error;
+pub mod footprint;
 pub mod link;
 pub mod manifest;
 pub mod mapping;

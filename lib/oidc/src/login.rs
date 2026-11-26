@@ -1,0 +1,343 @@
+//! THE LOGINS of a person at the provider: the authorization code with
+//! PKCE (RFC 7636; a GUI's backend-for-frontend, or the command line with a
+//! loopback redirect, RFC 8252) and the device authorization grant (RFC
+//! 8628; the command line without a browser on this host).
+//!
+//! - The code login's start keeps `state`, `nonce` and the PKCE verifier
+//!   (S256 only); its finish checks the state first, never exchanges a code
+//!   twice, and checks the ID token by the token rules with the client as
+//!   the audience and the nonce.
+//! - The device login polls at the provider's interval, five seconds slower
+//!   on `slow_down`, and ends on `access_denied`, `expired_token` or the
+//!   code's lifetime.
+//! - The step-up parameters (`acr_values`, `max_age`, `prompt`, `claims`)
+//!   ride on both starts.
+//! - A token or a secret is never printed or logged; errors carry the
+//!   provider's `error` code and description only.
+
+use std::collections::BTreeMap;
+use std::time::Duration;
+
+use base64::Engine;
+use idnt_core::{IdntError, RawIdentity, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+
+use crate::discovery::{check_url, Discovery};
+use crate::validate::TokenValidator;
+
+/// How a confidential client presents its secret at the token endpoint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TokenAuth {
+    /// `client_secret_basic` (RFC 6749 §2.3.1)
+    #[default]
+    Basic,
+    /// `client_secret_post`
+    Post,
+}
+
+/// A client of the provider.
+#[derive(Clone)]
+pub struct OidcClient {
+    pub http: reqwest::Client,
+    pub disc: Discovery,
+    pub client_id: String,
+    /// none: a public client (PKCE protects the code)
+    pub client_secret: Option<String>,
+    pub token_auth: TokenAuth,
+}
+
+impl std::fmt::Debug for OidcClient {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OidcClient").field("issuer", &self.disc.issuer).field("client_id", &self.client_id).field("confidential", &self.client_secret.is_some()).finish()
+    }
+}
+
+/// What the token endpoint answered. `Debug` names no token.
+#[derive(Clone, Default, Deserialize)]
+pub struct TokenSet {
+    pub access_token: String,
+    #[serde(default)]
+    pub id_token: Option<String>,
+    #[serde(default)]
+    pub refresh_token: Option<String>,
+    #[serde(default)]
+    pub expires_in: Option<u64>,
+    #[serde(default)]
+    pub token_type: Option<String>,
+    #[serde(default)]
+    pub scope: Option<String>,
+}
+
+impl std::fmt::Debug for TokenSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenSet").field("id_token", &self.id_token.is_some()).field("expires_in", &self.expires_in).field("scope", &self.scope).finish()
+    }
+}
+
+/// A started code login: where to send the browser, what to keep.
+#[derive(Debug, Clone)]
+pub struct CodeStart {
+    pub url: String,
+    /// `state`, `nonce`, `verifier`, `redirect_uri` — kept by the caller
+    /// until the callback, never shown
+    pub pending: BTreeMap<String, String>,
+}
+
+/// The device grant's first answer (RFC 8628 §3.2).
+#[derive(Debug, Clone, Deserialize, Serialize)]
+pub struct DeviceAuthorization {
+    #[serde(skip_serializing)]
+    pub device_code: String,
+    pub user_code: String,
+    pub verification_uri: String,
+    #[serde(default)]
+    pub verification_uri_complete: Option<String>,
+    pub expires_in: u64,
+    #[serde(default)]
+    pub interval: Option<u64>,
+}
+
+/// `n` random bytes, base64url without padding.
+pub fn random_token(n: usize) -> Result<String> {
+    let mut b = vec![0u8; n];
+    getrandom::getrandom(&mut b).map_err(|e| IdntError::Provider(format!("no randomness: {e}")))?;
+    Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
+}
+
+/// The S256 challenge of a PKCE verifier.
+pub fn pkce_challenge(verifier: &str) -> String {
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
+}
+
+fn provider_error(v: &Value, status: reqwest::StatusCode) -> IdntError {
+    let code = v.get("error").and_then(Value::as_str).unwrap_or("");
+    let desc = v.get("error_description").and_then(Value::as_str).unwrap_or("");
+    if code.is_empty() {
+        IdntError::Provider(format!("the token endpoint answered {status}"))
+    } else {
+        IdntError::Provider(format!("{code}{}{desc}", if desc.is_empty() { "" } else { ": " }))
+    }
+}
+
+impl OidcClient {
+    /// A client from the discovery document.
+    pub fn new(http: reqwest::Client, disc: Discovery, client_id: &str, client_secret: Option<String>, token_auth: TokenAuth) -> Result<Self> {
+        if client_id.trim().is_empty() {
+            return Err(IdntError::Config("no client id".into()));
+        }
+        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth })
+    }
+
+    fn endpoint(&self, which: &str, v: &Option<String>) -> Result<String> {
+        let e = v.clone().ok_or_else(|| IdntError::Provider(format!("the provider's discovery document names no {which}")))?;
+        check_url(&e)?;
+        Ok(e)
+    }
+
+    /// START A CODE LOGIN: the authorization address with `state`, `nonce`,
+    /// the S256 challenge and the step-up parameters.
+    pub fn code_start(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<CodeStart> {
+        let auth = self.endpoint("authorization_endpoint", &self.disc.authorization_endpoint)?;
+        let state = random_token(24)?;
+        let nonce = random_token(24)?;
+        let verifier = random_token(48)?;
+        let mut u = reqwest::Url::parse(&auth).map_err(|e| IdntError::Provider(format!("{auth}: {e}")))?;
+        {
+            let mut q = u.query_pairs_mut();
+            q.append_pair("response_type", "code");
+            q.append_pair("client_id", &self.client_id);
+            q.append_pair("redirect_uri", redirect_uri);
+            q.append_pair("scope", &scope_line(scopes));
+            q.append_pair("state", &state);
+            q.append_pair("nonce", &nonce);
+            q.append_pair("code_challenge", &pkce_challenge(&verifier));
+            q.append_pair("code_challenge_method", "S256");
+            for (k, v) in extra {
+                q.append_pair(k, v);
+            }
+        }
+        let pending = BTreeMap::from([("state".into(), state), ("nonce".into(), nonce), ("verifier".into(), verifier), ("redirect_uri".into(), redirect_uri.to_string())]);
+        Ok(CodeStart { url: u.to_string(), pending })
+    }
+
+    /// FINISH A CODE LOGIN: the callback's query (`code`, `state`, or
+    /// `error`) and what the start kept → the tokens. The state must be the
+    /// kept one exactly.
+    pub async fn code_finish(&self, query: &BTreeMap<String, String>, pending: &BTreeMap<String, String>) -> Result<TokenSet> {
+        if let Some(e) = query.get("error") {
+            return Err(IdntError::Provider(format!("the login ended: {e}{}", query.get("error_description").map(|d| format!(": {d}")).unwrap_or_default())));
+        }
+        let want = pending.get("state").filter(|s| !s.is_empty()).ok_or_else(|| IdntError::Config("no login is pending".into()))?;
+        if query.get("state") != Some(want) {
+            return Err(IdntError::Claim("state: the callback's state is not this login's".into()));
+        }
+        let code = query.get("code").filter(|c| !c.is_empty()).ok_or_else(|| IdntError::Provider("the callback carries no code".into()))?;
+        let mut form = vec![
+            ("grant_type".to_string(), "authorization_code".to_string()),
+            ("code".to_string(), code.clone()),
+            ("redirect_uri".to_string(), pending.get("redirect_uri").cloned().unwrap_or_default()),
+            ("code_verifier".to_string(), pending.get("verifier").cloned().unwrap_or_default()),
+        ];
+        self.token_request(&mut form).await.map_err(|e| match e {
+            IdntError::Provider(m) => IdntError::Provider(format!("the code exchange: {m}")),
+            e => e,
+        })
+    }
+
+    /// START A DEVICE LOGIN (RFC 8628 §3.1).
+    pub async fn device_start(&self, scopes: &[String], extra: &[(String, String)]) -> Result<DeviceAuthorization> {
+        let ep = self.endpoint("device_authorization_endpoint", &self.disc.device_authorization_endpoint)?;
+        let mut form = vec![("scope".to_string(), scope_line(scopes))];
+        form.extend(extra.iter().cloned());
+        let r = self.authed(self.http.post(&ep), &mut form).form(&form).send().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let status = r.status();
+        let v: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        if !status.is_success() {
+            return Err(provider_error(&v, status));
+        }
+        let mut da: DeviceAuthorization = serde_json::from_value(v).map_err(|e| IdntError::Provider(format!("{ep}: the device authorization: {e}")))?;
+        // ZITADEL and some others send the address of the code entry relative
+        if da.verification_uri.starts_with('/') {
+            da.verification_uri = format!("{}{}", self.disc.issuer.trim_end_matches('/'), da.verification_uri);
+        }
+        Ok(da)
+    }
+
+    /// POLL THE DEVICE LOGIN until the person approves it, refuses it, or
+    /// the code expires (RFC 8628 §3.4–3.5). `wait` sleeps between polls
+    /// (the caller's clock; a test's is instant).
+    pub async fn device_poll<F, Fut>(&self, da: &DeviceAuthorization, wait: F) -> Result<TokenSet>
+    where
+        F: Fn(Duration) -> Fut,
+        Fut: std::future::Future<Output = ()>,
+    {
+        let mut interval = Duration::from_secs(da.interval.unwrap_or(5).max(1));
+        let mut left = Duration::from_secs(da.expires_in.max(1));
+        loop {
+            if left.is_zero() {
+                return Err(IdntError::Time("the device code expired before the login was approved — start again".into()));
+            }
+            wait(interval).await;
+            left = left.saturating_sub(interval);
+            let mut form = vec![("grant_type".to_string(), "urn:ietf:params:oauth:grant-type:device_code".to_string()), ("device_code".to_string(), da.device_code.clone())];
+            match self.token_request(&mut form).await {
+                Ok(t) => return Ok(t),
+                Err(IdntError::Provider(m)) if m.starts_with("authorization_pending") => continue,
+                Err(IdntError::Provider(m)) if m.starts_with("slow_down") => interval += Duration::from_secs(5),
+                Err(IdntError::Provider(m)) if m.starts_with("access_denied") => return Err(IdntError::Provider("the login was refused at the provider (access_denied)".into())),
+                Err(IdntError::Provider(m)) if m.starts_with("expired_token") => return Err(IdntError::Time("the device code expired (expired_token) — start again".into())),
+                Err(e) => return Err(e),
+            }
+        }
+    }
+
+    fn authed(&self, rb: reqwest::RequestBuilder, form: &mut Vec<(String, String)>) -> reqwest::RequestBuilder {
+        match (&self.client_secret, self.token_auth) {
+            (Some(s), TokenAuth::Basic) => {
+                // RFC 6749 §2.3.1: both parts form-urlencoded before the basic encoding
+                let enc = |x: &str| url_encode(x);
+                rb.basic_auth(enc(&self.client_id), Some(enc(s)))
+            }
+            (Some(s), TokenAuth::Post) => {
+                form.push(("client_id".into(), self.client_id.clone()));
+                form.push(("client_secret".into(), s.clone()));
+                rb
+            }
+            (None, _) => {
+                form.push(("client_id".into(), self.client_id.clone()));
+                rb
+            }
+        }
+    }
+
+    async fn token_request(&self, form: &mut Vec<(String, String)>) -> Result<TokenSet> {
+        let ep = self.endpoint("token_endpoint", &self.disc.token_endpoint)?;
+        let rb = self.authed(self.http.post(&ep), form);
+        let r = rb.form(&*form).send().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let status = r.status();
+        let v: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        if !status.is_success() {
+            return Err(provider_error(&v, status));
+        }
+        let t: TokenSet = serde_json::from_value(v).map_err(|e| IdntError::Provider(format!("{ep}: the tokens: {e}")))?;
+        if t.access_token.is_empty() {
+            return Err(IdntError::Provider("the token endpoint gave no access token".into()));
+        }
+        Ok(t)
+    }
+}
+
+fn scope_line(scopes: &[String]) -> String {
+    let mut s: Vec<&str> = scopes.iter().map(String::as_str).collect();
+    if !s.contains(&"openid") {
+        s.insert(0, "openid");
+    }
+    s.join(" ")
+}
+
+fn url_encode(s: &str) -> String {
+    let mut u = reqwest::Url::parse("x:/").expect("a static address");
+    u.query_pairs_mut().append_pair("v", s);
+    u.query().unwrap_or_default().trim_start_matches("v=").to_string()
+}
+
+/// CHECK AN ID TOKEN: the token rules with the client as the audience
+/// (the validator's), then the nonce when the login sent one, and `azp`
+/// when the token names several audiences.
+pub async fn verify_id_token(validator: &TokenValidator, id_token: &str, client_id: &str, nonce: Option<&str>) -> Result<RawIdentity> {
+    let raw = validator.validate(id_token).await?;
+    if let Some(n) = nonce {
+        if raw.claims.get("nonce").and_then(Value::as_str) != Some(n) {
+            return Err(IdntError::Claim("nonce: the ID token's nonce is not this login's".into()));
+        }
+    }
+    if let Some(Value::Array(a)) = raw.claims.get("aud") {
+        if a.len() > 1 && raw.claims.get("azp").and_then(Value::as_str).is_some_and(|azp| azp != client_id) {
+            return Err(IdntError::Claim("azp: the ID token was issued to another client".into()));
+        }
+    }
+    Ok(raw)
+}
+
+/// The callback's query of a redirect address (`http://127.0.0.1:8975/callback?code=…&state=…`).
+pub fn callback_query(url: &str) -> Result<BTreeMap<String, String>> {
+    let u = reqwest::Url::parse(url).map_err(|e| IdntError::Malformed(format!("the callback address: {e}")))?;
+    Ok(u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn pkce_rfc7636_appendix_b() {
+        assert_eq!(pkce_challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+    }
+
+    #[test]
+    fn random_tokens_differ() {
+        let a = random_token(24).unwrap();
+        assert_eq!(a.len(), 32);
+        assert_ne!(a, random_token(24).unwrap());
+    }
+
+    #[test]
+    fn scopes_always_carry_openid() {
+        assert_eq!(scope_line(&["profile".into()]), "openid profile");
+        assert_eq!(scope_line(&["openid".into(), "email".into()]), "openid email");
+    }
+
+    #[test]
+    fn basic_auth_parts_are_form_encoded() {
+        assert_eq!(url_encode("a b+c/d"), "a+b%2Bc%2Fd");
+    }
+
+    #[test]
+    fn the_token_set_never_shows_a_token() {
+        let t = TokenSet { access_token: "SECRET".into(), id_token: Some("SECRET2".into()), ..Default::default() };
+        assert!(!format!("{t:?}").contains("SECRET"));
+    }
+}

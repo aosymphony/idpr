@@ -2,6 +2,8 @@
 //! name, the address, the groups and the roles; every driver ships a
 //! default profile ([`crate::profile`]), an estate may override it.
 
+use std::collections::BTreeMap;
+
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -25,6 +27,10 @@ pub struct MappingProfile {
     pub username_path: String,
     pub email_path: Option<String>,
     pub display_name_path: Option<String>,
+    /// a group id → its name (Entra ID delivers object ids); applied before
+    /// the prefix and the filter, an id not named stays as it is
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub group_names: BTreeMap<String, String>,
 }
 
 impl Default for MappingProfile {
@@ -37,6 +43,7 @@ impl Default for MappingProfile {
             username_path: "preferred_username".into(),
             email_path: Some("email".into()),
             display_name_path: Some("name".into()),
+            group_names: BTreeMap::new(),
         }
     }
 }
@@ -89,6 +96,7 @@ impl ClaimMapper for ClaimPathMapper {
         let filter = profile.group_filter.as_deref().map(Regex::new).transpose().map_err(|e| IdntError::Config(e.to_string()))?;
         let mut groups: Vec<String> = names(profile.groups_path.as_deref().and_then(|p| claim_path(c, p)))
             .into_iter()
+            .map(|g| profile.group_names.get(&g).cloned().unwrap_or(g))
             .map(|g| match &profile.strip_prefix {
                 Some(p) => g.strip_prefix(p.as_str()).map(str::to_string).unwrap_or(g),
                 None => g,
@@ -150,6 +158,13 @@ mod tests {
     fn a_bad_filter_is_a_config_error() {
         let p = MappingProfile { group_filter: Some("(".into()), ..Default::default() };
         assert!(matches!(p.validate(), Err(IdntError::Config(_))));
+    }
+
+    #[test]
+    fn group_ids_get_their_names() {
+        let p = MappingProfile { group_names: BTreeMap::from([("0f3c".to_string(), "ao-admins".to_string())]), group_filter: Some("^ao-".into()), ..Default::default() };
+        let r = raw(json!({"preferred_username": "e", "groups": ["0f3c", "9999"]}));
+        assert_eq!(ClaimPathMapper.map(&r, &p).unwrap().groups, vec!["ao-admins"]);
     }
 
     #[test]

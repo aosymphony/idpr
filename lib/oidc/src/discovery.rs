@@ -15,7 +15,9 @@ pub struct Discovery {
     pub token_endpoint: Option<String>,
     pub device_authorization_endpoint: Option<String>,
     pub end_session_endpoint: Option<String>,
+    pub userinfo_endpoint: Option<String>,
     pub acr_values_supported: Vec<String>,
+    pub grant_types_supported: Vec<String>,
 }
 
 impl Discovery {
@@ -35,7 +37,9 @@ impl Discovery {
             token_endpoint: s("token_endpoint"),
             device_authorization_endpoint: s("device_authorization_endpoint"),
             end_session_endpoint: s("end_session_endpoint"),
+            userinfo_endpoint: s("userinfo_endpoint"),
             acr_values_supported: list("acr_values_supported"),
+            grant_types_supported: list("grant_types_supported"),
         })
     }
 }

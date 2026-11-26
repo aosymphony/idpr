@@ -1,0 +1,18 @@
+Entra ID stand-in fixtures — shapes taken from Microsoft's public documentation, no tenant was asked:
+
+- id-token-v2.json: the claims of a v2.0 ID token as the "ID token claims reference"
+  (learn.microsoft.com/entra/identity-platform/id-token-claims-reference) lists them —
+  aud (the app's client id), iss (https://login.microsoftonline.com/<tid>/v2.0), tid, oid,
+  sub, preferred_username, name, groups (object ids), roles (app roles), ver 2.0;
+  plus amr and acrs as the access token reference and "authentication context" docs
+  describe them (acrs: the contexts c1..c99 the login satisfied).
+- id-token-v2-overage.json: the same person in more groups than a JWT carries: no
+  `groups`, the overage pointer `_claim_names: {groups: src1}` with `_claim_sources`
+  (learn.microsoft.com/security/zero-trust/develop/configure-tokens-group-claims-app-roles,
+  "group overage claim").
+- graph-get-member-groups.json: Microsoft Graph `POST /users/{id}/getMemberGroups`
+  response (learn.microsoft.com/graph/api/directoryobject-getmembergroups) — value: ids.
+- graph-get-by-ids.json: `POST /directoryObjects/getByIds` response with types [group]
+  (learn.microsoft.com/graph/api/directoryobject-getbyids) — value: groups with displayName.
+- graph-403.json: Graph's answer without the permission (Authorization_RequestDenied).
+The issuer, tenant and times are replaced by the test with the stand-in's.

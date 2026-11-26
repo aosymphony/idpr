@@ -1,0 +1,27 @@
+[package]
+name = "idnt-saml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idnt — AO as a SAML 2.0 service provider: the AuthnRequest (HTTP-Redirect, RequestedAuthnContext for a step-up), the response checked (XML-DSig by bergshamra against the provider's configured keys, the consumed assertion covered by node identity, issuer, destination, InResponseTo, audience, time window, bearer confirmation, no DTD), the SP metadata"
+publish = false
+
+[dependencies]
+idnt-core.workspace = true
+base64 = "0.22"
+# XML-DSig: a maintained pure-Rust library hardened for SAML (trusted keys only,
+# XSW position checks, every reference digest verified); without its legacy
+# algorithms (no SHA-1), on aws-lc (the fleet's crypto provider)
+bergshamra = { version = "0.12", default-features = false, features = ["aws-lc"] }
+uppsala = "0.12"
+flate2 = "1"
+getrandom = "0.2"
+serde.workspace = true
+serde_json.workspace = true
+time.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

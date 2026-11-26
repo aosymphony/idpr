@@ -14,7 +14,7 @@
 # gitignored .cargo/config.toml [patch] blocks.
 [workspace]
 resolver = "2"
-members = ["lib/core", "lib/oidc", "lib/axum", "lib/user", "cli"]
+members = ["lib/core", "lib/oidc", "lib/axum", "lib/user", "lib/entra", "lib/saml", "lib/mgmt", "cli"]
 
 [workspace.package]
 version      = "1.0.0"
@@ -28,6 +28,9 @@ readme       = "README.md"
 idnt-core    = { path = "lib/core" }
 idnt-oidc    = { path = "lib/oidc" }
 idnt-user    = { path = "lib/user" }
+idnt-entra   = { path = "lib/entra" }
+idnt-saml    = { path = "lib/saml" }
+idnt-mgmt    = { path = "lib/mgmt" }
 command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.16", features = ["clap-bridge"] }
 user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.1.16" }
 async-trait  = "0.1"

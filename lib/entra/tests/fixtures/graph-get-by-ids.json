@@ -1,0 +1,8 @@
+{
+  "@odata.context": "https://graph.microsoft.com/v1.0/$metadata#directoryObjects",
+  "value": [
+    {"@odata.type": "#microsoft.graph.group", "id": "fee2c45b-915a-4a64-b130-f4eb9e75525e", "displayName": "ao-users", "securityEnabled": true},
+    {"@odata.type": "#microsoft.graph.group", "id": "4fe90ae7-065a-478b-9400-e0a0e1cbd540", "displayName": "ao-platform-admin", "securityEnabled": true},
+    {"@odata.type": "#microsoft.graph.group", "id": "e0c3beaf-eeb4-43d8-abc5-94f037a65697", "displayName": "finance", "securityEnabled": true}
+  ]
+}

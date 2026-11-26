@@ -1,0 +1,25 @@
+[package]
+name = "idnt-mgmt"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idnt — the management plane: AO's footprint read from the provider (Keycloak Admin REST, ZITADEL Management API) into the manifest's model, the drift, the apply of only what the manifest names, the Terraform rendering (keycloak/keycloak, zitadel/zitadel providers), the hash-chained audit of every diff and apply"
+publish = false
+
+[dependencies]
+idnt-core.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2 = "0.10"
+time.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+idnt-oidc.workspace = true

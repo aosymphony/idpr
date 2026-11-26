@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# iris-up.sh DIR — iris (op/iris, AO's fork of Rauthy) for idnt's live scenarios: the
+# `rauthy` binary built from op/iris (RAUTHY_BIN, else `rauthy` on PATH, else the
+# checkout's target/{release,debug}/rauthy), a single node with its embedded Hiqlite
+# store under DIR, plain http on a free loopback port. Bootstrapped from DIR/bootstrap
+# (written here): AO's command-line client `ao-cli` (public: the device grant and the
+# code with PKCE to the loopback), the roles and groups AO maps, the user anna
+# (ao-users). Writes DIR/env (IRIS_URL, IRIS_PID). Exit 77 (SKIP) without the binary.
+set -euo pipefail
+dir="$1"; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+bin="${RAUTHY_BIN:-}"
+[ -n "$bin" ] || bin="$(command -v rauthy 2> /dev/null || true)"
+if [ -z "$bin" ]; then
+  for c in "$here/../../../../../../iris/target/release/rauthy" "$here/../../../../../../iris/target/debug/rauthy"; do [ -x "$c" ] && bin="$c" && break; done
+fi
+[ -n "$bin" ] && [ -x "$bin" ] || { echo "SKIP: no rauthy binary (build op/iris: cargo build -p rauthy; or RAUTHY_BIN=…)"; exit 77; }
+mkdir -p "$dir/bootstrap" "$dir/data"; chmod 700 "$dir"
+secret() { head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 32; }
+secret > "$dir/anna.pw"; secret > "$dir/admin.pw"; chmod 600 "$dir"/*.pw
+free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
+port=$(free); raft=$(free); api=$(free)
+redirect="${IRIS_CLI_REDIRECT:-http://127.0.0.1:8975/callback}"
+python3 - "$dir" "$redirect" <<'PY'
+import json, sys
+d, redirect = sys.argv[1], sys.argv[2]
+pw = open(f"{d}/anna.pw").read().strip()
+j = lambda n, v: open(f"{d}/bootstrap/{n}.json", "w").write(json.dumps(v, indent=2))
+j("roles", [{"name": r} for r in ("ao-admin", "ao-operator", "ao-approver", "ao-viewer")])
+j("groups", [{"name": g} for g in ("ao-users", "ao-platform-admin")])
+j("clients", [{"id": "ao-cli", "name": "AO command line", "secret": None, "redirect_uris": [redirect], "enabled": True,
+               "flows_enabled": ["authorization_code", "refresh_token", "urn:ietf:params:oauth:grant-type:device_code"],
+               "access_token_alg": "EdDSA", "id_token_alg": "EdDSA", "auth_code_lifetime": 300, "access_token_lifetime": 900,
+               "scopes": ["openid", "profile", "email", "groups"], "default_scopes": ["openid", "profile", "email", "groups"],
+               "challenges": ["S256"], "force_mfa": False}])
+j("users", [{"email": "anna@example.org", "preferred_username": "anna", "given_name": "Anna", "family_name": "Example", "language": "en",
+             "password": {"Plain": pw}, "roles": ["ao-viewer"], "groups": ["ao-users"], "enabled": True, "email_verified": True}])
+PY
+cat > "$dir/config.toml" <<TOML
+[bootstrap]
+admin_email = 'admin@example.org'
+password_plain = '$(cat "$dir/admin.pw")'
+bootstrap_dir = '$dir/bootstrap'
+[cluster]
+node_id = 1
+nodes = ["1 127.0.0.1:$raft 127.0.0.1:$api"]
+data_dir = '$dir/data'
+secret_raft = '$(secret)$(secret)'
+secret_api = '$(secret)$(secret)'
+[encryption]
+keys = ['idntlive/$(head -c 32 /dev/urandom | base64 | tr -d '\n')']
+key_active = 'idntlive'
+[server]
+port_http = $port
+scheme = 'http'
+pub_url = 'localhost:$port'
+http_workers = 1
+metrics_enable = false
+swagger_ui_enable = false
+[pow]
+difficulty = 10
+[webauthn]
+rp_id = 'localhost'
+rp_origin = 'http://localhost:$port'
+[access]
+password_reset_cookie_binding = false
+TOML
+chmod 600 "$dir/config.toml"
+( cd "$dir" && setsid "$bin" serve -c "$dir/config.toml" > "$dir/rauthy.log" 2>&1 < /dev/null & echo $! > "$dir/pid" )
+url="http://localhost:$port/auth/v1"
+for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && break; sleep 1; done
+curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "iris did not come up at $url"; tail -15 "$dir/rauthy.log"; exit 1; }
+cat > "$dir/env" <<ENV
+IRIS_URL=$url
+IRIS_PID=$(cat "$dir/pid")
+IRIS_DIR=$dir
+ENV
+echo "iris (rauthy $("$bin" --version | awk '{print $2}')) at $url"

@@ -46,7 +46,7 @@ pub fn read_store(path: &Path) -> Result<UserStore> {
 }
 
 /// The identity file's provider idnt checks tokens of.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone)]
 pub struct EstateProvider {
     pub name: String,
     pub kind: IdpKind,
@@ -56,48 +56,76 @@ pub struct EstateProvider {
     pub audience: String,
     pub ca_file: Option<PathBuf>,
     pub enabled: bool,
+    /// the generic OpenID Connect configuration it is (the login client's
+    /// secret references, scopes, the command line's redirect, the claims a
+    /// token must carry — Entra's `tid`)
+    pub oidc: user_lib::identity::OidcConfig,
+    /// Keycloak: the server and the realm (the Admin REST API's place)
+    pub keycloak: Option<(String, String)>,
+    /// Entra ID: the directory (tenant) id
+    pub tenant: Option<String>,
+}
+
+impl EstateProvider {
+    /// The login client's secret (read from its reference when used; none:
+    /// a public client).
+    pub fn client_secret(&self) -> Result<Option<String>> {
+        let o = &self.oidc;
+        user_lib::identity::read_secret_ref(o.client_secret_file.as_deref(), o.client_secret_env.as_deref(), o.client_secret_ref.as_deref(), "client_secret").map_err(IdntError::Config)
+    }
 }
 
 /// The provider named, or — none named — the identity file's only
-/// Keycloak provider.
+/// Keycloak provider, else its only OpenID Connect provider of any kind.
 pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<EstateProvider> {
+    let oidc_kind = |k: &ProviderKind| !matches!(k, ProviderKind::Ldap(_));
     let pick: Vec<_> = match name {
         Some(n) => file.providers.iter().filter(|p| p.name == n).collect(),
-        None => file.providers.iter().filter(|p| matches!(p.kind, ProviderKind::Keycloak(_))).collect(),
+        None => {
+            let kc: Vec<_> = file.providers.iter().filter(|p| matches!(p.kind, ProviderKind::Keycloak(_))).collect();
+            if kc.is_empty() { file.providers.iter().filter(|p| oidc_kind(&p.kind)).collect() } else { kc }
+        }
     };
     let p = match pick.as_slice() {
         [p] => *p,
         [] => {
             return Err(IdntError::Config(match name {
                 Some(n) => format!("no provider '{n}' in the identity file"),
-                None => format!("the identity file has no keycloak provider — name one (`provider:` in {}'s configuration, or --provider)", idnt_core::FAMILY),
+                None => format!("the identity file has no OpenID Connect provider — name one (`provider:` in {}'s configuration, or --provider)", idnt_core::FAMILY),
             }))
         }
-        _ => return Err(IdntError::Config("the identity file has several keycloak providers — name one (`provider:` or --provider)".into())),
+        _ => return Err(IdntError::Config("the identity file has several providers idnt could take — name one (`provider:` or --provider)".into())),
+    };
+    let make = |kind: IdpKind, oidc: user_lib::identity::OidcConfig, audience: Option<String>, keycloak: Option<(String, String)>, tenant: Option<String>| EstateProvider {
+        name: p.name.clone(),
+        kind,
+        issuer: oidc.issuer.clone(),
+        client_id: oidc.client_id.clone(),
+        audience: audience.unwrap_or_else(|| oidc.client_id.clone()),
+        ca_file: oidc.ca_file.clone(),
+        enabled: p.enabled,
+        oidc,
+        keycloak,
+        tenant,
     };
     match &p.kind {
         ProviderKind::Keycloak(k) => {
             let kc = k.resolve().map_err(|e| IdntError::Config(format!("provider '{}': {e}", p.name)))?;
-            Ok(EstateProvider {
-                name: p.name.clone(),
-                kind: IdpKind::Keycloak,
-                issuer: kc.issuer(),
-                audience: kc.audience.clone().unwrap_or_else(|| kc.client_id.clone()),
-                client_id: kc.client_id,
-                ca_file: kc.ca_file,
-                enabled: p.enabled,
-            })
+            Ok(make(IdpKind::Keycloak, kc.oidc(), kc.audience.clone(), Some((kc.base_url.clone(), kc.realm.clone())), None))
         }
-        ProviderKind::Oidc(o) => Ok(EstateProvider {
-            name: p.name.clone(),
-            kind: IdpKind::GenericOidc,
-            issuer: o.issuer.clone(),
-            client_id: o.client_id.clone(),
-            audience: o.client_id.clone(),
-            ca_file: o.ca_file.clone(),
-            enabled: p.enabled,
-        }),
-        other => Err(IdntError::NotBuilt(format!("provider '{}' is of kind {} — its {} profile is not built (keycloak is)", p.name, kind_name(other), idnt_core::FAMILY))),
+        ProviderKind::Oidc(o) => Ok(make(IdpKind::GenericOidc, o.clone(), None, None, None)),
+        ProviderKind::Ldap(_) => Err(IdntError::Config(format!("provider '{}' is an LDAP directory — it issues no tokens (op/user's password login reads it)", p.name))),
+        other => {
+            let (preset, cfg) = other.preset().ok_or_else(|| IdntError::Config(format!("provider '{}' is of kind {}", p.name, kind_name(other))))?;
+            let r = cfg.resolve(preset).map_err(|e| IdntError::Config(format!("provider '{}': {e}", p.name)))?;
+            let kind = match preset {
+                user_lib::presets::Preset::Entra => IdpKind::Entra,
+                user_lib::presets::Preset::Zitadel => IdpKind::Zitadel,
+                _ => IdpKind::GenericOidc,
+            };
+            let tenant = r.oidc.require_claims.get("tid").cloned();
+            Ok(make(kind, r.oidc, None, None, tenant))
+        }
     }
 }
 
@@ -279,7 +307,31 @@ mod tests {
         assert_eq!(e.issuer, "https://kc.test/realms/ao");
         assert_eq!(e.audience, "ao-fleet");
         assert_eq!(e.kind, IdpKind::Keycloak);
+        assert_eq!(e.keycloak, Some(("https://kc.test".to_string(), "ao".to_string())));
         assert!(estate_provider(&f, Some("nope")).is_err());
+    }
+
+    #[test]
+    fn presets_and_plain_providers_get_their_kind() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("identity.yaml");
+        std::fs::write(
+            &p,
+            "providers:\n  - name: z\n    kind: zitadel\n    domain: ao.zitadel.test\n    client_id: '1234@ao'\n  - name: e\n    kind: entra\n    tenant: b9411234-09af-49c2-b0c3-653adc1f376e\n    client_id: 6cb04018-a3f5-46a7-b995-940c78f5aef3\n  - name: iris\n    kind: oidc\n    issuer: https://iris.test/auth/v1\n    client_id: ao-fleet\n",
+        )
+        .unwrap();
+        let f = IdentityFile::load(&p).unwrap();
+        let z = estate_provider(&f, Some("z")).unwrap();
+        assert_eq!((z.kind, z.issuer.as_str()), (IdpKind::Zitadel, "https://ao.zitadel.test"));
+        let e = estate_provider(&f, Some("e")).unwrap();
+        assert_eq!(e.kind, IdpKind::Entra);
+        assert_eq!(e.issuer, "https://login.microsoftonline.com/b9411234-09af-49c2-b0c3-653adc1f376e/v2.0");
+        assert_eq!(e.tenant.as_deref(), Some("b9411234-09af-49c2-b0c3-653adc1f376e"));
+        let i = estate_provider(&f, Some("iris")).unwrap();
+        assert_eq!(i.kind, IdpKind::GenericOidc);
+        assert_eq!(i.client_secret().unwrap(), None);
+        // none named and no Keycloak: several OIDC providers are ambiguous
+        assert!(estate_provider(&f, None).is_err());
     }
 
     #[tokio::test]

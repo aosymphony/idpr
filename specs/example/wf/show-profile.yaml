@@ -6,14 +6,14 @@
 # leading `/` cut) and the roles (realm roles and the client's), how `acr`
 # values read as aal1–3, that aal3 needs a phishing-resistant hardware method
 # in `amr`, and how a step-up is asked for (acr_values). A profile that is not
-# built yet is shown with its phase; a name that is no profile is exit 1.
+# built with its own words (Entra: object ids, acrs, a claims request); a name that is no profile is exit 1.
 
 name: show-profile
 kind: atomic
 group: execute
 card: show profile
 description: |-
-  The Keycloak driver profile — claim paths, the acr → aal table, the aal3 rule, the step-up method — as text and JSON; the Entra profile with its phase; an unknown profile refused.
+  The Keycloak driver profile — claim paths, the acr → aal table, the aal3 rule, the step-up method — as text and JSON; the Entra profile; an unknown profile refused.
 runner: shell
 variables:
   NAME: 'keycloak'  # the profile to show (positional). A must
@@ -44,9 +44,9 @@ tasks:
     aoex idnt show profile "${NAME}" --json true | tee "${WORK}/kc.json" | head -20; grep -q keycloak "${WORK}/kc.json"
 - name: a-profile-not-built-yet
   depends_on: [as-json]
-  # entra: phase 1 — shown with its status, not hidden
+  # entra: groups as object ids, strength from the authentication contexts
   command: >-
-    aoex idnt show profile entra | tee "${WORK}/entra.txt"; grep -q 'entra (not built)' "${WORK}/entra.txt"
+    aoex idnt show profile entra | tee "${WORK}/entra.txt"; grep -q 'entra (built)' "${WORK}/entra.txt" && grep -q 'ClaimsRequest' "${WORK}/entra.txt"
 - name: an-unknown-profile
   depends_on: [a-profile-not-built-yet]
   command: >-

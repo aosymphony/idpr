@@ -3,9 +3,8 @@
 #
 # A GENERIC OIDC PROVIDER, mapped from the estate's configuration: the identity
 # file names a provider of kind `oidc` (issuer `…/oidc` — a stand-in on
-# 127.0.0.1, fixtures/oidc-stand-in.py). idnt's own generic-oidc profile is
-# not built yet (`list profiles`), so the estate's idnt.yaml names the built
-# Keycloak driver and sets the mapping itself: where the groups are, which
+# 127.0.0.1, fixtures/oidc-stand-in.py). The estate's idnt.yaml names a
+# profile and sets the mapping itself: where the groups are, which
 # groups reach AO (`group_filter`), where the roles are. Carol's token has no
 # `acr` and no `auth_time`, only `amr` [hwk, pin]: a hardware key → AAL3 —
 # but an action with a maximum age refuses an unknown authentication time.

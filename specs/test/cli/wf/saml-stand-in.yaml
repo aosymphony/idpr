@@ -1,0 +1,78 @@
+# AO workflow — scenario: saml-stand-in
+#
+# AO AS A SAML SERVICE PROVIDER against a stand-in identity provider
+# (fixtures/saml-idp-stand-in.py: a key and certificate made by this run, the
+# assertion signed by xmlsec1 — RSA-SHA256, exclusive C14N, enveloped):
+# `login saml` sends an AuthnRequest (HTTP-Redirect) with the classes of the
+# asked level and listens on the loopback assertion consumer address; the
+# stand-in answers that very request and curl posts the response there —
+# the principal (bob, groups from the attribute, aal3 from the Smartcard
+# class). `check assertion`: a response to a known request passes once; the
+# same again is a replay; a changed NameID breaks the signature; a response
+# signed by another key is refused; one answering another request too. The
+# SP metadata the provider imports. SKIP (77) without xmlsec1. The live
+# counterpart: live-keycloak-saml.
+name: saml-stand-in
+description: |-
+  Scenario: login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal); check assertion once, a replay, a changed NameID, another key and another request refused; the SP metadata.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+tier: single-fake
+tasks:
+- name: a-stand-in-idp-and-the-sp
+  command: >-
+    command -v xmlsec1 > /dev/null || { echo 'SKIP: xmlsec1 missing (the stand-in signs with it)'; exit 77; };
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    python3 "${FIXTURES}/saml-idp-stand-in.py" keygen "${WORK}/idp"; python3 "${FIXTURES}/saml-idp-stand-in.py" keygen "${WORK}/other";
+    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
+    printf 'saml:\n  sp_entity_id: http://127.0.0.1:%s/saml\n  acs_url: http://127.0.0.1:%s/saml/acs\n  idp_entity_id: https://idp.example/saml\n  idp_sso_url: https://idp.example/saml/sso\n  idp_cert_files: [%s]\n' "$port" "$port" "${WORK}/idp/cert.pem" > "${AO_HOME}/config/idnt/idnt.yaml"
+- name: the-sp-metadata
+  depends_on: [a-stand-in-idp-and-the-sp]
+  command: >-
+    aoex idnt render manifest --profile saml --format metadata --out "${WORK}/sp.xml"
+    && grep -q "entityID=\"http://127.0.0.1:$(cat "${WORK}/port")/saml\"" "${WORK}/sp.xml"
+    && grep -q 'WantAssertionsSigned="true"' "${WORK}/sp.xml"
+    && aoex idnt render manifest --profile saml > "${WORK}/saml.yaml" && grep -q '^idp: saml' "${WORK}/saml.yaml"
+- name: login-saml
+  depends_on: [the-sp-metadata]
+  command: >-
+    port=$(cat "${WORK}/port");
+    { aoex idnt login saml --min aal3 --timeout 30 --url-file "${WORK}/authn.url" > "${WORK}/login.out" 2> "${WORK}/login.err" & echo $! > "${WORK}/login.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/authn.url" && break; sleep 0.1; done;
+    python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "http://127.0.0.1:$port/saml" --acs "http://127.0.0.1:$port/saml/acs"
+    --user bob --groups ao-users,ao-platform-admin --class urn:oasis:names:tc:SAML:2.0:ac:classes:Smartcard --request-url "$(cat "${WORK}/authn.url")" --out "${WORK}/login.b64"
+    && curl -sS -o "${WORK}/acs.html" --data-urlencode "SAMLResponse@${WORK}/login.b64" "http://127.0.0.1:$port/saml/acs"
+    && wait "$(cat "${WORK}/login.pid")"
+    && grep -q 'https://idp.example/saml/sso?SAMLRequest=' "${WORK}/authn.url"
+    && grep -q '^account *bob' "${WORK}/login.out" && grep -q '^groups *ao-platform-admin ao-users' "${WORK}/login.out"
+    && grep -q '^assurance aal3' "${WORK}/login.out" && grep -q 'reached the command line' "${WORK}/acs.html"
+- name: check-assertion-once
+  depends_on: [login-saml]
+  command: >-
+    port=$(cat "${WORK}/port");
+    python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "http://127.0.0.1:$port/saml" --acs "http://127.0.0.1:$port/saml/acs"
+    --user anna --groups ao-users --request-id _req-check --out "${WORK}/r1.b64"
+    && aoex idnt check assertion --response-file "${WORK}/r1.b64" --request-id _req-check --json > "${WORK}/r1.json"
+    && grep -q '"username": "anna"' "${WORK}/r1.json" && grep -q '"level": "aal1"' "${WORK}/r1.json"
+    && { rc=0; aoex idnt check assertion --response-file "${WORK}/r1.b64" --request-id _req-check 2> "${WORK}/replay.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'a replay' "${WORK}/replay.err"
+- name: what-is-refused
+  depends_on: [check-assertion-once]
+  command: >-
+    port=$(cat "${WORK}/port"); sp="http://127.0.0.1:$port/saml"; acs="http://127.0.0.1:$port/saml/acs";
+    python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "$sp" --acs "$acs" --user anna --request-id _r2 --tamper --out "${WORK}/tampered.b64"
+    && python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/other" --issuer https://idp.example/saml --sp "$sp" --acs "$acs" --user anna --request-id _r3 --out "${WORK}/other.b64"
+    && python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "$sp" --acs "$acs" --user anna --request-id _r4 --out "${WORK}/r4.b64"
+    && { rc=0; aoex idnt check assertion --response-file "${WORK}/tampered.b64" --request-id _r2 2> "${WORK}/t.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'signature does not verify' "${WORK}/t.err"
+    && { rc=0; aoex idnt check assertion --response-file "${WORK}/other.b64" --request-id _r3 2> "${WORK}/o.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'signature does not verify' "${WORK}/o.err"
+    && { rc=0; aoex idnt check assertion --response-file "${WORK}/r4.b64" --request-id _another 2> "${WORK}/i.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'InResponseTo' "${WORK}/i.err"
+    && { rc=0; aoex idnt check assertion --response-file "${WORK}/r4.b64" 2> "${WORK}/u.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'InResponseTo' "${WORK}/u.err"

@@ -9,16 +9,26 @@
 provider: entra
 title: Microsoft Entra ID
 vendor: Microsoft
-what: "Microsoft's cloud directory and OpenID Connect provider — a profile for its tokens is declared, not built"
+what: "Microsoft's cloud directory and OpenID Connect provider — its v2 tokens become the AO principal (app roles, group object ids named, the group overage through Microsoft Graph, authentication contexts → AAL); AO's app registrations are rendered as a manifest"
 class: identity
-version: 0.1.0
-state: planned
+version: 1.0.0
+supports:
+  - "Entra ID v2 endpoints (stand-in from Microsoft's public documentation; no tenant asked)"
+state: partial
 licence: Proprietary
 docs: [docs/md/providers.md]
 contributes:
   - point: idnt.profile@1
     name: entra
     load: builtin
+    crate: idnt-entra
+    operations: [map, assess, step-up]
+    state: partial
+    note: "lib/core/src/profile.rs entra() + lib/entra (Graph getMemberGroups/getByIds with the app's client-credentials token): groups by object id, the overage resolved, Graph refusing fails the login, another tenant refused; acrs through the estate's table, AAL3 only with a confirming context; step-up by a claims request. Tested against a stand-in of login.microsoftonline.com and graph.microsoft.com built from Microsoft's documented shapes (lib/entra/tests) — a live tenant is Later"
+  - point: idnt.manifest@1
+    name: entra
+    load: builtin
     crate: idnt-core
-    state: planned
-    note: "listed by `aoex idnt list profiles` as not built: phase 1 (group overage via Microsoft Graph, authentication contexts); the step-up would be asked by a claims request. The example check-token-entra-style checks a token of that shape against a stand-in issuer with the generic token rules — no Entra tenant was asked"
+    operations: [render]
+    state: partial
+    note: "the app registrations (web, public client with device code), app roles, the groups claim, v2 tokens, acrs, the authentication contexts — YAML for the tenant's team; diff, apply and Terraform are Later"

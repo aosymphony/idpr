@@ -7,7 +7,7 @@
 # stand-in on 127.0.0.1 (fixtures/oidc-stand-in.py); the tenant and client ids
 # are made-up GUIDs. The token rules are the same for every provider, so
 # `check token` with the issuer and audience named accepts it. idnt's Entra
-# profile (group overage via Graph, authentication contexts) is phase 1: a
+# profile (group overage via Graph, authentication contexts) maps it then: a
 # principal through an identity-file provider of kind `entra` answers "not
 # built yet" with exit 2 — the honest answer, not a guess.
 
@@ -16,7 +16,7 @@ kind: atomic
 group: execute
 card: check token
 description: |-
-  An Entra-shaped token (tenant issuer, GUID audience, tid, app roles, group object ids) passes the token rules; the Entra profile itself is not built yet (exit 2).
+  An Entra-shaped token (tenant issuer, GUID audience, tid, app roles, group object ids) passes the token rules; the Entra profile maps it (app roles, group ids, aal2 from mfa).
 runner: shell
 variables:
   TOKEN_FILE: '${WORK}/bob.jwt'                           # --token-file: bob's token (minted below)
@@ -65,17 +65,17 @@ tasks:
     aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(cat "${WORK}/entra/url")"
     --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/check.txt";
     grep -q '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com' "${WORK}/check.txt"
-- name: the-entra-profile-is-not-built
+- name: the-entra-profile-maps-it
   depends_on: [check-token]
-  # an identity-file provider of kind entra: idnt says its profile is phase 1 (exit 2)
+  # an identity-file provider of kind entra: the Entra profile — app roles, group object ids, mfa → aal2 (no context c1 in the estate's table)
   command: >-
     set -e;
     printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    issuer: %s\n    client_id: %s\n    groups_claim: roles\n    group_prefix: "entra:"\n'
     "${TENANT}" "$(cat "${WORK}/entra/url")" "${AUDIENCE}" > "${AO_HOME}/config/identity.yaml";
     aoex idnt list profiles | grep -E '^(PROFILE|entra)';
-    rc=0; aoex idnt show principal --provider entra --token-file "${TOKEN_FILE}" 2> "${WORK}/entra.err" || rc=$?;
-    cat "${WORK}/entra.err"; test "$rc" -eq 2 && grep -q 'not built' "${WORK}/entra.err"
+    aoex idnt show principal --provider entra --token-file "${TOKEN_FILE}" > "${WORK}/entra.txt";
+    cat "${WORK}/entra.txt"; grep -q '^roles *AO.Operator' "${WORK}/entra.txt"; grep -q '^assurance aal2' "${WORK}/entra.txt"
 - name: stop-the-stand-in
-  depends_on: [the-entra-profile-is-not-built]
+  depends_on: [the-entra-profile-maps-it]
   command: >-
     kill "$(cat "${WORK}/entra/pid")" 2>/dev/null || true

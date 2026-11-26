@@ -4,15 +4,15 @@
 # THE DRIVER PROFILES: a profile is what idnt knows about one kind of identity
 # provider — where its claims are, how its assurance words read, how it is
 # asked for a step-up. `aoex idnt list profiles` says which are built in this
-# build (keycloak) and in which phase the others come (iris, entra, zitadel,
-# generic-oidc, saml). Needs no provider and no network.
+# hold (keycloak, iris, entra, zitadel, generic-oidc, saml — every one built)
+# and how far idnt manages AO's footprint in each. Needs no provider and no network.
 
 name: list-profiles
 kind: atomic
 group: execute
 card: list profiles
 description: |-
-  The driver profiles per identity-provider kind — keycloak built, iris, entra, zitadel, generic-oidc and saml with their phase — as a table and as JSON.
+  The driver profiles per identity-provider kind — keycloak, iris, entra, zitadel, generic-oidc and saml, each built, with its footprint — as a table and as JSON.
 runner: shell
 variables:
   JSON: 'false'  # --json: the table; the second step shows the JSON
@@ -35,7 +35,7 @@ tasks:
   depends_on: [a-scratch-estate]
   command: >-
     aoex idnt list profiles --json "${JSON}" | tee "${WORK}/profiles.txt";
-    grep -Eq '^keycloak +yes' "${WORK}/profiles.txt" && grep -Eq '^entra +no +phase 1' "${WORK}/profiles.txt"
+    grep -Eq '^keycloak +yes' "${WORK}/profiles.txt" && grep -Eq '^entra +yes' "${WORK}/profiles.txt"
 - name: as-json
   depends_on: [list-profiles]
   # each with its step-up method: acr-values, a claims request, or prompt=login

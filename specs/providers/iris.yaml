@@ -9,10 +9,12 @@
 provider: iris
 title: AO iris
 vendor: AOmation (a fork of Rauthy)
-what: "AO's own identity provider for an estate without an enterprise one (family iris, a fork of Rauthy) — a profile for its tokens is declared, not built"
+what: "AO's own identity provider (family iris, a fork of Rauthy 0.37.2) — its tokens become the AO principal (groups, roles, iris's URNs and Rauthy's amr → AAL), the command line logs in at it (code + PKCE, device grant), AO's clients are rendered as a manifest"
 class: identity
-version: 0.1.0
-state: planned
+version: 1.0.0
+supports:
+  - "op/iris (Rauthy 0.37.2) (tested)"
+state: live
 licence: Proprietary
 docs: [docs/md/providers.md]
 contributes:
@@ -20,5 +22,13 @@ contributes:
     name: iris
     load: builtin
     crate: idnt-core
-    state: planned
-    note: "listed by `aoex idnt list profiles` as not built: phase 1 (against iris, or Rauthy upstream until iris phase 1); the step-up would be asked by acr_values. No mapping, no assurance table"
+    operations: [map, assess, step-up]
+    state: live
+    note: "lib/core/src/profile.rs iris(): groups from groups, roles from roles, acr urn:ao:acr:aalN, amr RFC 8176 plus Rauthy's mfa (a passkey, aal2); step-up by acr_values. Live: the rauthy binary built from op/iris, one node with Hiqlite — device login (approved through Rauthy's JSON API, its proof of work solved) and code login with PKCE (scenario live-iris)"
+  - point: idnt.manifest@1
+    name: iris
+    load: builtin
+    crate: idnt-core
+    operations: [render]
+    state: partial
+    note: "Rauthy's clients (flows, S256, EdDSA), roles and groups as YAML; diff and apply over iris's API are Later (iris phase 1)"

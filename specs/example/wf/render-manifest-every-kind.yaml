@@ -1,0 +1,52 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example render-manifest-every-kind
+#
+# AO'S FOOTPRINT IN EVERY KIND OF PROVIDER, rendered for the provider's team —
+# nothing is changed in a provider: the Keycloak and ZITADEL manifests as YAML
+# and as Terraform (the keycloak/keycloak and zitadel/zitadel providers), the
+# Entra ID app registration, iris's clients, a generic provider's clients, the
+# SAML service provider's entry. The command line's client (`--cli-client`)
+# takes the device grant and a loopback redirect. Entra ID has no Terraform
+# rendering (exit 2, a Later item) and nothing is written then.
+
+name: render-manifest-every-kind
+kind: atomic
+group: execute
+card: render manifest
+description: |-
+  The manifest of every provider kind (keycloak, zitadel, entra, iris, generic-oidc, saml), Terraform for Keycloak and ZITADEL; Entra's Terraform not rendered (exit 2, nothing written).
+runner: shell
+variables:
+  PROFILE: 'zitadel'                   # --profile: the driver profile
+  REALM: 'ao'                          # --realm: the realm, project or tenant
+  CLI_CLIENT: 'ao-cli'                 # --cli-client: the command line's client
+  OUT_FILE: '${WORK}/ao.tf'            # --out: the Terraform file
+  WORK: ''                             # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-scratch-estate
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+- name: every-kind-as-yaml
+  depends_on: [a-scratch-estate]
+  command: >-
+    set -e; for p in keycloak zitadel entra iris generic-oidc saml; do aoex idnt render manifest --profile "$p" --realm "${REALM}" --cli-client "${CLI_CLIENT}" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; head -1 "${WORK}/$p.yaml"; done
+- name: terraform
+  depends_on: [every-kind-as-yaml]
+  command: >-
+    aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --cli-client "${CLI_CLIENT}" --format terraform --out "${OUT_FILE}"
+    && grep -q 'required_providers' "${OUT_FILE}" && grep -c '^resource ' "${OUT_FILE}"
+- name: entra-has-no-terraform
+  depends_on: [terraform]
+  command: >-
+    rc=0; aoex idnt render manifest --profile entra --format terraform --out "${WORK}/never.tf" 2> "${WORK}/entra.err" || rc=$?; cat "${WORK}/entra.err";
+    test "$rc" -eq 2 && ! test -e "${WORK}/never.tf"

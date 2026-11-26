@@ -30,6 +30,7 @@ fn cfg() -> SpConfig {
         idp_sso_url: sso,
         idp_cert_files: vec![fx("keycloak-26.8.2-idp.pem").into()],
         name_id_format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent".into(),
+        idp_cert_pems: Vec::new(),
     }
 }
 

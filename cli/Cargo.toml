@@ -17,6 +17,10 @@ path = "src/main.rs"
 idnt-core.workspace = true
 idnt-oidc.workspace = true
 idnt-user.workspace = true
+idnt-entra.workspace = true
+idnt-saml.workspace = true
+idnt-mgmt.workspace = true
+reqwest.workspace = true
 # THE FLEET POLICY (set | get policy, --policy P) and the REST API (`aoex idnt serve`)
 command-spec = { workspace = true, features = ["rest"] }
 user-lib.workspace = true

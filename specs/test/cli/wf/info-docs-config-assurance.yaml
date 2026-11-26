@@ -51,26 +51,26 @@ tasks:
     aoex idnt show config --json > "${WORK}/config.json"
     && python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); h=sys.argv[2];
     assert v["config"]==h+"/config/idnt/idnt.yaml" and v["exists"] is False and v["identity_file"]==h+"/config/identity.yaml", v;
-    assert v["provider"] is None and "no keycloak provider" in v["provider_problem"], v;
+    assert v["provider"] is None and "no OpenID Connect provider" in v["provider_problem"], v;
     assert v["jwks"]=={"default_ttl_secs": 300, "max_ttl_secs": 86400, "min_refresh_secs": 30}, v["jwks"];
     assert v["assurance_override"] is False and v["mapping_override"] is False and v["estate_requirements"] is False, v' "${WORK}/config.json" "${AO_HOME}"
     && aoex idnt show config > "${WORK}/config.txt"
     && grep -Eq "^config +${AO_HOME}/config/idnt/idnt.yaml \(absent: the defaults\)$" "${WORK}/config.txt"
-    && grep -Eq '^provider +- \(configuration: the identity file has no keycloak provider' "${WORK}/config.txt"
+    && grep -Eq '^provider +- \(configuration: the identity file has no OpenID Connect provider' "${WORK}/config.txt"
     && grep -Eq '^keys +refresh at most every 30s; 300s without a cache header; 86400s at most$' "${WORK}/config.txt"
 - name: assurance-needs-the-caller
   command: >-
     { rc=0; aoex idnt show assurance > "${WORK}/show.out" 2> "${WORK}/show.err" || rc=$?; test "$rc" -eq 1; }
-    && grep -q 'no AO session — `aoex user login`, or name a provider.s token (--token-file, --token-env)' "${WORK}/show.err" && test ! -s "${WORK}/show.out"
+    && grep -q 'no AO session — `aoex user login`, or name a provider.s token (--token-file, --token-env, --cached)' "${WORK}/show.err" && test ! -s "${WORK}/show.out"
     && { rc=0; aoex idnt check assurance --action prot.backup.delete > "${WORK}/check.out" 2> "${WORK}/check.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'no AO session' "${WORK}/check.err" && test ! -s "${WORK}/check.out"
 - name: a-token-needs-a-configured-provider
   command: >-
     echo 'aaa.bbb.ccc' > "${WORK}/some.jwt"
     && { rc=0; aoex idnt show assurance --token-file "${WORK}/some.jwt" --json > "${WORK}/show2.out" 2> "${WORK}/show2.err" || rc=$?; test "$rc" -eq 1; }
-    && grep -q 'the identity file has no keycloak provider — name one' "${WORK}/show2.err" && test ! -s "${WORK}/show2.out"
+    && grep -q 'the identity file has no OpenID Connect provider — name one' "${WORK}/show2.err" && test ! -s "${WORK}/show2.out"
     && { rc=0; aoex idnt check assurance --action prot.backup.delete --token-file "${WORK}/some.jwt" > "${WORK}/check2.out" 2> "${WORK}/check2.err" || rc=$?; test "$rc" -eq 1; }
-    && grep -q 'the identity file has no keycloak provider' "${WORK}/check2.err"
+    && grep -q 'the identity file has no OpenID Connect provider' "${WORK}/check2.err"
     && { rc=0; T=aaa.bbb.ccc aoex idnt check assurance --action prot.backup.delete --token-env T > /dev/null 2> "${WORK}/check3.err" || rc=$?; test "$rc" -eq 1; }
 - name: check-assurance-needs-its-action
   command: >-

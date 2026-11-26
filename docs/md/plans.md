@@ -11,21 +11,17 @@ topic: plans
 
 - `aoex wfen plan`, what a planned run shows and the Plans windows: [the plan](../../../ao/docs/md/plans.md#the-plan).
 
-## Not built yet
+## Later
 
-| part | phase |
+| part | why later |
 |---|---|
-| the iris driver (against iris, or Rauthy upstream) | 1 |
-| the Entra ID driver with group overage through Microsoft Graph | 1 |
-| the device authorization grant for `aoex user login`, step-up prompts | 1 |
-| a login's start with step-up parameters (`IdpDriver::login_request`) | 1 |
-| golden tests of the assurance mapping against current provider versions | 1 |
-| the Terraform rendering of the manifest | 2 |
-| `diff manifest` (assisted mode, a read-only provider account) | 2 |
-| apply (managed mode) for iris, then Keycloak | 2, 3 |
-| the ZITADEL and generic OIDC drivers | 3 |
-| the SAML service provider | 3 |
-| the migration of an estate's provider (links re-made by a stable attribute, approved) | 3 |
+| a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation |
+| diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
+| diff and apply for iris | iris's management API (Rauthy's API keys over AO's footprint) is iris phase 1's |
+| the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |
+| an AO session from a provider login | `aoex idnt login` keeps the provider's token (`--cached`); op/user turning it into an AO session is proposal P6 |
+| an encrypted SAML assertion, a signed AuthnRequest | refused by name; the providers proven sign the assertion and accept unsigned requests |
+| the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/user's link writes (P2) |
 
 ## Proposals for op/user
 
@@ -34,3 +30,4 @@ topic: plans
 - **P3** — op/user's `verify_jwt` checks `nbf` and `iat` (taken); it still takes a wider asymmetric allowlist than idnt's (RS256, PS256, ES256, EdDSA) and fetches the keys without a cache like idnt's.
 - **P4** — taken by op/user: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
+- **P6** — op/user admits a verified provider login handed by idnt (the device grant's or the loopback code's ID token) as an AO session, so `aoex idnt login device` can stand for `aoex user login` where no browser runs.

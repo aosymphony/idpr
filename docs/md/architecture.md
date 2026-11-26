@@ -4,7 +4,7 @@ kind: architecture
 
 # ao-idnt architecture
 
-*How phase 0 of [the design](design.md) is built: the crates, the path of a request, where the state lives, and where the build departs from the design.*
+*How [the design](design.md) is built: the crates, the path of a request, where the state lives, and where the build departs from the design.*
 
 ## Place in AO
 
@@ -22,11 +22,35 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 | crate | depends on | holds |
 |---|---|---|
-| `idnt-core` | serde, regex, time, sha2 | `AoPrincipal`, `Assurance`, `AssuranceLevel`, `AuthMethod`; the traits `IdpDriver`, `ClaimMapper`, `AssuranceMapper`, `IdpManager`, `LinkStore`, `PrincipalResolver`; `MappingProfile` + `ClaimPathMapper`; `AssurancePolicy` + `TableAssuranceMapper`; `ActionPolicy` + `StepUp`; the profiles (`profile::keycloak`); the manifest model; the configuration |
-| `idnt-oidc` | idnt-core, jsonwebtoken, reqwest (rustls), tokio | `discover`, `JwksCache` + `HttpJwks`, `TokenValidator`, `OidcAuthenticator`, `OidcDriver` |
+| `idnt-core` | serde, regex, time, sha2 | `AoPrincipal`, `Assurance`, `AssuranceLevel`, `AuthMethod`; the traits `IdpDriver`, `ClaimMapper`, `AssuranceMapper`, `IdpManager`, `LinkStore`, `PrincipalResolver`; `MappingProfile` + `ClaimPathMapper`; `AssurancePolicy` + `TableAssuranceMapper`; `ActionPolicy` + `StepUp`; the six profiles (`profile`); the manifest model, AO's footprint per kind (`footprint`) and the drift; the configuration |
+| `idnt-oidc` | idnt-core, jsonwebtoken, reqwest (rustls on fndn-tls), tokio | `discover`, `JwksCache` + `HttpJwks`, `TokenValidator`, `OidcAuthenticator` (with a `GroupSource`), `OidcClient` (the code login with PKCE, the device grant with PKCE), `verify_id_token`, `OidcDriver` |
+| `idnt-entra` | idnt-core, idnt-oidc, reqwest | `Graph` (the app's client-credentials token, `getMemberGroups`, `getByIds`) as the `GroupSource` of Entra tokens |
+| `idnt-saml` | idnt-core, bergshamra (aws-lc, no legacy algorithms), uppsala, flate2 | `SpConfig` (AuthnRequest, `consume`, metadata), `read_idp_metadata`, `SamlIdentity`, `consume_once` |
+| `idnt-mgmt` | idnt-core, reqwest, sha2 | `Manager` with `keycloak::Keycloak` and `zitadel::Zitadel`, `diff`, `apply`, `terraform::render`, `audit` |
 | `idnt-axum` | idnt-core, axum | `Idnt` (the state), `Principal`, `RequireAssurance<A>`, `action!` |
-| `idnt-user` | idnt-core, user-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` |
+| `idnt-user` | idnt-core, user-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` (Keycloak, the presets, plain OIDC) |
 | `aoex-idnt` | all of the above, command-spec | the command |
+
+## The logins of the command line
+
+1. `login code`: idnt binds the loopback redirect's port, prints the authorization address (state, nonce, S256 challenge, the step-up in the provider's words), takes the one callback whose state is its own, exchanges the code, checks the ID token (the client as audience, the nonce), builds the principal from the access token when it is a JWT for AO's audience and carries the name, else from the ID token.
+2. `login device`: the device authorization with a PKCE challenge (Keycloak asks it), the code and the address printed, the poll at the provider's interval (+5 s on `slow_down`), the same principal.
+3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached`.
+4. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
+
+## A SAML response
+
+1. No DTD; at most 512 KB; a `samlp:Response` with success status and exactly one assertion, a child of the response; an encrypted assertion refused by name.
+2. bergshamra verifies every signature with the configured certificates only (`trusted_keys_only`, `strict_verification`, every reference digest computed here).
+3. The assertion idnt reads must be the element a valid signature references — itself, or the response that holds it — compared by node identity in the very document idnt reads (signature wrapping).
+4. The issuer exact, the destination and the recipient this SP's consumer, `InResponseTo` this SP's request, the audience this SP, the time window ±60 s, a bearer confirmation, the provider's session not ended.
+
+## The management plane
+
+1. The app spec (realm, the GUI client, its redirects, the command line's client) renders the manifest of the provider's kind.
+2. The provider's driver reads only what the manifest names into the same model; the drift is the difference (lists as sets; anything beyond AO's footprint never reported).
+3. The apply touches only the objects that drifted — create what is missing, change what differs, never delete — then reads again and reports the drift left.
+4. Every diff, dry run, refusal and apply is a chained line of the audit with the manifest's hash and the caller.
 
 ## A request through an AO service
 
@@ -55,6 +79,9 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | the identity link table | op/user's account store `$AO_DATA/ao/users.toml`, table `external` (account → provider + subject) | op/user, at the first login and at a directory sync; idnt reads it (`UserLinkStore`) |
 | the provider (issuer, client, secrets) | op/user's identity file `$AO_HOME/config/identity.yaml` | the operator, `aoex user` |
 | idnt's estate configuration | `$AO_HOME/config/idnt/idnt.yaml` (`AO_IDNT_CONFIG`) | the operator |
+| a person's provider tokens | `$HOME/.ao/idnt/<provider>.json` (0600) | `aoex idnt login` |
+| the management audit | `$AO_DATA/idnt/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
+| the SAML replay guard | `$AO_DATA/idnt/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idnt-oidc |
 | AO sessions | op/user (`session.key`, session records) | op/user |
 
@@ -69,7 +96,10 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | `auth_time: OffsetDateTime` | `Option<OffsetDateTime>`; unknown fails every maximum age | a token of Keycloak's password grant carries no `auth_time` |
 | extractor `AoPrincipal` | `Principal(AoPrincipal)` | the extractor trait (axum) and the model (idnt-core) live in different crates |
 | `RequireAssurance<"action">` | `RequireAssurance<A>` with `action!(Name = "action")` | string const generics are not stable Rust |
-| crates `drv-keycloak`, `policy`, `mgmt` | the Keycloak profile, the policy and the manifest model in `idnt-core` | phase 0 holds only what is built; they split out when the drivers and the management plane are built |
+| crates `drv-keycloak`, `drv-zitadel`, `drv-iris`, `drv-generic`, `policy` | the profiles (data) and the policy in `idnt-core`; the OIDC drivers are one `OidcDriver` over a profile; Entra's Graph in `idnt-entra`; the management plane in `idnt-mgmt` | the OIDC providers differ in data (claim paths, tables, step-up words), not in code |
+| the token cache in the OS keyring | a 0600 file in a 0700 directory of the person's home, like op/user's session | no keyring on the servers AO runs on |
+| SAML shares iris's crate (saml-rs) | bergshamra + uppsala | saml-rs signs, it verifies nothing an SP needs; bergshamra is maintained, pure Rust, hardened for SAML |
+| the step-up of SAML: a new AuthnRequest | built: `login saml --min` | — |
 | an AO session carries its methods | an AO session carries the methods, the class and the level op/user's session record keeps; a break-glass session, which is its own level in op/user, is the lowest level here | idnt's ladder has three levels; op/user decides what a break-glass session may do |
 | toolchain 1.94.1 | the fleet's pin, 1.100.0 | fleet toolchain |
 

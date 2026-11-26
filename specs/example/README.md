@@ -20,7 +20,7 @@ scripts/aoex.sh idnt example check-token-negative-cases
 | Example | Command | What it shows |
 |---|---|---|
 | `check-token-keycloak` | `check token` | a Keycloak-shaped token against the token rules, by an explicit issuer and audience and by the identity file's provider, text and JSON |
-| `check-token-entra-style` | `check token` | an Entra-shaped token (tenant issuer, GUID audience, `tid`, app roles, group object ids) passes the token rules; the Entra profile itself is not built yet (exit 2) |
+| `check-token-entra-style` | `check token` | an Entra-shaped token (tenant issuer, GUID audience, `tid`, app roles, group object ids) passes the token rules; the Entra profile maps it: app roles, group object ids, aal2 from `mfa` |
 | `check-token-negative-cases` | `check token` | eleven tokens refused, each exit 1 with its rule: `alg: none`, HMAC with the public key, a foreign key, an unknown key id, wrong issuer, wrong audience, expired, `nbf`, `iat` ahead, not a JWT, named twice; the ±60 s skew |
 | `show-principal-keycloak` | `show principal` | a Keycloak token as the AO principal: account, subject, groups with the path cut, realm roles, assurance, session |
 | `show-principal-generic-oidc` | `show principal` | a generic OIDC provider's token mapped by the estate's `idnt.yaml` (groups path, group filter); a step-up for an unknown authentication time |
@@ -37,12 +37,12 @@ scripts/aoex.sh idnt example check-token-negative-cases
 
 | Example | Command | What it shows |
 |---|---|---|
-| `list-profiles` | `list profiles` | the driver profiles: keycloak built; iris, entra, zitadel, generic-oidc and saml with their phase |
-| `show-profile` | `show profile` | the Keycloak profile in full; the Entra profile with its phase; an unknown profile refused |
+| `list-profiles` | `list profiles` | the driver profiles — keycloak, iris, entra, zitadel, generic-oidc, saml — each built, with its footprint |
+| `show-profile` | `show profile` | the Keycloak profile in full; the Entra profile (object ids, acrs, a claims request); an unknown profile refused |
 | `show-config` | `show config` | the configuration in force: the defaults, an estate `idnt.yaml`, two broken files refused |
 | `render-manifest-keycloak` | `render manifest` | AO's footprint in a Keycloak realm, to a file and to standard output, with a SHA-256 stable for the same inputs |
-| `render-manifest-not-built-yet` | `render manifest` | the entra, iris, generic-oidc and saml manifests and the terraform format: `IDNT1001E`, exit 2, nothing written |
-| `diff-manifest` | `diff manifest` | not built yet (phase 2): `IDNT1001E`, exit 2 |
+| `render-manifest-every-kind` | `render manifest` | the manifest of every provider kind, Terraform for Keycloak and ZITADEL; Entra's Terraform not rendered (exit 2, nothing written) |
+| `diff-manifest` | `diff manifest` | refused without a provider and without the management account (what it needs named); the manifest it compares with — the live runs: scenarios live-keycloak-manifest, live-zitadel |
 | `info` | `info` | what idnt is and which commands are built, text and JSON |
 | `docs` | `docs` | the family's documents, one of them by name, an unknown name refused |
 
@@ -67,5 +67,5 @@ scripts/aoex.sh idnt example check-token-negative-cases
 
 - The principal of an AO session (`show principal` without a token): it needs a login through op/user; `check-assurance-step-up` shows the refusal without a session.
 - A provider behind a private CA (`check token --ca-file`): the stand-in speaks plain http on the loopback address.
-- The profiles `entra`, `iris`, `zitadel`, `generic-oidc` and `saml` beyond their "not built yet" answers.
+- The logins, `diff | apply manifest` against a provider and SAML: they need a provider that answers — the family's CLI scenarios (stand-ins and live containers) show them.
 - `aoex idnt serve` (the REST API): it has no card.

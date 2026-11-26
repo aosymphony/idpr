@@ -12,6 +12,11 @@ use jsonwebtoken::{Algorithm, EncodingKey, Header};
 
 static LOCK: Mutex<()> = Mutex::new(());
 
+/// The process environment's lock (the manage module's tests take it too).
+pub fn lock() -> MutexGuard<'static, ()> {
+    LOCK.lock().unwrap_or_else(|p| p.into_inner())
+}
+
 fn fixture(name: &str) -> String {
     std::fs::read_to_string(format!("{}/../lib/oidc/tests/fixtures/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap()
 }
@@ -28,16 +33,57 @@ fn issuer() -> &'static str {
                 let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
                 let iss = format!("http://{}/realms/ao", l.local_addr().unwrap());
                 let jwk: Value = serde_json::from_str(&fixture("rsa1.jwk.json")).unwrap();
-                let disc = json!({"issuer": iss, "jwks_uri": format!("{iss}/protocol/openid-connect/certs")});
+                let disc = json!({"issuer": iss, "jwks_uri": format!("{iss}/protocol/openid-connect/certs"),
+                    "authorization_endpoint": format!("{iss}/protocol/openid-connect/auth"), "token_endpoint": format!("{iss}/protocol/openid-connect/token"),
+                    "device_authorization_endpoint": format!("{iss}/protocol/openid-connect/auth/device")});
+                let nonces: std::sync::Arc<Mutex<std::collections::BTreeMap<String, String>>> = Default::default();
+                let n2 = nonces.clone();
+                let iss2 = iss.clone();
+                let iss3 = iss.clone();
                 let app = axum::Router::new()
                     .route("/realms/ao/.well-known/openid-configuration", get(move || async move { axum::Json(disc) }))
-                    .route("/realms/ao/protocol/openid-connect/certs", get(move || async move { axum::Json(json!({"keys": [jwk]})) }));
+                    .route("/realms/ao/protocol/openid-connect/certs", get(move || async move { axum::Json(json!({"keys": [jwk]})) }))
+                    // the person approves at once: the browser goes back with a code
+                    .route("/realms/ao/protocol/openid-connect/auth", get(move |q: axum::extract::Query<std::collections::BTreeMap<String, String>>| {
+                        let n = nonces.clone();
+                        async move {
+                            let code = format!("c-{}", q.0["state"]);
+                            n.lock().unwrap().insert(code.clone(), q.0.get("nonce").cloned().unwrap_or_default());
+                            axum::response::Redirect::to(&format!("{}?code={code}&state={}", q.0["redirect_uri"], q.0["state"]))
+                        }
+                    }))
+                    .route("/realms/ao/protocol/openid-connect/auth/device", axum::routing::post(|| async { axum::Json(json!({"device_code": "dc-1", "user_code": "ABCD-EFGH", "verification_uri": "/device", "expires_in": 60, "interval": 1})) }))
+                    .route("/realms/ao/protocol/openid-connect/token", axum::routing::post(move |f: axum::extract::Form<std::collections::BTreeMap<String, String>>| {
+                        let n = n2.clone();
+                        let iss = iss2.clone();
+                        async move {
+                            let client = f.0.get("client_id").cloned().unwrap_or_else(|| "ao-fleet".into());
+                            let nonce = f.0.get("code").and_then(|c| n.lock().unwrap().remove(c));
+                            if f.0["grant_type"] == "authorization_code" && nonce.is_none() {
+                                return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_grant"})));
+                            }
+                            (axum::http::StatusCode::OK, axum::Json(json!({"access_token": signed(&iss, "ao-fleet", None), "id_token": signed(&iss, &client, nonce.as_deref()), "token_type": "Bearer", "expires_in": 300})))
+                        }
+                    }));
+                let _ = iss3;
                 tx.send(iss).unwrap();
                 axum::serve(l, app).await.unwrap();
             });
         });
         rx.recv().unwrap()
     })
+}
+
+/// A token of the stand-in for anna (aal2) for an audience, with a nonce.
+fn signed(iss: &str, aud: &str, nonce: Option<&str>) -> String {
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let mut c = json!({"iss": iss, "aud": [aud], "azp": aud, "sub": "f81d4fae", "exp": now + 300, "iat": now, "auth_time": now - 2, "preferred_username": "anna", "groups": ["/ao-users"], "acr": "urn:ao:acr:aal2", "amr": ["pwd", "otp"]});
+    if let Some(n) = nonce {
+        c["nonce"] = json!(n);
+    }
+    let mut h = Header::new(Algorithm::RS256);
+    h.kid = Some("rsa1".into());
+    jsonwebtoken::encode(&h, &c, &EncodingKey::from_rsa_pem(fixture("rsa1.pem").as_bytes()).unwrap()).unwrap()
 }
 
 /// A token of the stand-in for anna, at `acr` (aal1–3), authenticated `ago` seconds ago.
@@ -69,6 +115,8 @@ fn sandbox() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
     for v in ["AO_SESSION", "AO_IDNT_CONFIG", "AO_SESSION_FILE"] {
         std::env::remove_var(v);
     }
+    std::env::set_var("AO_IDNT_TOKEN_DIR", d.path().join("tokens"));
+    std::env::set_var("HOME", d.path().join("person"));
     std::env::set_var("AO_SESSION_FILE", d.path().join("no-session"));
     (g, d)
 }
@@ -111,7 +159,7 @@ fn a_providers_token_becomes_the_principal_with_its_assurance_and_link() {
     std::env::set_var("IDNT_UNIT_T", token("aal3", 10));
     assert_eq!(code(idnt(&["show", "principal", "--token-env", "IDNT_UNIT_T", "--json"])), 0);
     assert_eq!(code(idnt(&["show", "assurance", "--token-env", "IDNT_UNIT_T"])), 0);
-    let src = TokenSource { token_file: None, token_env: Some("IDNT_UNIT_T".into()), provider: None };
+    let src = TokenSource { token_file: None, token_env: Some("IDNT_UNIT_T".into()), provider: None, cached: false };
     let (p, link) = runtime().unwrap_or_else(|Fail(_, m)| panic!("{m}")).block_on(principal(&src)).unwrap_or_else(|Fail(_, m)| panic!("{m}"));
     assert_eq!(p.id.0, "anna");
     assert_eq!(p.assurance.level.as_str(), "aal3");
@@ -154,21 +202,125 @@ fn profiles_and_the_configuration_in_force_show() {
     assert_eq!(code(idnt(&["show", "config"])), 1, "a broken configuration is refused");
 }
 
-// tests: render manifest, diff manifest
+// tests: render manifest
 #[test]
-fn render_manifest_writes_aos_footprint_and_diff_is_not_built() {
+fn render_manifest_writes_aos_footprint_in_every_form() {
     let (_g, d) = sandbox();
     let out = d.path().join("manifest.yaml");
     assert_eq!(code(idnt(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out.to_str().unwrap()])), 0);
     let text = std::fs::read_to_string(&out).unwrap();
+    // the estate's provider is an oidc provider with the keycloak profile: a keycloak manifest
     assert!(text.starts_with("# AO's footprint in keycloak realm ao — manifest "), "{text}");
     assert!(text.contains("https://ao.example.org/*"));
     // the same inputs render the same manifest (its hash in the head)
     let out2 = d.path().join("again.yaml");
     idnt(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out2.to_str().unwrap()]).ok();
     assert_eq!(std::fs::read_to_string(&out2).unwrap(), text);
-    assert_eq!(code(idnt(&["render", "manifest", "--format", "terraform"])), 2);
-    assert_eq!(code(idnt(&["diff", "manifest"])), 2);
+    let tf = d.path().join("ao.tf");
+    assert_eq!(code(idnt(&["render", "manifest", "--format", "terraform", "--cli-client", "ao-cli", "--out", tf.to_str().unwrap()])), 0);
+    assert!(std::fs::read_to_string(&tf).unwrap().contains("resource \"keycloak_openid_client\" \"client_ao_cli\""));
+    assert_eq!(code(idnt(&["render", "manifest", "--profile", "zitadel", "--format", "terraform"])), 0);
+    for p in ["entra", "iris", "generic-oidc", "saml"] {
+        assert_eq!(code(idnt(&["render", "manifest", "--profile", p])), 0, "{p}");
+    }
+    assert_eq!(code(idnt(&["render", "manifest", "--profile", "entra", "--format", "terraform"])), 2, "Entra: YAML only");
+    assert_eq!(code(idnt(&["render", "manifest", "--profile", "keycloak", "--format", "metadata"])), 1, "metadata is the SAML SP's");
+    assert_eq!(code(idnt(&["render", "manifest", "--profile", "okta"])), 1);
+}
+
+// tests: diff manifest, apply manifest
+#[test]
+fn diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default() {
+    let (_g, _d) = sandbox();
+    // no `manage:` in idnt's configuration: refused with the reason
+    assert_eq!(code(idnt(&["diff", "manifest"])), 1);
+    assert_eq!(code(idnt(&["apply", "manifest"])), 1);
+    assert_eq!(code(idnt(&["apply", "manifest", "--dry-run", "maybe"])), 1, "true or false");
+    // the drift and the apply against a provider: tests/manage.rs (a Keycloak and a ZITADEL stand-in), the live scenarios
+}
+
+// tests: login code, login device, logout
+#[test]
+fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
+    let (_g, d) = sandbox();
+    let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    std::fs::write(d.path().join("home/config/idnt/idnt.yaml"), format!("provider: sso\nprofile: keycloak\ncli: {{ client_id: ao-cli, redirect_uri: 'http://127.0.0.1:{port}/callback' }}\n")).unwrap();
+    // the device grant: the stand-in approves at the first poll
+    assert_eq!(code(idnt(&["login", "device", "--timeout", "30", "--json"])), 0);
+    let kept = d.path().join("tokens/sso.json");
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
+    assert!(!std::fs::read_to_string(&kept).unwrap().is_empty());
+    assert_eq!(code(idnt(&["show", "principal", "--cached"])), 0, "the kept token is the caller");
+    assert_eq!(code(idnt(&["check", "assurance", "--action", "proj.read", "--cached"])), 0);
+    assert_eq!(code(idnt(&["logout"])), 0);
+    assert!(!kept.exists());
+    assert_eq!(code(idnt(&["show", "principal", "--cached"])), 1, "logged out");
+    // the code login: idnt listens on the loopback; a browser follows the address it wrote
+    let url_file = d.path().join("url");
+    let uf = url_file.clone();
+    let browser = std::thread::spawn(move || {
+        for _ in 0..200 {
+            if let Ok(u) = std::fs::read_to_string(&uf) {
+                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                return rt.block_on(async move {
+                    let c = idnt_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
+                    let r = c.get(u.trim()).send().await.unwrap();
+                    let back = r.headers()["location"].to_str().unwrap().to_string();
+                    c.get(back).send().await.unwrap().status().as_u16()
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        0
+    });
+    assert_eq!(code(idnt(&["login", "code", "--timeout", "30", "--url-file", url_file.to_str().unwrap()])), 0);
+    assert_eq!(browser.join().unwrap(), 200, "the loopback listener answered the browser");
+    assert!(kept.exists());
+    // a step-up the provider does not meet is refused (the stand-in proves aal2)
+    let url_file2 = d.path().join("url2");
+    let uf2 = url_file2.clone();
+    let browser = std::thread::spawn(move || {
+        for _ in 0..200 {
+            if let Ok(u) = std::fs::read_to_string(&uf2) {
+                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+                return rt.block_on(async move {
+                    let c = idnt_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
+                    let r = c.get(u.trim()).send().await.unwrap();
+                    assert!(u.contains("acr_values=urn%3Aao%3Aacr%3Aaal3"), "{u}");
+                    let back = r.headers()["location"].to_str().unwrap().to_string();
+                    c.get(back).send().await.unwrap().status().as_u16()
+                });
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        0
+    });
+    assert_eq!(code(idnt(&["login", "code", "--min", "aal3", "--timeout", "30", "--url-file", url_file2.to_str().unwrap()])), 1);
+    browser.join().unwrap();
+}
+
+// tests: login saml, check assertion
+#[test]
+fn saml_needs_its_configuration_and_refuses_what_it_cannot_verify() {
+    let (_g, d) = sandbox();
+    let resp = d.path().join("resp.b64");
+    std::fs::write(&resp, "PHNhbWxwOlJlc3BvbnNlLz4=").unwrap();
+    // no `saml:` section: refused
+    assert_eq!(code(idnt(&["check", "assertion", "--response-file", resp.to_str().unwrap()])), 1);
+    assert_eq!(code(idnt(&["login", "saml", "--timeout", "10"])), 1);
+    // a configured provider (Keycloak 26.8.2's captured metadata): an old response is refused by its time window
+    let fx = format!("{}/../lib/saml/tests/fixtures", env!("CARGO_MANIFEST_DIR"));
+    std::fs::write(
+        d.path().join("home/config/idnt/idnt.yaml"),
+        format!("saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: {fx}/keycloak-26.8.2-idp-metadata.xml\n"),
+    )
+    .unwrap();
+    let xml = d.path().join("resp.xml");
+    std::fs::copy(format!("{fx}/keycloak-26.8.2-response.xml"), &xml).unwrap();
+    assert_eq!(code(idnt(&["check", "assertion", "--response-file", xml.to_str().unwrap(), "--request-id", "_req1abc"])), 1, "expired");
+    assert_eq!(code(idnt(&["render", "manifest", "--profile", "saml", "--format", "metadata"])), 0);
+    // the happy path against a live Keycloak: the scenario live-keycloak-saml; the verification's own tests: lib/saml/tests
 }
 
 // tests: info, docs

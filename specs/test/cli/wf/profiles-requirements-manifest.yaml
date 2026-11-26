@@ -2,13 +2,15 @@
 #
 # WHAT IDNT KNOWS WITHOUT A PROVIDER, in a scratch estate (AO_HOME and AO_DATA
 # under the case's own directory — never the operator's): the driver profiles
-# (keycloak built, the others with their phase), the per-action requirements
-# (built-in, raised by the estate's configuration; a lowering one refused), the
-# Keycloak profile, the manifest of AO's footprint (yaml; terraform and `diff
-# manifest` not built yet, exit 2).
+# (all six built: keycloak, iris, entra, zitadel, generic-oidc, saml), the
+# per-action requirements (built-in, raised by the estate's configuration; a
+# lowering one refused), the Keycloak and ZITADEL profiles, the manifest of AO's
+# footprint per kind (yaml; Terraform for Keycloak and ZITADEL, Entra's not
+# rendered: exit 2), and `diff | apply manifest` refused without a provider to
+# compare with.
 name: profiles-requirements-manifest
 description: |-
-  Scenario: list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2).
+  Scenario: list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply refused without a provider.
 runner: shell
 variables:
   WORK: ''   # the scratch for captures. Required.
@@ -31,8 +33,11 @@ tasks:
   command: >-
     set -e;
     aoex idnt list profiles > "${WORK}/profiles.txt";
-    grep -Eq '^keycloak +yes' "${WORK}/profiles.txt";
-    grep -Eq '^entra +no +phase 1' "${WORK}/profiles.txt";
+    grep -Eq '^keycloak +yes +manifest \(yaml, terraform\), diff, apply' "${WORK}/profiles.txt";
+    grep -Eq '^entra +yes' "${WORK}/profiles.txt" && grep -Eq '^saml +yes' "${WORK}/profiles.txt";
+    test "$(grep -Ec ' +no +' "${WORK}/profiles.txt")" -eq 0;
+    aoex idnt show profile zitadel > "${WORK}/zt.txt";
+    grep -q 'urn:zitadel:iam:org:project:roles' "${WORK}/zt.txt" && grep -q 'PromptLogin' "${WORK}/zt.txt";
     aoex idnt show profile keycloak > "${WORK}/kc.txt";
     grep -q 'realm_access.roles' "${WORK}/kc.txt";
     grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt";
@@ -61,5 +66,12 @@ tasks:
     grep -q 'https://ao.example.org/\*' "${WORK}/manifest.yaml";
     grep -q '^- ao-platform-admin$' "${WORK}/manifest.yaml";
     grep -q 'the group ao-platform-admin holds the platform' "${WORK}/manifest.yaml";
-    rc=0; aoex idnt render manifest --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
-    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 2 && grep -q 'not built yet' "${WORK}/diff.err"
+    aoex idnt render manifest --format terraform --cli-client ao-cli --redirect 'https://ao.example.org/*' --out "${WORK}/ao.tf";
+    grep -q 'source  = "keycloak/keycloak"' "${WORK}/ao.tf" && grep -q 'resource "keycloak_openid_client" "client_ao_cli"' "${WORK}/ao.tf";
+    grep -q 'oauth2_device_authorization_grant_enabled = true' "${WORK}/ao.tf";
+    aoex idnt render manifest --profile zitadel --format terraform --cli-client ao-cli > "${WORK}/zt.tf";
+    grep -q 'resource "zitadel_application_oidc" "app_ao_cli"' "${WORK}/zt.tf";
+    for p in iris entra generic-oidc saml; do aoex idnt render manifest --profile "$p" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; done;
+    rc=0; aoex idnt render manifest --profile entra --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
+    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1 && grep -q 'no provider in the identity file' "${WORK}/diff.err";
+    rc=0; aoex idnt apply manifest 2> "${WORK}/apply.err" || rc=$?; test "$rc" -eq 1

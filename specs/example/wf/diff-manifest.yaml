@@ -2,17 +2,19 @@
 # Run it with: scripts/aoex.sh idnt example diff-manifest
 #
 # `aoex idnt diff manifest` is assisted mode: read the provider with a
-# read-only account and compare it with the manifest. It is not built yet
-# (phase 2): IDNT1001E, exit 2, and no provider is contacted. What serves
-# today is the manifest itself and its hash (`render manifest`), which the last
-# step renders.
+# management account and compare it with the manifest. Without a provider in
+# the identity file, or without the management account (`manage:` in idnt's
+# configuration), it is refused with what it needs (exit 1) and no provider is
+# contacted; the manifest it compares with is what `render manifest` renders.
+# A run against a real Keycloak and ZITADEL: the live scenarios
+# live-keycloak-manifest and live-zitadel.
 
 name: diff-manifest
 kind: atomic
 group: execute
 card: diff manifest
 description: |-
-  `diff manifest` (compare the provider with the manifest, read only) is not built yet: IDNT1001E, exit 2 — and `render manifest` as what serves today.
+  `diff manifest` refused without a provider and without a management account (exit 1, what it needs named) — and the manifest it compares with.
 runner: shell
 variables:
   PROFILE: 'keycloak'  # --profile: the driver profile
@@ -31,13 +33,15 @@ tasks:
 - name: a-scratch-estate
   command: >-
     set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
-- name: not-built-yet
+- name: what-it-needs
   depends_on: [a-scratch-estate]
-  # exit 2 is "not built yet" across AO — never a silent success
   command: >-
     rc=0; aoex idnt diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; cat "${WORK}/diff.err";
-    test "$rc" -eq 2 && grep -q 'IDNT1001E' "${WORK}/diff.err" && grep -q 'not built yet' "${WORK}/diff.err"
-- name: what-serves-today
-  depends_on: [not-built-yet]
+    test "$rc" -eq 1 && grep -q 'no provider in the identity file' "${WORK}/diff.err"
+    && printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: https://sso.example\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' > "${AO_HOME}/config/identity.yaml"
+    && { rc=0; aoex idnt diff manifest --profile "${PROFILE}" 2> "${WORK}/diff2.err" || rc=$?; cat "${WORK}/diff2.err"; test "$rc" -eq 1; }
+    && grep -q 'no management account configured' "${WORK}/diff2.err"
+- name: what-it-compares-with
+  depends_on: [what-it-needs]
   command: >-
-    aoex idnt render manifest --profile "${PROFILE}" | head -1
+    aoex idnt render manifest --profile "${PROFILE}" > "${WORK}/m.yaml" && head -1 "${WORK}/m.yaml"

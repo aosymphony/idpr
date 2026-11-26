@@ -15,6 +15,26 @@
 //! actions:
 //!   actions: { "prot.backup.delete": { min: aal3, max_age: 10m } }
 //!   default: { min: aal2 }
+//! cli:                      # `aoex idnt login code | device`
+//!   client_id: ao-cli       # a public client (default: the provider's client id)
+//!   redirect_uri: http://127.0.0.1:8975/callback
+//!   scopes: [openid, profile, email]
+//! entra:                    # an Entra ID provider's Microsoft Graph
+//!   graph_url: https://graph.microsoft.com
+//!   resolve_group_names: false
+//! saml:                     # a SAML identity provider (AO is the service provider)
+//!   sp_entity_id: https://ao.example/saml
+//!   acs_url: https://ao.example/saml/acs
+//!   idp_metadata_file: /appl/ao/config/idnt/idp-metadata.xml
+//! app:                      # AO's footprint: what render | diff | apply manifest name
+//!   realm: ao
+//!   client: ao-fleet
+//!   redirects: [https://ao.example/api/v1/auth/sso/callback]
+//!   cli_client: ao-cli
+//! manage:                   # the management account (diff: read only; apply: AO's footprint)
+//!   client_id: ao-idnt-manage           # Keycloak: a service-account client of the realm
+//!   client_secret_file: /appl/ao/config/idnt/manage.secret
+//!   # token_file: …                     # ZITADEL: a machine user's personal access token
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -44,6 +64,97 @@ pub struct IdntConfig {
     pub assurance: Option<AssurancePolicy>,
     /// raises the built-in per-action requirements
     pub actions: Option<ActionPolicy>,
+    /// the command line's logins
+    pub cli: CliSettings,
+    /// an Entra ID provider's Microsoft Graph
+    pub entra: EntraSettings,
+    /// a SAML identity provider
+    pub saml: Option<SamlSettings>,
+    /// AO's footprint (render, diff, apply manifest)
+    pub app: AppSettings,
+    /// the management account
+    pub manage: Option<ManageSettings>,
+}
+
+/// The command line's logins (`aoex idnt login code | device`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct CliSettings {
+    /// the client of the command line — public, with the device grant and a
+    /// loopback redirect (default: the provider's login client)
+    pub client_id: Option<String>,
+    /// the loopback address a code login listens on (default: the identity
+    /// file's `cli_redirect_uri`, `http://127.0.0.1:8975/callback`)
+    pub redirect_uri: Option<String>,
+    pub scopes: Vec<String>,
+}
+
+impl Default for CliSettings {
+    fn default() -> Self {
+        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()] }
+    }
+}
+
+/// Microsoft Graph for an Entra ID provider.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct EntraSettings {
+    pub graph_url: String,
+    /// the login authority (default `https://login.microsoftonline.com`)
+    pub authority: String,
+    /// resolve a token's group overage through Graph (the app needs GroupMember.Read.All)
+    pub group_overage: bool,
+    /// name the group ids through Graph
+    pub resolve_group_names: bool,
+}
+
+impl Default for EntraSettings {
+    fn default() -> Self {
+        EntraSettings { graph_url: "https://graph.microsoft.com".into(), authority: "https://login.microsoftonline.com".into(), group_overage: true, resolve_group_names: false }
+    }
+}
+
+/// A SAML identity provider (AO is the service provider).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct SamlSettings {
+    pub sp_entity_id: String,
+    pub acs_url: String,
+    /// the provider's metadata (its entity id, SSO address and certificates) …
+    pub idp_metadata_file: Option<PathBuf>,
+    /// … or each of them
+    pub idp_entity_id: Option<String>,
+    pub idp_sso_url: Option<String>,
+    pub idp_cert_files: Vec<PathBuf>,
+    pub name_id_format: Option<String>,
+}
+
+/// AO's footprint, the defaults of `render | diff | apply manifest`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct AppSettings {
+    pub realm: Option<String>,
+    pub client: Option<String>,
+    pub redirects: Vec<String>,
+    pub cli_client: Option<String>,
+    /// the command line client's loopback redirects (none: `http://127.0.0.1:8975/callback`)
+    pub cli_redirects: Vec<String>,
+}
+
+/// The management account: a Keycloak service-account client (its secret
+/// referenced) or a ZITADEL machine user's token (referenced).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct ManageSettings {
+    /// the provider's address (default: Keycloak's server, ZITADEL's issuer)
+    pub url: Option<String>,
+    pub client_id: Option<String>,
+    pub client_secret_file: Option<PathBuf>,
+    pub client_secret_env: Option<String>,
+    pub token_file: Option<PathBuf>,
+    pub token_env: Option<String>,
+    /// ZITADEL: the organisation of AO's project
+    pub org_id: Option<String>,
 }
 
 /// The key cache's timing.
@@ -107,6 +218,11 @@ impl IdntConfig {
         if let Some(a) = &self.actions {
             ActionPolicy::default().raise_only(a)?;
         }
+        if let Some(m) = &self.manage {
+            if m.client_secret_file.is_some() && m.client_secret_env.is_some() || m.token_file.is_some() && m.token_env.is_some() {
+                return Err(IdntError::Config("manage: name a secret once (a file or an environment variable)".into()));
+            }
+        }
         Ok(())
     }
 
@@ -144,6 +260,20 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("c.yaml");
         std::fs::write(&p, "providr: kc\n").unwrap();
+        assert!(IdntConfig::load(&p).is_err());
+    }
+
+    #[test]
+    fn the_new_sections_parse() {
+        let d = tempfile::tempdir().unwrap();
+        let p = d.path().join("c.yaml");
+        std::fs::write(&p, "cli: { client_id: ao-cli }\nentra: { resolve_group_names: true }\nsaml: { sp_entity_id: s, acs_url: http://127.0.0.1:8975/saml/acs, idp_metadata_file: /m.xml }\napp: { realm: ao, cli_client: ao-cli }\nmanage: { client_id: m, client_secret_env: M }\n").unwrap();
+        let c = IdntConfig::load(&p).unwrap();
+        assert_eq!(c.cli.client_id.as_deref(), Some("ao-cli"));
+        assert_eq!(c.cli.scopes, vec!["openid", "profile", "email"]);
+        assert!(c.entra.resolve_group_names && c.entra.group_overage);
+        assert_eq!(c.app.cli_client.as_deref(), Some("ao-cli"));
+        std::fs::write(&p, "manage: { token_file: /t, token_env: T }\n").unwrap();
         assert!(IdntConfig::load(&p).is_err());
     }
 

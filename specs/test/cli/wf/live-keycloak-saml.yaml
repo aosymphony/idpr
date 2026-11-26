@@ -1,0 +1,50 @@
+# AO workflow — scenario: live-keycloak-saml
+#
+# AO AS A SAML SERVICE PROVIDER of a REAL Keycloak (26.8.2 as the SAML
+# identity provider, rootless podman, fixtures/live/kc-up.sh: AO's SAML client
+# with signed documents and assertions, RSA-SHA256): idnt configured from the
+# realm's own SAML metadata; `login saml` sends the AuthnRequest and listens on
+# the loopback assertion consumer address; the person (fixtures/live/browser.py:
+# Keycloak's login form) is sent back with the signed response, which the
+# walker posts to idnt — the principal bob with his groups from the attribute;
+# the same response handed again to `check assertion` is a replay. SKIP (77)
+# without podman or the image.
+name: live-keycloak-saml
+description: |-
+  Scenario: login saml at a live Keycloak 26.8.2 (the realm's metadata, the signed response posted to the loopback consumer — the principal), the response again refused as a replay.
+runner: shell
+variables:
+  WORK: ''   # the container's scratch, the captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+tier: single
+tasks:
+- name: provision-keycloak
+  command: >-
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
+    test "$rc" -eq 77 && { cat "${WORK}/kc-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    printf 'saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: %s\n' "${WORK}/kc/saml-idp-metadata.xml" > "${AO_HOME}/config/idnt/idnt.yaml"
+- name: login-saml
+  depends_on: [provision-keycloak]
+  command: >-
+    { aoex idnt login saml --timeout 60 --url-file "${WORK}/authn.url" > "${WORK}/login.out" 2> "${WORK}/login.err" & echo $! > "${WORK}/login.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/authn.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/authn.url")" --user bob --password-file "${WORK}/kc/bob.pw" --saml-out "${WORK}/resp.b64" --deliver > "${WORK}/walk.out" 2>&1
+    && wait "$(cat "${WORK}/login.pid")"
+    && grep -q '/realms/ao/protocol/saml?SAMLRequest=' "${WORK}/authn.url"
+    && grep -q '^account *bob' "${WORK}/login.out" && grep -q '^groups *ao-platform-admin ao-users' "${WORK}/login.out"
+    && grep -q '^signed *assertion' "${WORK}/login.out" && grep -q '^assurance aal1' "${WORK}/login.out"
+- name: a-replay-is-refused
+  depends_on: [login-saml]
+  command: >-
+    rid=$(python3 -c 'import sys,zlib,base64,urllib.parse as u; q=dict(u.parse_qsl(u.urlparse(open(sys.argv[1]).read().strip()).query)); x=zlib.decompress(base64.b64decode(q["SAMLRequest"]),-15).decode(); print(x.split(" ID=\"",1)[1].split("\"",1)[0])' "${WORK}/authn.url");
+    rc=0; aoex idnt check assertion --response-file "${WORK}/resp.b64" --request-id "$rid" 2> "${WORK}/replay.err" || rc=$?;
+    test "$rc" -eq 1 && grep -q 'a replay' "${WORK}/replay.err"
+    && bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"

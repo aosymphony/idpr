@@ -2,7 +2,7 @@
 # Run it with: scripts/aoex.sh idnt example info
 #
 # `aoex idnt info`: what the family is and which of its commands are built in
-# this build — the honest table behind every "not built yet". As text for a
+# this build. As text for a
 # person, as JSON for the GUI and for scripts.
 
 name: info
@@ -33,7 +33,7 @@ tasks:
   depends_on: [a-scratch-estate]
   command: >-
     aoex idnt info --json "${JSON}" | tee "${WORK}/info.txt";
-    grep -q 'check token  *built' "${WORK}/info.txt" && grep -q 'diff manifest  *not built' "${WORK}/info.txt"
+    grep -q 'check token  *built' "${WORK}/info.txt" && grep -q 'diff manifest  *built' "${WORK}/info.txt"
 - name: as-json
   depends_on: [info]
   command: >-

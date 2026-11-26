@@ -13,7 +13,7 @@ title: Keycloak
 vendor: the Keycloak project (CNCF)
 what: "an identity and access management server — its realm's tokens become the AO principal and an assurance level; the realm's client, mappers and step-up levels are rendered as a manifest"
 class: identity
-version: 1.0.0
+version: 1.1.0
 supports:
   - "Keycloak 26.8 (tested)"
 state: live
@@ -26,11 +26,11 @@ contributes:
     crate: idnt-core
     operations: [map, assess, step-up]
     state: live
-    note: "lib/core/src/profile.rs keycloak(): groups from `groups` (full paths, the leading / cut), roles from realm_access.roles and resource_access.<client>.roles, acr through the table (0 and 1 → AAL1, urn:ao:acr:aalN → AALN), amr by RFC 8176, step-up by acr_values + max_age. Live: Keycloak 26.8.2 in a container on the loopback — discovery, the realm's keys, the access token of a browser login → the principal, and the refusals (another audience, a tampered token, a made-up key id) (scripts/test/keycloak-it.sh, lib/oidc/tests/keycloak.rs — ignored by default)"
+    note: "lib/core/src/profile.rs keycloak(): groups from `groups` (full paths, the leading / cut), roles from realm_access.roles and resource_access.<client>.roles, acr through the table (0 and 1 → AAL1, urn:ao:acr:aalN → AALN), amr by RFC 8176, step-up by acr_values + max_age. Live: Keycloak 26.8.2 in a container on the loopback — discovery, the realm's keys, the access token of a browser login → the principal, and the refusals (another audience, a tampered token, a made-up key id) (scripts/test/keycloak-it.sh, lib/oidc/tests/keycloak.rs — ignored by default); the logins (device grant with PKCE, code + PKCE) live in scenario live-keycloak-logins, Keycloak as SAML provider in live-keycloak-saml"
   - point: idnt.manifest@1
     name: keycloak
     load: builtin
     crate: idnt-core
-    operations: [render]
-    state: partial
-    note: "`aoex idnt render manifest`: acr.loa.map with AO's URNs, the client's default scopes (acr, basic, roles, profile, email), the mappers groups, amr, audience, the realm roles, the group ao-users, the step-up levels — YAML for the realm's team. `aoex idnt diff manifest` answers not built yet (exit 2); apply is not built"
+    operations: [render, diff, apply]
+    state: live
+    note: "acr.loa.map with AO's URNs, the clients (the GUI's code + PKCE, the command line's device grant), default scopes, the mappers groups, amr, audience, the realm roles and groups — YAML and Terraform (keycloak/keycloak); diff and apply over the Admin REST API with a service-account client. Live: scenarios live-keycloak-manifest (drift, dry run, four eyes, apply, a change behind idnt's back restored) and live-keycloak-terraform (OpenTofu applies the rendering, idnt's diff agrees)"

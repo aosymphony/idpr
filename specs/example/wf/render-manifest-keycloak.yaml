@@ -22,7 +22,7 @@ variables:
   REALM: 'ao'                        # --realm: the realm AO logs in to
   CLIENT: 'ao-fleet'                 # --client: the GUIs' login client
   URI: 'https://ao.example.net/*'    # --redirect: a redirect address of the login client (repeatable)
-  FORMAT: 'yaml'                     # --format: yaml (terraform is not built yet)
+  FORMAT: 'yaml'                     # --format: yaml (terraform: render-manifest-every-kind)
   OUT_FILE: '${WORK}/ao-realm.yaml'  # --out: the manifest file; empty prints it
   WORK: ''                           # the run's scratch (bound by the sandbox)
 sandbox:

@@ -1,0 +1,105 @@
+# AO workflow — scenario: live-keycloak-manifest
+#
+# THE DRIFT AND THE APPLY against a REAL Keycloak (quay.io/keycloak/keycloak
+# 26.8.2 in a throw-away rootless podman container on a free loopback port,
+# fixtures/live/kc-up.sh: realm `ao` with people, groups and the management
+# client `ao-idnt-manage` — a service account limited to realm-management's
+# client, realm and group roles — but NOT AO's footprint): `diff manifest`
+# names what is missing (the clients ao-fleet and ao-cli, AO's realm roles,
+# the realm's acr.loa.map) and `--fail-on-drift` exits 1; `apply manifest`
+# is a dry run by default and changes nothing; on a production estate (no
+# requirements.yaml) `--dry-run false` is refused for four eyes and audited;
+# on a laboratory estate (requirements.yaml `production: false`) it applies,
+# and the diff then finds no drift. Keycloak's own Admin REST API confirms
+# the device grant, PKCE and the mappers (fixtures/live/kc-admin.py). A
+# redirect changed behind idnt's back shows as drift and the apply restores
+# it. The audit chain holds. SKIP (77) without podman or the image.
+name: live-keycloak-manifest
+description: |-
+  Scenario: diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idnt's back found and restored, the audit chain.
+runner: shell
+variables:
+  WORK: ''   # the container's scratch, the captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/appl/config/roles.yaml
+tier: single
+tasks:
+- name: provision-keycloak
+  command: >-
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
+    test "$rc" -eq 77 && { cat "${WORK}/kc-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: kc\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idnt-manage\n  client_secret_file: %s\n' "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idnt/idnt.yaml"
+- name: the-drift
+  depends_on: [provision-keycloak]
+  command: >-
+    aoex idnt diff manifest > "${WORK}/diff1.txt"
+    && grep -Eq '^ +clients.ao-fleet +want present +have \(missing\)' "${WORK}/diff1.txt"
+    && grep -Eq '^ +clients.ao-cli +want present' "${WORK}/diff1.txt"
+    && grep -Eq '^ +roles.ao-admin +want present' "${WORK}/diff1.txt"
+    && grep -Eq '^ +realm.acr.loa.map ' "${WORK}/diff1.txt"
+    && ! grep -q 'groups.ao-users' "${WORK}/diff1.txt"
+    && { rc=0; aoex idnt diff manifest --fail-on-drift --json > "${WORK}/diff1.json" 2> "${WORK}/diff1.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q '"path": "clients.ao-cli"' "${WORK}/diff1.json"
+- name: a-dry-run-changes-nothing
+  depends_on: [the-drift]
+  command: >-
+    aoex idnt apply manifest > "${WORK}/dry.txt"
+    && grep -q '^DRY RUN: nothing changed — apply manifest at .* would change' "${WORK}/dry.txt"
+    && grep -Eq '^  client ao-cli$' "${WORK}/dry.txt"
+    && aoex idnt diff manifest > "${WORK}/diff2.txt"
+    && grep -Eq '^ +clients.ao-cli +want present' "${WORK}/diff2.txt"
+- name: four-eyes-on-a-production-estate
+  depends_on: [a-dry-run-changes-nothing]
+  command: >-
+    rc=0; aoex idnt apply manifest --dry-run false > "${WORK}/prod.out" 2> "${WORK}/prod.err" || rc=$?;
+    test "$rc" -eq 1 && grep -q 'four eyes' "${WORK}/prod.err"
+    && grep -q "aoex user request approval --command 'aoex idnt apply manifest" "${WORK}/prod.err"
+    && grep -q '"action":"apply manifest refused"' "${AO_DATA}/idnt/audit.jsonl"
+    && aoex idnt diff manifest > "${WORK}/diff3.txt" && grep -Eq '^ +clients.ao-cli +want present' "${WORK}/diff3.txt"
+- name: the-apply-on-a-laboratory-estate
+  depends_on: [four-eyes-on-a-production-estate]
+  command: >-
+    printf 'production: false\n' > "${AO_HOME}/config/requirements.yaml"
+    && aoex idnt apply manifest --dry-run false > "${WORK}/apply.txt"
+    && grep -q '^applied at ' "${WORK}/apply.txt"
+    && grep -q 'client ao-cli: created (public, device grant)' "${WORK}/apply.txt"
+    && grep -q 'role ao-admin: created' "${WORK}/apply.txt"
+    && aoex idnt diff manifest --fail-on-drift > "${WORK}/diff4.txt"
+    && grep -q '^no drift' "${WORK}/diff4.txt"
+- name: keycloak-says-the-same
+  depends_on: [the-apply-on-a-laboratory-estate]
+  command: >-
+    test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli attributes.oauth2.device.authorization.grant.enabled)" = true
+    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli publicClient)" = true
+    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-fleet attributes.pkce.code.challenge.method)" = S256
+    && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli protocolMappers > "${WORK}/mappers.json"
+    && grep -q 'oidc-audience-mapper' "${WORK}/mappers.json" && grep -q 'oidc-amr-mapper' "${WORK}/mappers.json"
+    && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" realm-attr acr.loa.map > "${WORK}/loa.txt" && grep -q 'urn:ao:acr:aal3' "${WORK}/loa.txt"
+- name: a-change-behind-idnts-back
+  depends_on: [keycloak-says-the-same]
+  command: >-
+    python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" set-redirects ao-fleet https://evil.example/cb
+    && aoex idnt diff manifest > "${WORK}/diff5.txt"
+    && grep -Eq '^ +clients.ao-fleet.redirect_uris +want http://127.0.0.1:8975/callback +have https://evil.example/cb' "${WORK}/diff5.txt"
+    && aoex idnt apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'client ao-fleet: flags, redirects' "${WORK}/apply2.txt"
+    && aoex idnt diff manifest --fail-on-drift > /dev/null
+    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-fleet redirectUris)" = '["http://127.0.0.1:8975/callback"]'
+- name: the-audit-chain
+  depends_on: [a-change-behind-idnts-back]
+  command: >-
+    test "$(stat -c %a "${AO_DATA}/idnt/audit.jsonl")" = 600
+    && python3 -I "${FIXTURES}/audit-chain.py" "${AO_DATA}/idnt/audit.jsonl" 'diff manifest' 'apply manifest (dry run)' 'apply manifest refused' 'apply manifest'
+- name: remove-keycloak
+  depends_on: [the-audit-chain]
+  command: >-
+    bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"

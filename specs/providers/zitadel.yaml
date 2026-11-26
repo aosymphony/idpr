@@ -7,12 +7,14 @@
 # built and proven against a stand-in or by unit tests only, stub = code not
 # wired, planned = declared, no code.
 provider: zitadel
-title: Zitadel
-vendor: ZITADEL
-what: the ZITADEL identity platform — a profile for its tokens is declared, not built
+title: ZITADEL
+vendor: ZITADEL (CAOS AG)
+what: "an identity platform — its tokens become the AO principal (project role claims, amr → AAL), the command line logs in at it (code + PKCE, device grant), AO's project, roles and apps are rendered, compared and applied over its Management API"
 class: identity
-version: 0.1.0
-state: planned
+version: 1.0.0
+supports:
+  - "ZITADEL v4.20 (tested)"
+state: live
 licence: Proprietary
 docs: [docs/md/providers.md]
 contributes:
@@ -20,5 +22,13 @@ contributes:
     name: zitadel
     load: builtin
     crate: idnt-core
-    state: planned
-    note: "listed by `aoex idnt list profiles` as not built: phase 3; the step-up would be asked by prompt=login. The claim mapper already reads ZITADEL's role objects (lib/core/src/mapping.rs, a unit test) — no ZITADEL instance was asked"
+    operations: [map, assess, step-up]
+    state: live
+    note: "lib/core/src/profile.rs zitadel(): roles from urn:zitadel:iam:org:project:roles (and the project-specific claim), no groups, amr pwd/password otp user mfa, step-up by prompt=login + max_age. Live: ZITADEL v4.20.6 + PostgreSQL 17 in containers — device and code logins, the principal with the granted project role (scenario live-zitadel)"
+  - point: idnt.manifest@1
+    name: zitadel
+    load: builtin
+    crate: idnt-mgmt
+    operations: [render, diff, apply]
+    state: live
+    note: "the project (role assertion), its roles, the OIDC apps (web: JWT access tokens; native: the device grant and a loopback redirect) — YAML and Terraform (zitadel/zitadel); diff and apply over the Management API with a machine user's PAT; the generated client ids reported; live in scenario live-zitadel (no drift after the apply, a change behind idnt's back restored)"

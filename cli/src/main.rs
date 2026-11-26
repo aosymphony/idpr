@@ -11,16 +11,27 @@
 //! - `show assurance` / `check assurance --action A` — the level (AAL1–3)
 //!   and whether it meets an action's requirement, with the step-up answer.
 //! - `list requirements` — the per-action requirements in force.
-//! - `list profiles` / `show profile` — the driver profiles (Keycloak built).
-//! - `render manifest` — AO's footprint in the provider, for its team.
-//! - `diff manifest` — not built yet (phase 2), exit 2.
+//! - `list profiles` / `show profile` — the driver profiles (Keycloak,
+//!   ZITADEL, Entra ID, iris, a generic OIDC provider, SAML).
+//! - `login code` / `login device` / `login saml` / `logout` — the command
+//!   line's logins at the provider (code + PKCE to a loopback redirect, the
+//!   device grant, SP-initiated SAML), with step-up (`--min`, `--max-age`).
+//! - `check assertion` — a SAML response, checked.
+//! - `render manifest` — AO's footprint in the provider (YAML, Terraform,
+//!   SAML SP metadata), for its team.
+//! - `diff manifest` / `apply manifest` — the drift between the manifest and
+//!   the provider; the apply (a dry run by default, four eyes on a
+//!   production estate).
 //! - `show config` — idnt's configuration in force.
 //!
-//! The accounts, logins and sessions stay op/user's (`aoex user`).
+//! The accounts and AO's own sessions stay op/user's (`aoex user`).
 //! Exit codes: 0 done (allowed, valid); 1 refused (an invalid token, a
-//! step-up needed, a wrong configuration); 2 not built yet.
+//! step-up needed, a wrong configuration, a refused login); 2 not built.
 
 mod about;
+mod login;
+mod manage;
+mod provider;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -30,9 +41,9 @@ use std::time::Duration;
 use clap::{CommandFactory, Parser, Subcommand};
 use idnt_core::config::{config_path, IdntConfig};
 use idnt_core::profile::{self, Profile};
-use idnt_core::{AoPrincipal, Decision, IdntError, LinkOutcome, LinkStore, PrincipalResolver, FAMILY};
-use idnt_oidc::{discover, http_client, HttpJwks, JwksCache, OidcAuthenticator, TokenValidator, ValidatorConfig};
-use idnt_user::{estate_provider, users_file, AoSessionResolver, EstateProvider, UserLinkStore};
+use idnt_core::{AoPrincipal, Decision, IdntError, LinkOutcome, PrincipalResolver, FAMILY};
+use idnt_oidc::{discover, http_client, HttpJwks, JwksCache, TokenValidator, ValidatorConfig};
+use idnt_user::{estate_provider, AoSessionResolver};
 use serde_json::{json, Value};
 
 /// Identity: the caller as AO services see them, their assurance level,
@@ -64,6 +75,10 @@ struct TokenSource {
     /// configured provider, else the only Keycloak provider).
     #[arg(long, value_name = "PROVIDER")]
     provider: Option<String>,
+    /// The provider's token `aoex idnt login` kept for the caller (absent =
+    /// the AO session, or --token-file / --token-env).
+    #[arg(long)]
+    cached: bool,
 }
 
 #[derive(Subcommand)]
@@ -88,10 +103,26 @@ enum Top {
         #[command(subcommand)]
         cmd: RenderCmd,
     },
-    /// Compare: manifest — the provider against the manifest (not built yet).
+    /// Compare: manifest — the provider against the manifest (the drift).
     Diff {
         #[command(subcommand)]
         cmd: DiffCmd,
+    },
+    /// Apply: manifest — AO's footprint made so in the provider (a dry run by default).
+    Apply {
+        #[command(subcommand)]
+        cmd: ApplyCmd,
+    },
+    /// Log in at the estate's provider: code — a browser to a loopback address; device — a code on any device; saml — a SAML provider.
+    Login {
+        #[command(subcommand)]
+        cmd: LoginCmd,
+    },
+    /// Drop the provider's token `aoex idnt login` kept.
+    Logout {
+        /// The identity file's provider (default: idnt's configured provider, else the only one).
+        #[arg(long, value_name = "PROVIDER")]
+        provider: Option<String>,
     },
     /// What idnt is, and which of its commands are built.
     Info {
@@ -215,6 +246,104 @@ enum CheckCmd {
         #[arg(long)]
         json: bool,
     },
+    /// Check a SAML response from the estate's SAML provider: the
+    /// signature by the provider's configured certificate covering the
+    /// assertion, the issuer, the destination, the audience, the time
+    /// window, the bearer confirmation, a first use — then the principal.
+    ///
+    /// Exit 0: valid (the principal is shown); exit 1: refused, with the
+    /// rule it broke.
+    #[command(name = "assertion")]
+    Assertion {
+        /// The SAMLResponse (base64, as the HTTP-POST form carries it, or the XML; `-`: standard input).
+        #[arg(long, value_name = "FILE")]
+        response_file: PathBuf,
+        /// The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited).
+        #[arg(long, value_name = "ID")]
+        request_id: Option<String>,
+        /// Accept a response that answers no request (IdP-initiated).
+        #[arg(long)]
+        unsolicited: bool,
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+/// What a login must reach, and how long it waits.
+#[derive(clap::Args, Clone, Default)]
+struct LoginFlags {
+    /// The identity file's provider (default: idnt's configured provider, else the only one).
+    #[arg(long, value_name = "PROVIDER")]
+    provider: Option<String>,
+    /// The least level the login must prove — a step-up asks the provider for it in its words (empty = none asked).
+    #[arg(long, value_name = "LEVEL")]
+    min: Option<String>,
+    /// The longest time since the authentication (`15m`; empty = none asked).
+    #[arg(long, value_name = "AGE")]
+    max_age: Option<String>,
+    /// How long to wait for the browser or the approval, in seconds.
+    #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+    timeout: u64,
+    /// Also write the address to open to this file (0600; empty = only on standard error).
+    #[arg(long, value_name = "FILE")]
+    url_file: Option<PathBuf>,
+    /// As JSON.
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Subcommand)]
+enum LoginCmd {
+    /// Log in with a browser: the authorization code with PKCE to the
+    /// loopback redirect (RFC 8252) — idnt listens, the provider sends the
+    /// browser back; the principal is shown and the token kept for --cached.
+    #[command(name = "code")]
+    Code {
+        #[command(flatten)]
+        flags: LoginFlags,
+    },
+    /// Log in on any device: the device authorization grant (RFC 8628) —
+    /// idnt shows a code and an address and waits for the approval.
+    #[command(name = "device")]
+    Device {
+        #[command(flatten)]
+        flags: LoginFlags,
+    },
+    /// Log in at the estate's SAML provider: an AuthnRequest (HTTP-Redirect)
+    /// — idnt listens on the loopback assertion consumer address for the
+    /// browser's POST, checks the response and shows the principal.
+    #[command(name = "saml")]
+    Saml {
+        #[command(flatten)]
+        flags: LoginFlags,
+        /// A fresh login even when the provider has a session (ForceAuthn).
+        #[arg(long)]
+        force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ApplyCmd {
+    /// Make AO's footprint so in the provider: create what the manifest
+    /// names and the provider lacks, change what differs — never delete,
+    /// never touch anything outside AO's footprint (Keycloak, ZITADEL).
+    ///
+    /// A dry run by default (what would change); `--dry-run false` applies —
+    /// on a production estate only with a second person's approval of
+    /// exactly this command (four eyes: `aoex user request approval`,
+    /// `--approval <id>`). Exit 1 when the provider is left with drift.
+    #[command(name = "manifest")]
+    Manifest {
+        #[command(flatten)]
+        app: manage::AppFlags,
+        /// Show what would change and change nothing (`--dry-run false` applies).
+        #[arg(long, value_name = "BOOL", num_args = 0..=1, default_value = "true", default_missing_value = "true", action = clap::ArgAction::Set)]
+        dry_run: String,
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -247,20 +376,10 @@ enum RenderCmd {
     /// provider).
     #[command(name = "manifest")]
     Manifest {
-        /// The driver profile.
-        #[arg(long, default_value = "keycloak", value_name = "PROFILE")]
-        profile: String,
-        /// The realm.
-        #[arg(long, default_value = "ao", value_name = "REALM")]
-        realm: String,
-        /// The GUIs' login client.
-        #[arg(long, default_value = "ao-fleet", value_name = "CLIENT")]
-        client: String,
-        /// A redirect address of the login client (repeatable).
-        #[arg(long = "redirect", value_name = "URI")]
-        redirects: Vec<String>,
-        /// The format: yaml (terraform: not built yet).
-        #[arg(long, default_value = "yaml", value_parser = ["yaml", "terraform"])]
+        #[command(flatten)]
+        app: manage::AppFlags,
+        /// The format: yaml, terraform (Keycloak, ZITADEL), metadata (the SAML service provider's).
+        #[arg(long, default_value = "yaml", value_parser = ["yaml", "terraform", "metadata"])]
         format: String,
         /// Write it to this file (empty = standard output).
         #[arg(long, value_name = "FILE")]
@@ -271,17 +390,25 @@ enum RenderCmd {
 #[derive(Subcommand)]
 enum DiffCmd {
     /// Compare the identity provider with the manifest (assisted mode, read
-    /// only) — not built yet (phase 2).
+    /// only): AO's clients, roles, groups, claim mappers and realm settings
+    /// as the provider holds them against the manifest (Keycloak, ZITADEL).
+    ///
+    /// Exit 0 with the drift listed (`--fail-on-drift`: exit 1 when there is any).
     #[command(name = "manifest")]
     Manifest {
-        /// The driver profile.
-        #[arg(long, default_value = "keycloak", value_name = "PROFILE")]
-        profile: String,
+        #[command(flatten)]
+        app: manage::AppFlags,
+        /// Exit 1 when the provider differs from the manifest.
+        #[arg(long)]
+        fail_on_drift: bool,
+        /// As JSON.
+        #[arg(long)]
+        json: bool,
     },
 }
 
 /// A failure: its exit code and message.
-struct Fail(u8, String);
+pub struct Fail(pub u8, pub String);
 
 impl From<IdntError> for Fail {
     fn from(e: IdntError) -> Self {
@@ -292,9 +419,6 @@ impl From<IdntError> for Fail {
     }
 }
 
-fn not_built(what: &str) -> Fail {
-    Fail(2, format!("{}1001E {what} is not built yet", FAMILY.to_uppercase()))
-}
 
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
 /// records of idnt, ao-ao specs/catalogs/dry-run.yaml): under the dry
@@ -307,6 +431,10 @@ fn main() -> ExitCode {
     // the reads whose verb is no read run under the dry run's latch (READS)
     command_spec::dry_run::declare_reads(READS);
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    // four eyes: the approval of the call, before the router's gate takes it off
+    let (call, approval) = manage::take_approval(&argv);
+    let _ = manage::APPROVAL.set(approval);
+    let _ = manage::CALL.set(call);
     if argv.first().map(String::as_str) == Some(command_spec::rest::SERVE_VERB) {
         return match command_spec::rest::server::serve_main(&rest_family(), &argv[1..], command_spec::rest::server::Options::default()) {
             Ok(()) => ExitCode::SUCCESS,
@@ -409,7 +537,7 @@ fn run(cli: Cli) -> Result<(), Fail> {
                         idnt_core::policy::ShortBy::Age => "the authentication is too old".to_string(),
                         idnt_core::policy::ShortBy::UnknownAuthTime => "the authentication time is not known".to_string(),
                     };
-                    let steps: Vec<String> = profile::step_up_params(&profile::keycloak(), &req).into_iter().map(|(k, v)| format!("{k}={v}")).collect();
+                    let steps: Vec<String> = profile::step_up_params(&step_up_profile(), &req).into_iter().map(|(k, v)| format!("{k}={v}")).collect();
                     let msg = format!("step-up needed: {action} needs {}{} ({from}) — {why}\nWWW-Authenticate: {}\nlog in again with: {}", req.min, age(&req), s.www_authenticate(), steps.join(" "));
                     Err(Fail(1, if json { "step-up needed".into() } else { msg }))
                 }
@@ -432,35 +560,40 @@ fn run(cli: Cli) -> Result<(), Fail> {
         Top::List { cmd: ListCmd::Profiles { json } } => {
             let all = profile::all();
             if json {
-                print_json(&Value::Array(all.iter().map(|p| json!({"profile": p.kind.as_str(), "built": p.built, "status": p.status, "step_up": p.step_up})).collect()));
+                print_json(&Value::Array(all.iter().map(|p| json!({"profile": p.kind.as_str(), "built": p.built, "status": p.status, "footprint": p.footprint, "step_up": p.step_up})).collect()));
             } else {
-                println!("{:<14} {:<6} STATUS", "PROFILE", "BUILT");
+                println!("{:<14} {:<6} {:<46} STATUS", "PROFILE", "BUILT", "FOOTPRINT");
                 for p in all {
-                    println!("{:<14} {:<6} {}", p.kind.as_str(), if p.built { "yes" } else { "no" }, p.status);
+                    println!("{:<14} {:<6} {:<46} {}", p.kind.as_str(), if p.built { "yes" } else { "no" }, p.footprint, p.status);
                 }
             }
             Ok(())
         }
-        Top::Render { cmd: RenderCmd::Manifest { profile: name, realm, client, redirects, format, out } } => {
-            let p = profile::by_name(&name).ok_or_else(|| Fail(1, format!("no profile '{name}' — `aoex {FAMILY} list profiles`")))?;
-            if !p.built {
-                return Err(not_built(&format!("the {name} manifest ({})", p.status)));
-            }
-            if format == "terraform" {
-                return Err(not_built("the terraform rendering (phase 2)"));
-            }
-            let m = profile::keycloak_manifest(&profile::ao_estate_app(&realm, &client, redirects));
-            let text = format!("# AO's footprint in {} realm {} — manifest {}\n{}", p.kind.as_str(), realm, m.hash()?, m.to_yaml()?);
-            match out {
-                Some(f) => {
-                    std::fs::write(&f, text).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
-                    println!("wrote {}", f.display());
-                }
-                None => print!("{text}"),
-            }
-            Ok(())
+        Top::Check { cmd: CheckCmd::Assertion { response_file, request_id, unsolicited, json } } => login::check_assertion(&response_file, request_id.as_deref(), unsolicited, json),
+        Top::Render { cmd: RenderCmd::Manifest { app, format, out } } => manage::render(&app, &format, out.as_ref()),
+        Top::Diff { cmd: DiffCmd::Manifest { app, fail_on_drift, json } } => manage::diff(&app, json, fail_on_drift),
+        Top::Apply { cmd: ApplyCmd::Manifest { app, dry_run, json } } => {
+            let dry = match dry_run.as_str() {
+                "true" | "" => true,
+                "false" => false,
+                other => return Err(Fail(1, format!("--dry-run {other}: true or false"))),
+            };
+            manage::apply(&app, dry, json)
         }
-        Top::Diff { cmd: DiffCmd::Manifest { profile } } => Err(not_built(&format!("`diff manifest` for {profile} (phase 2: assisted mode reads the provider with a read-only account)"))),
+        Top::Login { cmd } => {
+            let (f, saml_force, which) = match cmd {
+                LoginCmd::Code { flags } => (flags, false, "code"),
+                LoginCmd::Device { flags } => (flags, false, "device"),
+                LoginCmd::Saml { flags, force } => (flags, force, "saml"),
+            };
+            let o = login::LoginOpts { provider: f.provider.as_deref(), min: f.min.as_deref(), max_age: f.max_age.as_deref(), timeout: f.timeout, url_file: f.url_file.as_deref(), json: f.json };
+            match which {
+                "code" => login::code(&o),
+                "device" => login::device(&o),
+                _ => login::saml(&o, saml_force),
+            }
+        }
+        Top::Logout { provider } => login::logout(provider.as_deref()),
     }
 }
 
@@ -474,32 +607,29 @@ fn print_json(v: &Value) {
 
 /// The token a source names (trimmed), or none.
 fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
-    let raw = match (&t.token_file, &t.token_env) {
-        (Some(_), Some(_)) => return Err(Fail(1, "name the token once: --token-file or --token-env".into())),
-        (Some(f), None) if f.as_os_str() == "-" => {
+    let raw = match (&t.token_file, &t.token_env, t.cached) {
+        (Some(_), Some(_), _) | (Some(_), _, true) | (_, Some(_), true) => return Err(Fail(1, "name the token once: --token-file, --token-env or --cached".into())),
+        (Some(f), None, false) if f.as_os_str() == "-" => {
             let mut s = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| Fail(1, format!("standard input: {e}")))?;
             s
         }
-        (Some(f), None) => std::fs::read_to_string(f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?,
-        (None, Some(v)) => std::env::var(v).map_err(|_| Fail(1, format!("${v} is not set")))?,
-        (None, None) => return Ok(None),
+        (Some(f), None, false) => std::fs::read_to_string(f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?,
+        (None, Some(v), false) => std::env::var(v).map_err(|_| Fail(1, format!("${v} is not set")))?,
+        (None, None, true) => {
+            let name = match &t.provider {
+                Some(p) => p.clone(),
+                None => provider::estate(None)?.provider.name,
+            };
+            login::cached_token(&name)?
+        }
+        (None, None, false) => return Ok(None),
     };
     let s = raw.trim().strip_prefix("Bearer ").unwrap_or(raw.trim()).trim().to_string();
     if s.is_empty() {
         return Err(Fail(1, "the token is empty".into()));
     }
     Ok(Some(s))
-}
-
-/// The estate's provider idnt checks tokens of, and the configuration.
-fn provider(t: &TokenSource) -> Result<(EstateProvider, IdntConfig, user_lib::IdentityFile), Fail> {
-    let cfg = IdntConfig::load(&config_path())?;
-    let path = user_lib::default_identity_path();
-    let file = user_lib::IdentityFile::load(&path).map_err(|e| Fail(1, format!("the identity file {}: {e}", path.display())))?;
-    let name = t.provider.as_deref().or(cfg.provider.as_deref());
-    let p = estate_provider(&file, name)?;
-    Ok((p, cfg, file))
 }
 
 async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, cfg: &IdntConfig) -> Result<Arc<TokenValidator>, Fail> {
@@ -514,34 +644,30 @@ async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, c
 async fn principal(t: &TokenSource) -> Result<(AoPrincipal, &'static str), Fail> {
     match read_token(t)? {
         Some(token) => {
-            let (p, cfg, file) = provider(t)?;
-            let prof: Profile = cfg.profile.as_deref().and_then(profile::by_name).unwrap_or_else(|| profile::by_name(p.kind.as_str()).unwrap_or_else(profile::keycloak));
-            if !prof.built {
-                return Err(not_built(&format!("the {} profile ({})", prof.kind.as_str(), prof.status)));
-            }
-            let audience = cfg.audience.clone().unwrap_or(p.audience.clone());
-            let v = validator(&p.issuer, &audience, p.ca_file.as_deref(), &cfg).await?;
-            let links: Arc<dyn LinkStore> = Arc::new(UserLinkStore { users_file: users_file(), identity: file });
-            let mut auth = OidcAuthenticator::from_profile(v, &prof, &p.client_id, links.clone(), Some(p.name.clone()));
-            if let Some(m) = cfg.mapping.clone() {
-                auth.mapping = m.for_client(&p.client_id);
-            }
-            if let Some(a) = cfg.assurance.clone() {
-                auth.assurance = a;
-            }
+            let e = provider::estate(t.provider.as_deref())?;
+            let disc = e.discovery().await?;
+            let audience = e.audience();
+            let v = e.validator(&disc, &[audience.as_str()]).await?;
+            let auth = e.authenticator(v)?;
             let principal = auth.principal(&token).await?;
-            let link = match links.resolve(&principal.tenant, &principal.subject, &principal.username).await? {
+            let link = match e.links().resolve(&principal.tenant, &principal.subject, &principal.username).await? {
                 LinkOutcome::Linked(_) => "linked",
                 LinkOutcome::FirstLogin(_) => "first login",
             };
             Ok((principal, link))
         }
         None => {
-            let token = user_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex user login`, or name a provider's token (--token-file, --token-env)".into()))?;
+            let token = user_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex user login`, or name a provider's token (--token-file, --token-env, --cached)".into()))?;
             let p = AoSessionResolver::from_env().resolve(&token).await?;
             Ok((p, "ao account"))
         }
     }
+}
+
+/// The profile whose words a step-up answer uses: the estate's provider's
+/// (Keycloak when none is configured).
+fn step_up_profile() -> Profile {
+    provider::estate(None).map(|e| e.profile).unwrap_or_else(|_| profile::keycloak())
 }
 
 async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, json: bool) -> Result<(), Fail> {
@@ -549,9 +675,9 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
     let (issuer, audience, ca, cfg) = match (issuer, audience) {
         (Some(i), Some(a)) => (i, a, ca, IdntConfig::load(&config_path())?),
         (i, a) => {
-            let (p, cfg, _) = provider(t)?;
-            let aud = a.or(cfg.audience.clone()).unwrap_or(p.audience.clone());
-            (i.unwrap_or(p.issuer), aud, ca.or(p.ca_file), cfg)
+            let e = provider::estate(t.provider.as_deref())?;
+            let aud = a.unwrap_or_else(|| e.audience());
+            (i.unwrap_or(e.provider.issuer.clone()), aud, ca.or(e.provider.ca_file.clone()), e.cfg)
         }
     };
     let v = validator(&issuer, &audience, ca.as_deref(), &cfg).await?;
@@ -614,11 +740,11 @@ fn assurance_text(p: &AoPrincipal) -> String {
 }
 
 fn profile_text(p: &Profile) -> String {
-    let mut o = format!("profile   {} ({})\nstatus    {}\nstep-up   {:?}\n", p.kind.as_str(), if p.built { "built" } else { "not built" }, p.status, p.step_up);
+    let mut o = format!("profile   {} ({})\nstatus    {}\nfootprint {}\nstep-up   {:?}\n", p.kind.as_str(), if p.built { "built" } else { "not built" }, p.status, p.footprint, p.step_up);
     if p.built {
         let m = &p.mapping;
         o.push_str(&format!("username  {}\n", m.username_path));
-        o.push_str(&format!("groups    {}{}\n", m.groups_path.as_deref().unwrap_or("-"), m.strip_prefix.as_ref().map(|s| format!(" (strip {s:?})")).unwrap_or_default()));
+        o.push_str(&format!("groups    {}{}\n", m.groups_path.as_deref().unwrap_or("- (none: the provider has no groups)"), m.strip_prefix.as_ref().map(|s| format!(" (strip {s:?})")).unwrap_or_default()));
         o.push_str(&format!("roles     {}\n", m.roles_paths.join(" ")));
         o.push_str("acr       ");
         o.push_str(&p.assurance.acr.iter().map(|(k, v)| format!("{k}→{v}")).collect::<Vec<_>>().join("  "));
@@ -633,15 +759,20 @@ fn show_config(json: bool) -> Result<(), Fail> {
     let identity = user_lib::default_identity_path();
     let prov = user_lib::IdentityFile::load(&identity).ok().map(|f| estate_provider(&f, cfg.provider.as_deref()));
     let (min_refresh, default_ttl, max_ttl) = cfg.jwks.durations()?;
-    let (name, issuer, audience, err) = match &prov {
-        Some(Ok(p)) => (Some(p.name.clone()), Some(p.issuer.clone()), Some(cfg.audience.clone().unwrap_or(p.audience.clone())), None),
-        Some(Err(e)) => (None, None, cfg.audience.clone(), Some(e.to_string())),
-        None => (None, None, cfg.audience.clone(), Some(format!("no identity file at {}", identity.display()))),
+    let (name, kind, issuer, audience, err) = match &prov {
+        Some(Ok(p)) => (Some(p.name.clone()), Some(cfg.profile.clone().unwrap_or_else(|| p.kind.as_str().to_string())), Some(p.issuer.clone()), Some(cfg.audience.clone().unwrap_or(p.audience.clone())), None),
+        Some(Err(e)) => (None, cfg.profile.clone(), None, cfg.audience.clone(), Some(e.to_string())),
+        None => (None, cfg.profile.clone(), None, cfg.audience.clone(), Some(format!("no identity file at {}", identity.display()))),
     };
+    let cli_client = cfg.cli.client_id.clone().or(prov.as_ref().and_then(|p| p.as_ref().ok()).map(|p| p.client_id.clone()));
+    let saml = cfg.saml.as_ref().map(|s| json!({"sp_entity_id": s.sp_entity_id, "acs_url": s.acs_url, "idp": s.idp_entity_id.clone().or(s.idp_metadata_file.as_ref().map(|m| format!("metadata {}", m.display())))}));
+    let manage = cfg.manage.as_ref().map(|m| json!({"client_id": m.client_id, "secret": m.client_secret_file.as_ref().map(|f| f.display().to_string()).or(m.client_secret_env.as_ref().map(|e| format!("${e}"))), "token": m.token_file.as_ref().map(|f| f.display().to_string()).or(m.token_env.as_ref().map(|e| format!("${e}")))}));
     let v = json!({
-        "config": path, "exists": path.exists(), "identity_file": identity, "provider": name, "issuer": issuer, "audience": audience,
+        "config": path, "exists": path.exists(), "identity_file": identity, "provider": name, "profile": kind, "issuer": issuer, "audience": audience,
         "provider_problem": err, "jwks": {"min_refresh_secs": min_refresh.as_secs(), "default_ttl_secs": default_ttl.as_secs(), "max_ttl_secs": max_ttl.as_secs()},
         "estate_requirements": cfg.actions.is_some(), "mapping_override": cfg.mapping.is_some(), "assurance_override": cfg.assurance.is_some(),
+        "cli": {"client_id": cli_client, "scopes": cfg.cli.scopes, "redirect_uri": cfg.cli.redirect_uri, "token_dir": login::token_dir()},
+        "saml": saml, "manage": manage, "app": cfg.app,
     });
     if json {
         print_json(&v);
@@ -650,8 +781,12 @@ fn show_config(json: bool) -> Result<(), Fail> {
         println!("identity file {}", identity.display());
         println!("provider      {}", name.unwrap_or_else(|| format!("- ({})", err.unwrap_or_default())));
         println!("issuer        {}", issuer.unwrap_or_else(|| "-".into()));
+        println!("profile       {}", kind.unwrap_or_else(|| "-".into()));
         println!("audience      {}", audience.unwrap_or_else(|| "-".into()));
         println!("keys          refresh at most every {}s; {}s without a cache header; {}s at most", min_refresh.as_secs(), default_ttl.as_secs(), max_ttl.as_secs());
+        println!("cli client    {} (tokens kept in {})", cli_client.unwrap_or_else(|| "-".into()), login::token_dir().display());
+        println!("saml          {}", cfg.saml.as_ref().map(|s| format!("SP {} at {}", s.sp_entity_id, s.acs_url)).unwrap_or_else(|| "- (no SAML provider)".into()));
+        println!("manage        {}", cfg.manage.as_ref().map(|m| m.client_id.clone().map(|c| format!("client {c}")).unwrap_or_else(|| "a token".into())).unwrap_or_else(|| "- (render only: no management account)".into()));
     }
     Ok(())
 }

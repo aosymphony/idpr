@@ -65,6 +65,7 @@ async fn authorize(State(s): State<S>, Query(q): Query<BTreeMap<String, String>>
 
 async fn device(State(s): State<S>, Form(f): Form<BTreeMap<String, String>>) -> Response {
     let mut p = s.lock().unwrap();
+    assert_eq!(f.get("code_challenge_method").map(String::as_str), Some("S256"));
     let dc = if f.get("scope").is_some_and(|x| x.contains("deny")) { "dev-deny".to_string() } else if f.get("scope").is_some_and(|x| x.contains("short")) { "dev-short".to_string() } else { format!("dev-{}", p.devices.len() + 1) };
     p.devices.insert(dc.clone(), 0);
     Json(json!({"device_code": dc, "user_code": "WDJB-MJHT", "verification_uri": "/device", "verification_uri_complete": format!("{}/device?user_code=WDJB-MJHT", p.iss), "expires_in": if dc == "dev-short" { 2 } else { 600 }, "interval": 1})).into_response()
@@ -85,6 +86,8 @@ async fn tokens(State(s): State<S>, headers: axum::http::HeaderMap, Form(f): For
         }
         Some("urn:ietf:params:oauth:grant-type:device_code") => {
             let dc = f["device_code"].clone();
+            // the device grant carries PKCE (Keycloak asks it)
+            assert!(f.get("code_verifier").is_some_and(|v| v.len() >= 43), "no code_verifier on the device poll");
             let Some(n) = p.devices.get_mut(&dc) else { return err("invalid_grant") };
             *n += 1;
             match (dc.as_str(), *n) {

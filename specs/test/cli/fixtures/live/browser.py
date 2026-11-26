@@ -45,9 +45,25 @@ def forms(page):
     return out
 
 
-def unsecure(s):
-    for c in s.cookies:
-        c.secure = False
+class Jar:
+    """The cookies by hand: Keycloak marks them Secure (the loopback is plain
+    http) and ZITADEL scopes them to `Domain=localhost`, which Python's cookie
+    policy refuses — a browser keeps both."""
+
+    def __init__(self):
+        self.c = {}
+
+    def take(self, r):
+        for h in r.raw.headers.getlist("Set-Cookie") if hasattr(r.raw.headers, "getlist") else []:
+            k, _, v = h.split(";")[0].partition("=")
+            k = k.strip()
+            if "max-age=0" in h.lower() or "expires=thu, 01 jan 1970" in h.lower():
+                self.c.pop(k, None)
+            else:
+                self.c[k] = v
+
+    def header(self):
+        return "; ".join(f"{k}={v}" for k, v in self.c.items())
 
 
 def error_text(page):
@@ -69,12 +85,13 @@ def main():
     a = p.parse_args()
     password = open(a.password_file).read().strip()
     s = requests.Session()
+    jar = Jar()
     url, method, data = a.url, "GET", None
+    start_q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(a.url).query))
     seen_login = 0
     for step in range(40):
-        unsecure(s)
-        r = s.request(method, url, data=data, allow_redirects=False, timeout=20)
-        unsecure(s)
+        r = s.request(method, url, data=data, allow_redirects=False, timeout=20, headers={"Cookie": jar.header()} if jar.c else {})
+        jar.take(r)
         if r.status_code in (301, 302, 303, 307, 308):
             nxt = urllib.parse.urljoin(url, r.headers["Location"])
             if a.stop_at and nxt.startswith(a.stop_at):
@@ -99,9 +116,13 @@ def main():
                 open(a.saml_out + ".relay", "w").write(names.get("RelayState", ""))
                 open(a.saml_out + ".acs", "w").write(fa.get("action", ""))
                 print(f"SAMLResponse for {fa.get('action', '')}")
+                if a.deliver:
+                    d = requests.post(fa.get("action", ""), data={"SAMLResponse": names["SAMLResponse"], "RelayState": names.get("RelayState", "")}, timeout=30)
+                    sys.stderr.write(f"delivered: {d.status_code}\n")
                 return 0
         if not fs:
-            if "success" in page.lower() or "device login successful" in page.lower() or "you may close" in page.lower():
+            low = page.lower()
+            if any(w in low for w in ("success", "device login successful", "you may close", "approved", "return to the device", "close this window")):
                 print("done: " + re.sub(r"<[^>]+>", " ", page)[:200].split("\n")[0].strip())
                 return 0
             sys.exit(f"step {step}: {url} answered {r.status_code} with no form: {error_text(page) or page[:200]}")
@@ -128,6 +149,8 @@ def main():
                 values[n] = a.user
             if ln in ("password",) or (has_pw and ln.endswith("password")):
                 values[n] = password
+            if ln in ("user_code", "usercode", "code") and not values.get(n) and start_q.get("user_code"):
+                values[n] = start_q["user_code"]
         if has_pw:
             seen_login += 1
             if seen_login > 2:
@@ -137,7 +160,7 @@ def main():
         chosen = None
         for w in want:
             for b in buttons:
-                label = " ".join([b.get("name", ""), b.get("value", ""), b.get("id", "")]).lower()
+                label = " ".join([b.get("name", ""), b.get("value", ""), b.get("id", ""), b.get("formaction", "")]).lower()
                 if w in label:
                     chosen = b
                     break
@@ -147,7 +170,7 @@ def main():
             chosen = buttons[0]
         if chosen is not None and chosen.get("name"):
             values[chosen["name"]] = chosen.get("value", "")
-        action = urllib.parse.urljoin(url, fa.get("action") or url)
+        action = urllib.parse.urljoin(url, (chosen or {}).get("formaction") or fa.get("action") or url)
         method = (fa.get("method") or "GET").upper()
         if method == "GET":
             url = action + ("&" if "?" in action else "?") + urllib.parse.urlencode(values)

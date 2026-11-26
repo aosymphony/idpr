@@ -98,6 +98,10 @@ pub struct DeviceAuthorization {
     pub expires_in: u64,
     #[serde(default)]
     pub interval: Option<u64>,
+    /// the PKCE verifier the start sent the challenge of (Keycloak asks
+    /// PKCE of the device grant too); never shown
+    #[serde(skip)]
+    pub verifier: String,
 }
 
 /// `n` random bytes, base64url without padding.
@@ -187,10 +191,13 @@ impl OidcClient {
         })
     }
 
-    /// START A DEVICE LOGIN (RFC 8628 §3.1).
+    /// START A DEVICE LOGIN (RFC 8628 §3.1), with a PKCE challenge (RFC
+    /// 7636 applies to the device grant too; a provider that does not ask
+    /// for it ignores it).
     pub async fn device_start(&self, scopes: &[String], extra: &[(String, String)]) -> Result<DeviceAuthorization> {
         let ep = self.endpoint("device_authorization_endpoint", &self.disc.device_authorization_endpoint)?;
-        let mut form = vec![("scope".to_string(), scope_line(scopes))];
+        let verifier = random_token(48)?;
+        let mut form = vec![("scope".to_string(), scope_line(scopes)), ("code_challenge".to_string(), pkce_challenge(&verifier)), ("code_challenge_method".to_string(), "S256".to_string())];
         form.extend(extra.iter().cloned());
         let r = self.authed(self.http.post(&ep), &mut form).form(&form).send().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
         let status = r.status();
@@ -199,6 +206,7 @@ impl OidcClient {
             return Err(provider_error(&v, status));
         }
         let mut da: DeviceAuthorization = serde_json::from_value(v).map_err(|e| IdntError::Provider(format!("{ep}: the device authorization: {e}")))?;
+        da.verifier = verifier;
         // ZITADEL and some others send the address of the code entry relative
         if da.verification_uri.starts_with('/') {
             da.verification_uri = format!("{}{}", self.disc.issuer.trim_end_matches('/'), da.verification_uri);
@@ -223,6 +231,9 @@ impl OidcClient {
             wait(interval).await;
             left = left.saturating_sub(interval);
             let mut form = vec![("grant_type".to_string(), "urn:ietf:params:oauth:grant-type:device_code".to_string()), ("device_code".to_string(), da.device_code.clone())];
+            if !da.verifier.is_empty() {
+                form.push(("code_verifier".to_string(), da.verifier.clone()));
+            }
             match self.token_request(&mut form).await {
                 Ok(t) => return Ok(t),
                 Err(IdntError::Provider(m)) if m.starts_with("authorization_pending") => continue,

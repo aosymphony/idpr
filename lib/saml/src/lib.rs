@@ -70,9 +70,13 @@ pub struct SpConfig {
     /// the NameID format asked for
     #[serde(default = "default_name_id_format")]
     pub name_id_format: String,
+    /// the provider's signing certificates given as PEM (from its metadata)
+    #[serde(skip)]
+    pub idp_cert_pems: Vec<String>,
 }
 
-fn default_name_id_format() -> String {
+/// The NameID format asked for by default.
+pub fn default_name_id_format() -> String {
     "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent".into()
 }
 
@@ -178,7 +182,7 @@ impl SpConfig {
                 return Err(IdntError::Config(format!("saml: {what} {u}: https only (plain http only to the loopback)")));
             }
         }
-        if self.idp_cert_files.is_empty() {
+        if self.idp_cert_files.is_empty() && self.idp_cert_pems.is_empty() {
             return Err(IdntError::Config("saml: idp_cert_files names no certificate — the provider's signing certificate is needed".into()));
         }
         Ok(())
@@ -191,6 +195,9 @@ impl SpConfig {
             let pem = std::fs::read(f).map_err(|e| IdntError::Config(format!("saml: {}: {e}", f.display())))?;
             let k = load_x509_cert_pem(&pem).or_else(|_| load_x509_cert_der(&pem)).map_err(|e| IdntError::Config(format!("saml: {}: not a certificate: {e}", f.display())))?;
             km.add_key(k);
+        }
+        for pem in &self.idp_cert_pems {
+            km.add_key(load_x509_cert_pem(pem.as_bytes()).map_err(|e| IdntError::Config(format!("saml: the metadata's certificate: {e}")))?);
         }
         Ok(km)
     }
@@ -554,6 +561,7 @@ mod tests {
             idp_sso_url: "https://idp.example/realms/ao/protocol/saml".into(),
             idp_cert_files: vec!["/nonexistent.pem".into()],
             name_id_format: default_name_id_format(),
+            idp_cert_pems: Vec::new(),
         }
     }
 

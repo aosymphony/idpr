@@ -205,7 +205,7 @@ pub fn entra_manifest(app: &AoAppSpec) -> Manifest {
 
 /// THE IRIS MANIFEST (Rauthy's clients, roles and groups): the GUI client
 /// confidential with code + PKCE (S256), the command line public with the
-/// device grant, the scopes `groups` and `roles`, RS256 or EdDSA tokens.
+/// device grant, the scope `groups` (Rauthy puts `roles` in every token), EdDSA tokens.
 pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
     let clients = app
         .clients
@@ -223,7 +223,7 @@ pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
                 flows.push("client_credentials");
             }
             flows.push("refresh_token");
-            spec.default_scopes = vec!["openid".into(), "profile".into(), "email".into(), "groups".into(), "roles".into()];
+            spec.default_scopes = vec!["openid".into(), "profile".into(), "email".into(), "groups".into()];
             spec.settings = cfg(&[("flows_enabled", &flows.join(" ")), ("challenges", "S256"), ("access_token_alg", "EdDSA"), ("id_token_alg", "EdDSA")]);
             spec
         })

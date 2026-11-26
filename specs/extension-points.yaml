@@ -20,8 +20,8 @@ points:
     external: false
   - id: idnt.manifest
     contract: 1
-    what: "AO's footprint in the provider — the client, its scopes, the claim mappers, the roles, the groups, the step-up levels — rendered for the provider's team; comparing it with the provider (diff) and applying it are not built"
-    rust: idnt_core::traits::IdpManager
+    what: "AO's footprint in the provider — the clients, their scopes, the claim mappers, the roles, the groups, the step-up levels — rendered for the provider's team, compared with the provider (diff) and applied"
+    rust: idnt_mgmt::Manager
     protocol: {operations: [render, diff, apply]}
-    selection: "`aoex idnt render manifest [--realm R] [--client C]` — the keycloak profile; any other profile answers not built yet"
+    selection: "`aoex idnt render | diff | apply manifest [--profile P]` — render for every profile; diff and apply for keycloak and zitadel"
     external: false

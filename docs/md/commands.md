@@ -46,7 +46,7 @@ topic: commands
 
 ## Four eyes
 
-- On a production estate (op/user's `requirements.yaml` without `production: false`) `apply manifest --dry-run false` runs only with a second person's approval of exactly this command: `aoex user request approval --command '<the command>'`, granted by another account, then `--approval <id>`.
+- On a production estate (op/user's `requirements.yaml` without `production: false`) `apply manifest --dry-run false` runs only with a second person's approval of exactly this command: `aoex user request approval --for '<the command>'`, granted by another account, then `--approval <id>`.
 - The refusal names the command's canonical form; every refusal, dry run, diff and apply is a line of `$AO_DATA/idnt/audit.jsonl` (chained).
 
 ## Exit codes

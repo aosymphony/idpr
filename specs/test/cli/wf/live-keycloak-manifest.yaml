@@ -63,7 +63,7 @@ tasks:
   command: >-
     rc=0; aoex idnt apply manifest --dry-run false > "${WORK}/prod.out" 2> "${WORK}/prod.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'four eyes' "${WORK}/prod.err"
-    && grep -q "aoex user request approval --command 'aoex idnt apply manifest" "${WORK}/prod.err"
+    && grep -q "aoex user request approval --for 'aoex idnt apply manifest" "${WORK}/prod.err"
     && grep -q '"action":"apply manifest refused"' "${AO_DATA}/idnt/audit.jsonl"
     && aoex idnt diff manifest > "${WORK}/diff3.txt" && grep -Eq '^ +clients.ao-cli +want present' "${WORK}/diff3.txt"
 - name: the-apply-on-a-laboratory-estate

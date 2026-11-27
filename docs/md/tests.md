@@ -13,24 +13,28 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 4 cases in 4 scenario files |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 4 |
-| unit tests | `#[test]` in the crates' `src/` | 54 |
-| integration tests | `#[test]` in the crates' `tests/` | 31 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 10 |
+| CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 2 |
+| unit tests | `#[test]` in the crates' `src/` | 94 |
+| integration tests | `#[test]` in the crates' `tests/` | 52 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-idnt` | 8 | 1 | 0 |
+| `aoex-idnt` | 13 | 1 | 0 |
 | `idnt-axum` | 0 | 9 | 0 |
-| `idnt-core` | 35 | 0 | 0 |
-| `idnt-oidc` | 5 | 21 | 1 |
-| `idnt-user` | 6 | 0 | 0 |
+| `idnt-core` | 46 | 0 | 0 |
+| `idnt-entra` | 3 | 5 | 0 |
+| `idnt-mgmt` | 9 | 0 | 0 |
+| `idnt-oidc` | 10 | 27 | 1 |
+| `idnt-saml` | 6 | 10 | 0 |
+| `idnt-user` | 7 | 0 | 0 |
 
 ## 2. The commands and their tests
 
-14 commands; 12 have every test kind their class requires.
+20 commands; 17 have every test kind their class requires.
 One row per command and test: the kind, the test, what it proves.
 A scenario with cases names them; `exit` in the check column means only the exit code is checked, `asserted` that the outcome is.
 `<family>:<scenario>` is a scenario of another family that calls the command.
@@ -38,40 +42,88 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
+| `apply manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `apply manifest` | unit | `aoex-idnt` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
+| `apply manifest` | unit | `aoex-idnt` `four_eyes_uses_a_second_persons_approval_once` | test | four eyes uses a second persons approval once |
+| `apply manifest` | unit | `aoex-idnt` `the_approval_is_taken_off_the_call` | test | the approval is taken off the call |
+| `apply manifest` | unit | `idnt-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
+| `apply manifest` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
+| `apply manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idnt's bac… |
+| `apply manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
+| `check assertion` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
+| `check assertion` | unit | `aoex-idnt` `saml_needs_its_configuration_and_refuses_what_it_cannot_verify` | test | saml needs its configuration and refuses what it cannot verify |
+| `check assertion` | cli, integration | `live-keycloak-saml` | live-unverified | login saml at a live Keycloak 26.8.2 (the realm's metadata, the signed response posted to the loopback consumer — the principal), the response again refused as a replay. |
 | `check assurance` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `check assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
+| `check assurance` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
 | `check assurance` | unit | `aoex-idnt` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
+| `check assurance` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `check token` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
 | `check token` | unit | `aoex-idnt` `check_token_validates_against_the_providers_published_keys` | test | check token validates against the providers published keys |
-| `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
-| `diff manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_and_diff_is_not_built` | test | render manifest writes aos footprint and diff is not built |
+| `check token` | cli, integration | `live-iris` | live-unverified | login device and login code at iris (op/iris, Rauthy 0.37.2) running locally — the principal by the iris profile (group, role, aal1) |
+| `check token` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
+| `check token` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
+| `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `diff manifest` | unit | `aoex-idnt` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
+| `diff manifest` | unit | `idnt-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
+| `diff manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idnt's bac… |
+| `diff manifest` | cli, integration | `live-keycloak-terraform` | live-unverified | the Terraform rendering of the manifest applied by OpenTofu to a live Keycloak realm |
+| `diff manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
 | `docs` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `docs` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `info` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |
-| `list profiles` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `list profiles` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `list profiles` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 | `list requirements` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
-| `list requirements` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `list requirements` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `list requirements` | unit | `aoex-idnt` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
-| `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
-| `render manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_and_diff_is_not_built` | test | render manifest writes aos footprint and diff is not built |
+| `login code` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
+| `login code` | unit | `aoex-idnt` `the_logins_keep_the_token_for_the_reads_and_logout_drops_it` | test | the logins keep the token for the reads and logout drops it |
+| `login code` | integration | `idnt-oidc` `the_code_login_with_pkce_state_and_nonce` | test | the code login with pkce state and nonce |
+| `login code` | cli, integration | `live-iris` | live-unverified | login device and login code at iris (op/iris, Rauthy 0.37.2) running locally — the principal by the iris profile (group, role, aal1) |
+| `login code` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
+| `login code` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
+| `login device` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
+| `login device` | unit | `aoex-idnt` `the_logins_keep_the_token_for_the_reads_and_logout_drops_it` | test | the logins keep the token for the reads and logout drops it |
+| `login device` | integration | `idnt-oidc` `the_device_login_waits_slows_down_and_gets_tokens` | test | the device login waits slows down and gets tokens |
+| `login device` | integration | `idnt-oidc` `a_refused_and_an_expired_device_login` | test | a refused and an expired device login |
+| `login device` | cli, integration | `live-iris` | live-unverified | login device and login code at iris (op/iris, Rauthy 0.37.2) running locally — the principal by the iris profile (group, role, aal1) |
+| `login device` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
+| `login device` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
+| `login saml` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
+| `login saml` | unit | `aoex-idnt` `saml_needs_its_configuration_and_refuses_what_it_cannot_verify` | test | saml needs its configuration and refuses what it cannot verify |
+| `login saml` | cli, integration | `live-keycloak-saml` | live-unverified | login saml at a live Keycloak 26.8.2 (the realm's metadata, the signed response posted to the loopback consumer — the principal), the response again refused as a replay. |
+| `logout` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
+| `logout` | unit | `aoex-idnt` `the_logins_keep_the_token_for_the_reads_and_logout_drops_it` | test | the logins keep the token for the reads and logout drops it |
+| `logout` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
+| `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `render manifest` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
+| `render manifest` | unit | `aoex-idnt` `render_manifest_writes_aos_footprint_in_every_form` | test | render manifest writes aos footprint in every form |
+| `render manifest` | cli, integration | `live-iris` | live-unverified | login device and login code at iris (op/iris, Rauthy 0.37.2) running locally — the principal by the iris profile (group, role, aal1) |
+| `render manifest` | cli, integration | `live-keycloak-terraform` | live-unverified | the Terraform rendering of the manifest applied by OpenTofu to a live Keycloak realm |
 | `set policy` | — | — | — | excluded by the test plan |
 | `show assurance` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `show assurance` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `show assurance` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
 | `show config` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `show config` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
+| `show config` | unit | `idnt-entra` `the_config_shows_no_secret` | test | the config shows no secret |
 | `show principal` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
+| `show principal` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
 | `show principal` | cli | `refusals` | asserted | no session, no token, a token named twice, an unreachable provider and an unknown provider are refused with exit 1 and their reason. |
 | `show principal` | unit | `aoex-idnt` `a_providers_token_becomes_the_principal_with_its_assurance_and_link` | test | a providers token becomes the principal with its assurance and link |
-| `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak profile, an estate raising a requirement and one lowering it refused, render the manifest, terraform and diff not built yet (exit 2). |
+| `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `show profile` | unit | `aoex-idnt` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 
 ## 3. Not tested yet
 
-Every command has every required kind.
+A required kind without a test, and the rule that requires it.
+
+| command | missing | required because |
+|---|---|---|
+| `login saml` | integration | the endpoint parameter --url-file |
 
 ## 4. Called, the result not checked
 

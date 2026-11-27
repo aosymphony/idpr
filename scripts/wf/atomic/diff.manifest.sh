@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
 # diff manifest.sh — standalone shell form of ../../../specs/run/wf/atomic/diff.manifest.yaml.
 # Compare the identity provider with the manifest (assisted mode, read
-# only) — not built yet (phase 2)
+# only): AO's clients, roles, groups, claim mappers and realm settings
+# as the provider holds them against the manifest (Keycloak, ZITADEL)
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --profile, --time-limit, --memory-limit
+# --profile, --realm, --client-arg, --redirect, --client, --uri,
+# --provider, --fail-on-drift, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-PROFILE="${PROFILE:-keycloak}"
+PROFILE="${PROFILE:-}"
+REALM="${REALM:-}"
+CLIENT_ARG="${CLIENT_ARG:-}"
+REDIRECT="${REDIRECT:-}"
+CLIENT="${CLIENT:-}"
+URI="${URI:-}"
+PROVIDER="${PROVIDER:-}"
+FAIL_ON_DRIFT="${FAIL_ON_DRIFT:-false}"
+JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -20,6 +30,14 @@ while [ $# -gt 0 ]; do
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
+    --realm) REALM="$2"; shift 2 ;;
+    --client-arg) CLIENT_ARG="$2"; shift 2 ;;
+    --redirect) REDIRECT="$2"; shift 2 ;;
+    --client) CLIENT="$2"; shift 2 ;;
+    --uri) URI="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
+    --fail-on-drift) FAIL_ON_DRIFT="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -30,6 +48,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: manifest"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt diff manifest --profile "${PROFILE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --json "${JSON}"
 
 log "diff manifest complete."

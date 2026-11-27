@@ -14,6 +14,7 @@ variables:
   TOKEN_FILE: ''  # Read the provider's token from this file (`-`: standard input; empty = no token file: the AO session, or --token-env)
   VAR: ''  # Read the provider's token from this environment variable (empty = no variable: the AO session, or --token-file)
   PROVIDER: ''  # The identity file's provider whose token it is (default: idnt's configured provider, else the only Keycloak provider)
+  CACHED: 'false'  # The provider's token `aoex idnt login` kept for the caller (absent = the AO session, or --token-file / --token-env) — true | false
   URL: ''  # The issuer (default: the provider's)
   AUDIENCE: ''  # The audience the token must carry (default: idnt's configured audience, else the provider's client id)
   FILE: ''  # A PEM bundle of the provider's private CA (default: the provider's `ca_file`)
@@ -23,5 +24,5 @@ variables:
 tasks:
 - name: token
   command: >-
-    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
+    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-apply-manifest 1  "aoex-idnt-apply-manifest " 
+.SH NAME
+aoex\-idnt\-apply\-manifest \- Make AO\*(Aqs footprint so in the provider: create what the manifest names and the provider lacks, change what differs — never delete, never touch anything outside AO\*(Aqs footprint (Keycloak, ZITADEL)
+.SH SYNOPSIS
+\fBaoex\-idnt\-apply\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-cli\-client\fR] [\fB\-\-cli\-redirect\fR] [\fB\-\-provider\fR] [\fB\-\-dry\-run\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Make AO\*(Aqs footprint so in the provider: create what the manifest names and the provider lacks, change what differs — never delete, never touch anything outside AO\*(Aqs footprint (Keycloak, ZITADEL).
+.PP
+A dry run by default (what would change); `\-\-dry\-run false` applies — on a production estate only with a second person\*(Aqs approval of exactly this command (four eyes: `aoex user request approval`, `\-\-approval <id>`). Exit 1 when the provider is left with drift.
+.SH OPTIONS
+.TP
+\fB\-\-profile\fR \fI<PROFILE>\fR
+The driver profile (default: the estate provider\*(Aqs kind, else keycloak): keycloak, zitadel, entra, iris, generic\-oidc, saml
+.TP
+\fB\-\-realm\fR \fI<REALM>\fR
+The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt\*(Aqs `app.realm`, else the provider\*(Aqs realm, else ao)
+.TP
+\fB\-\-client\fR \fI<CLIENT>\fR
+The GUIs\*(Aq login client (default: idnt\*(Aqs `app.client`, else the provider\*(Aqs client id, else ao\-fleet)
+.TP
+\fB\-\-redirect\fR \fI<URI>\fR
+A redirect address of the login client (repeatable; none given: idnt\*(Aqs `app.redirects`)
+.TP
+\fB\-\-cli\-client\fR \fI<CLIENT>\fR
+The command line\*(Aqs client — public, the device grant and a loopback redirect (default: idnt\*(Aqs `app.cli_client`; empty = none)
+.TP
+\fB\-\-cli\-redirect\fR \fI<URI>\fR
+A loopback redirect of the command line\*(Aqs client (repeatable; none given: idnt\*(Aqs `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idnt\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-dry\-run\fR [\fI<BOOL>\fR] [default: true]
+Show what would change and change nothing (`\-\-dry\-run false` applies)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

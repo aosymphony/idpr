@@ -137,10 +137,15 @@ fn kind_name(k: &ProviderKind) -> String {
 fn providers_of(file: &IdentityFile, issuer: &str) -> Vec<String> {
     file.providers
         .iter()
-        .filter(|p| match &p.kind {
-            ProviderKind::Keycloak(k) => k.resolve().is_ok_and(|kc| kc.issuer().trim_end_matches('/') == issuer.trim_end_matches('/')),
-            ProviderKind::Oidc(o) => o.issuer.trim_end_matches('/') == issuer.trim_end_matches('/'),
-            _ => false,
+        .filter(|p| {
+            let same = |i: &str| i.trim_end_matches('/') == issuer.trim_end_matches('/');
+            match &p.kind {
+                ProviderKind::Keycloak(k) => k.resolve().is_ok_and(|kc| same(&kc.issuer())),
+                ProviderKind::Oidc(o) => same(&o.issuer),
+                ProviderKind::Ldap(_) => false,
+                // the presets (Entra ID, ZITADEL, Okta …): their resolved issuer
+                other => other.preset().is_some_and(|(pr, cfg)| cfg.resolve(pr).is_ok_and(|r| same(&r.oidc.issuer))),
+            }
         })
         .map(|p| p.name.clone())
         .collect()
@@ -332,6 +337,8 @@ mod tests {
         assert_eq!(i.client_secret().unwrap(), None);
         // none named and no Keycloak: several OIDC providers are ambiguous
         assert!(estate_provider(&f, None).is_err());
+        // a preset's issuer is known to the link table
+        assert_eq!(providers_of(&f, "https://ao.zitadel.test"), vec!["z".to_string()]);
     }
 
     #[tokio::test]

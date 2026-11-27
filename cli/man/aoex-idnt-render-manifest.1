@@ -4,25 +4,34 @@
 .SH NAME
 aoex\-idnt\-render\-manifest \- Render AO\*(Aqs footprint in the identity provider: its clients with redirect addresses and flows, its roles, the claim mappers, the step\-up levels — for the provider\*(Aqs team (nothing is changed in the provider)
 .SH SYNOPSIS
-\fBaoex\-idnt\-render\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-format\fR] [\fB\-\-out\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idnt\-render\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-cli\-client\fR] [\fB\-\-cli\-redirect\fR] [\fB\-\-provider\fR] [\fB\-\-format\fR] [\fB\-\-out\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Render AO\*(Aqs footprint in the identity provider: its clients with redirect addresses and flows, its roles, the claim mappers, the step\-up levels — for the provider\*(Aqs team (nothing is changed in the provider)
 .SH OPTIONS
 .TP
-\fB\-\-profile\fR \fI<PROFILE>\fR [default: keycloak]
-The driver profile
+\fB\-\-profile\fR \fI<PROFILE>\fR
+The driver profile (default: the estate provider\*(Aqs kind, else keycloak): keycloak, zitadel, entra, iris, generic\-oidc, saml
 .TP
-\fB\-\-realm\fR \fI<REALM>\fR [default: ao]
-The realm
+\fB\-\-realm\fR \fI<REALM>\fR
+The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt\*(Aqs `app.realm`, else the provider\*(Aqs realm, else ao)
 .TP
-\fB\-\-client\fR \fI<CLIENT>\fR [default: ao\-fleet]
-The GUIs\*(Aq login client
+\fB\-\-client\fR \fI<CLIENT>\fR
+The GUIs\*(Aq login client (default: idnt\*(Aqs `app.client`, else the provider\*(Aqs client id, else ao\-fleet)
 .TP
 \fB\-\-redirect\fR \fI<URI>\fR
-A redirect address of the login client (repeatable)
+A redirect address of the login client (repeatable; none given: idnt\*(Aqs `app.redirects`)
+.TP
+\fB\-\-cli\-client\fR \fI<CLIENT>\fR
+The command line\*(Aqs client — public, the device grant and a loopback redirect (default: idnt\*(Aqs `app.cli_client`; empty = none)
+.TP
+\fB\-\-cli\-redirect\fR \fI<URI>\fR
+A loopback redirect of the command line\*(Aqs client (repeatable; none given: idnt\*(Aqs `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idnt\*(Aqs configured provider, else the only one)
 .TP
 \fB\-\-format\fR \fI<FORMAT>\fR [default: yaml]
-The format: yaml (terraform: not built yet)
+The format: yaml, terraform (Keycloak, ZITADEL), metadata (the SAML service provider\*(Aqs)
 .br
 
 .br
@@ -32,6 +41,8 @@ The format: yaml (terraform: not built yet)
 yaml
 .IP \(bu 2
 terraform
+.IP \(bu 2
+metadata
 .RE
 .TP
 \fB\-\-out\fR \fI<FILE>\fR

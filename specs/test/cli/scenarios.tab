@@ -6,7 +6,15 @@
 # Columns:  NAME  TIER  SCRIPT-OR-WORKFLOW [KEY=VALUE…]
 # TIER ∈ single | journey | subcommand, + `-fake` when the scenario runs
 # against a stand-in rather than the real component.
-ao-session-assurance            single  wf/ao-session-assurance.yaml
-info-docs-config-assurance      single  wf/info-docs-config-assurance.yaml
-profiles-requirements-manifest  single  wf/profiles-requirements-manifest.yaml
-refusals                        single  wf/refusals.yaml
+ao-session-assurance            single       wf/ao-session-assurance.yaml
+info-docs-config-assurance      single       wf/info-docs-config-assurance.yaml
+live-iris                       single       wf/live-iris.yaml
+live-keycloak-logins            single       wf/live-keycloak-logins.yaml
+live-keycloak-manifest          single       wf/live-keycloak-manifest.yaml
+live-keycloak-saml              single       wf/live-keycloak-saml.yaml
+live-keycloak-terraform         single       wf/live-keycloak-terraform.yaml
+live-zitadel                    single       wf/live-zitadel.yaml
+logins-stand-in                 single-fake  wf/logins-stand-in.yaml
+profiles-requirements-manifest  single       wf/profiles-requirements-manifest.yaml
+refusals                        single       wf/refusals.yaml
+saml-stand-in                   single-fake  wf/saml-stand-in.yaml

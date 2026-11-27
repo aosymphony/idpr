@@ -110,3 +110,6 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 - A browser login's token carries `auth_time` (the default scope `basic`); a token of the password grant does not.
 - The access token's audience includes the client only with an audience mapper (Keycloak's default audience is `account`); the manifest adds it.
 - The groups mapper with full paths gives `/ao-users`; the profile cuts the `/`.
+- The Admin REST API takes only tokens whose audience is the admin API (`<base>/admin/realms/<realm>`, the client scope `kc-admin-api`, a default scope of `admin-cli`): a service-account token without it is answered 401 — idnt's management client is given that scope.
+- The device grant of a client with PKCE asks a `code_challenge` at the device authorization too (`Missing parameter: code_challenge_method` otherwise): idnt sends one on every device login.
+- A SAML response of a client with signed documents and assertions carries two enveloped signatures (response, assertion), RSA-SHA256, exclusive C14N; xmlsec1 and bergshamra agree on it.

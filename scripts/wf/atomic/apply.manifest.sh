@@ -1,0 +1,53 @@
+#!/usr/bin/env bash
+# apply manifest.sh — standalone shell form of ../../../specs/run/wf/atomic/apply.manifest.yaml.
+# Make AO's footprint so in the provider: create what the manifest
+# names and the provider lacks, change what differs — never delete,
+# never touch anything outside AO's footprint (Keycloak, ZITADEL)
+# 1 step(s).
+# Optional (--flag, or environment variable): --workflow, --workload,
+# --profile, --realm, --client-arg, --redirect, --client, --uri,
+# --provider, --dry-run, --json, --time-limit, --memory-limit
+# Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
+
+set -euo pipefail
+
+WORKFLOW="${WORKFLOW:-wfen}"
+WORKLOAD="${WORKLOAD:-wlen}"
+PROFILE="${PROFILE:-}"
+REALM="${REALM:-}"
+CLIENT_ARG="${CLIENT_ARG:-}"
+REDIRECT="${REDIRECT:-}"
+CLIENT="${CLIENT:-}"
+URI="${URI:-}"
+PROVIDER="${PROVIDER:-}"
+DRY_RUN="${DRY_RUN:-true}"
+JSON="${JSON:-false}"
+TIME_LIMIT="${TIME_LIMIT:-}"
+MEMORY_LIMIT="${MEMORY_LIMIT:-}"
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --workflow) WORKFLOW="$2"; shift 2 ;;
+    --workload) WORKLOAD="$2"; shift 2 ;;
+    --profile) PROFILE="$2"; shift 2 ;;
+    --realm) REALM="$2"; shift 2 ;;
+    --client-arg) CLIENT_ARG="$2"; shift 2 ;;
+    --redirect) REDIRECT="$2"; shift 2 ;;
+    --client) CLIENT="$2"; shift 2 ;;
+    --uri) URI="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
+    --dry-run) DRY_RUN="$2"; shift 2 ;;
+    --json) JSON="$2"; shift 2 ;;
+    --time-limit) TIME_LIMIT="$2"; shift 2 ;;
+    --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
+    -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
+    *) echo "unknown flag: $1" >&2; exit 2 ;;
+  esac
+done
+
+log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
+
+log "Step 1/1: manifest"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt apply manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --json "${JSON}"
+
+log "apply manifest complete."

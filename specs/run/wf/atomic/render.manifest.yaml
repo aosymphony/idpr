@@ -11,16 +11,19 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  PROFILE: 'keycloak'  # The driver profile
-  REALM: 'ao'  # The realm
-  CLIENT: 'ao-fleet'  # The GUIs' login client
-  URI: ''  # A redirect address of the login client (repeatable)
-  FORMAT: 'yaml'  # The format: yaml (terraform: not built yet)
+  PROFILE: ''  # The driver profile (default: the estate provider's kind, else keycloak): keycloak, zitadel, entra, iris, generic-oidc, saml
+  REALM: ''  # The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt's `app.realm`, else the provider's realm, else ao)
+  CLIENT_ARG: ''  # The GUIs' login client (default: idnt's `app.client`, else the provider's client id, else ao-fleet)
+  REDIRECT: ''  # A redirect address of the login client (repeatable; none given: idnt's `app.redirects`)
+  CLIENT: ''  # The command line's client — public, the device grant and a loopback redirect (default: idnt's `app.cli_client`; empty = none)
+  URI: ''  # A loopback redirect of the command line's client (repeatable; none given: idnt's `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+  PROVIDER: ''  # The identity file's provider (default: idnt's configured provider, else the only one)
+  FORMAT: 'yaml'  # The format: yaml, terraform (Keycloak, ZITADEL), metadata (the SAML service provider's)
   FILE: ''  # Write it to this file (empty = standard output)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: manifest
   command: >-
-    aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${FILE}"
+    aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --format "${FORMAT}" --out "${FILE}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

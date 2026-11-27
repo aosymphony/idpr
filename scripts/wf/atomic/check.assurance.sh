@@ -5,7 +5,8 @@
 # 1 step(s).
 # Required (export as environment variables): ACTION
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --file, --var, --provider, --json, --time-limit, --memory-limit
+# --file, --var, --provider, --cached, --json, --time-limit, --memory-
+# limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -17,6 +18,7 @@ WORKLOAD="${WORKLOAD:-wlen}"
 FILE="${FILE:-}"
 VAR="${VAR:-}"
 PROVIDER="${PROVIDER:-}"
+CACHED="${CACHED:-false}"
 JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
@@ -28,6 +30,7 @@ while [ $# -gt 0 ]; do
     --file) FILE="$2"; shift 2 ;;
     --var) VAR="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
+    --cached) CACHED="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
@@ -39,6 +42,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: assurance"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check assurance --action "${ACTION}" --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check assurance --action "${ACTION}" --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --json "${JSON}"
 
 log "check assurance complete."

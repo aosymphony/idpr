@@ -6,16 +6,24 @@ name: diff manifest
 kind: atomic
 group: execute
 description: |-
-  Compare the identity provider with the manifest (assisted mode, read only) — not built yet (phase 2)
+  Compare the identity provider with the manifest (assisted mode, read only): AO's clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL)
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  PROFILE: 'keycloak'  # The driver profile
+  PROFILE: ''  # The driver profile (default: the estate provider's kind, else keycloak): keycloak, zitadel, entra, iris, generic-oidc, saml
+  REALM: ''  # The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt's `app.realm`, else the provider's realm, else ao)
+  CLIENT_ARG: ''  # The GUIs' login client (default: idnt's `app.client`, else the provider's client id, else ao-fleet)
+  REDIRECT: ''  # A redirect address of the login client (repeatable; none given: idnt's `app.redirects`)
+  CLIENT: ''  # The command line's client — public, the device grant and a loopback redirect (default: idnt's `app.cli_client`; empty = none)
+  URI: ''  # A loopback redirect of the command line's client (repeatable; none given: idnt's `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+  PROVIDER: ''  # The identity file's provider (default: idnt's configured provider, else the only one)
+  FAIL_ON_DRIFT: 'false'  # Exit 1 when the provider differs from the manifest — true | false
+  JSON: 'false'  # As JSON — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: manifest
   command: >-
-    aoex idnt diff manifest --profile "${PROFILE}"
+    aoex idnt diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

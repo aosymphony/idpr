@@ -20,12 +20,143 @@ about_long: |-
   (`$AO_HOME/config/idnt/idnt.yaml`) names which provider's tokens
   are accepted and raises the per-action requirements.
 commands:
+  apply:
+    about: |-
+      Apply: manifest — AO's footprint made so in the provider (a
+      dry run by default)
+    compiled: true
+    commands:
+      manifest:
+        about: |-
+          Make AO's footprint so in the provider: create what the manifest
+          names and the provider lacks, change what differs — never
+          delete, never touch anything outside AO's footprint (Keycloak,
+          ZITADEL)
+        about_long: |-
+          Make AO's footprint so in the provider: create what the manifest
+          names and the provider lacks, change what differs — never
+          delete, never touch anything outside AO's footprint (Keycloak,
+          ZITADEL).
+
+          A dry run by default (what would change); `--dry-run false`
+          applies — on a production estate only with a second person's
+          approval of exactly this command (four eyes: `aoex user request
+          approval`, `--approval <id>`). Exit 1 when the provider is left
+          with drift.
+        parameters:
+          profile:
+            help: |-
+              The driver profile (default: the estate provider's kind,
+              else keycloak): keycloak, zitadel, entra, iris,
+              generic-oidc, saml
+            type: string
+            value: PROFILE
+          realm:
+            help: |-
+              The realm (Keycloak), project (ZITADEL) or tenant (Entra
+              ID) (default: idnt's `app.realm`, else the provider's
+              realm, else ao)
+            type: string
+            value: REALM
+          client:
+            help: |-
+              The GUIs' login client (default: idnt's `app.client`,
+              else the provider's client id, else ao-fleet)
+            type: string
+            value: CLIENT
+          redirect:
+            help: |-
+              A redirect address of the login client (repeatable; none
+              given: idnt's `app.redirects`)
+            type: string
+            value: URI
+            repeatable: true
+          cli-client:
+            help: |-
+              The command line's client — public, the device grant
+              and a loopback redirect (default: idnt's
+              `app.cli_client`; empty = none)
+            type: string
+            value: CLIENT
+          cli-redirect:
+            help: |-
+              A loopback redirect of the command line's client
+              (repeatable; none given: idnt's `app.cli_redirects`,
+              else http://127.0.0.1:8975/callback)
+            type: string
+            value: URI
+            repeatable: true
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
+          dry-run:
+            help: |-
+              Show what would change and change nothing (`--dry-run
+              false` applies)
+            type: string
+            value: BOOL
+            default: 'true'
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   check:
     about: |-
       Check: token — a provider's token against the rules; assurance
       — an action's requirement
     compiled: true
     commands:
+      assertion:
+        about: |-
+          Check a SAML response from the estate's SAML provider: the
+          signature by the provider's configured certificate covering the
+          assertion, the issuer, the destination, the audience, the time
+          window, the bearer confirmation, a first use — then the
+          principal
+        about_long: |-
+          Check a SAML response from the estate's SAML provider: the
+          signature by the provider's configured certificate covering the
+          assertion, the issuer, the destination, the audience, the time
+          window, the bearer confirmation, a first use — then the
+          principal.
+
+          Exit 0: valid (the principal is shown); exit 1: refused, with
+          the rule it broke.
+        parameters:
+          response-file:
+            help: |-
+              The SAMLResponse (base64, as the HTTP-POST form carries
+              it, or the XML; `-`: standard input)
+            type: path
+            value: FILE
+            required: true
+          request-id:
+            help: |-
+              The id of the AuthnRequest it answers (empty = none: an
+              IdP-initiated response, refused unless --unsolicited)
+            type: string
+            value: ID
+          unsolicited:
+            help: |-
+              Accept a response that answers no request
+              (IdP-initiated)
+            value: UNSOLICITED
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
       assurance:
         about: |-
           Check whether the caller's assurance meets an action's
@@ -63,6 +194,15 @@ commands:
               provider)
             type: string
             value: PROVIDER
+          cached:
+            help: |-
+              The provider's token `aoex idnt login` kept for the
+              caller (absent = the AO session, or --token-file /
+              --token-env)
+            value: CACHED
+            possible_values:
+            - 'true'
+            - 'false'
           json:
             help: |-
               As JSON
@@ -105,6 +245,15 @@ commands:
               provider)
             type: string
             value: PROVIDER
+          cached:
+            help: |-
+              The provider's token `aoex idnt login` kept for the
+              caller (absent = the AO session, or --token-file /
+              --token-env)
+            value: CACHED
+            possible_values:
+            - 'true'
+            - 'false'
           issuer:
             help: |-
               The issuer (default: the provider's)
@@ -131,21 +280,87 @@ commands:
             - 'false'
   diff:
     about: |-
-      Compare: manifest — the provider against the manifest (not
-      built yet)
+      Compare: manifest — the provider against the manifest (the
+      drift)
     compiled: true
     commands:
       manifest:
         about: |-
           Compare the identity provider with the manifest (assisted mode,
-          read only) — not built yet (phase 2)
+          read only): AO's clients, roles, groups, claim mappers and realm
+          settings as the provider holds them against the manifest
+          (Keycloak, ZITADEL)
+        about_long: |-
+          Compare the identity provider with the manifest (assisted mode,
+          read only): AO's clients, roles, groups, claim mappers and realm
+          settings as the provider holds them against the manifest
+          (Keycloak, ZITADEL).
+
+          Exit 0 with the drift listed (`--fail-on-drift`: exit 1 when
+          there is any).
         parameters:
           profile:
             help: |-
-              The driver profile
+              The driver profile (default: the estate provider's kind,
+              else keycloak): keycloak, zitadel, entra, iris,
+              generic-oidc, saml
             type: string
             value: PROFILE
-            default: keycloak
+          realm:
+            help: |-
+              The realm (Keycloak), project (ZITADEL) or tenant (Entra
+              ID) (default: idnt's `app.realm`, else the provider's
+              realm, else ao)
+            type: string
+            value: REALM
+          client:
+            help: |-
+              The GUIs' login client (default: idnt's `app.client`,
+              else the provider's client id, else ao-fleet)
+            type: string
+            value: CLIENT
+          redirect:
+            help: |-
+              A redirect address of the login client (repeatable; none
+              given: idnt's `app.redirects`)
+            type: string
+            value: URI
+            repeatable: true
+          cli-client:
+            help: |-
+              The command line's client — public, the device grant
+              and a loopback redirect (default: idnt's
+              `app.cli_client`; empty = none)
+            type: string
+            value: CLIENT
+          cli-redirect:
+            help: |-
+              A loopback redirect of the command line's client
+              (repeatable; none given: idnt's `app.cli_redirects`,
+              else http://127.0.0.1:8975/callback)
+            type: string
+            value: URI
+            repeatable: true
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
+          fail-on-drift:
+            help: |-
+              Exit 1 when the provider differs from the manifest
+            value: FAIL_ON_DRIFT
+            possible_values:
+            - 'true'
+            - 'false'
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
   docs:
     about: The documents of idnt, or one of them
     parameters:
@@ -244,6 +459,163 @@ commands:
             possible_values:
             - 'true'
             - 'false'
+  login:
+    about: |-
+      Log in at the estate's provider: code — a browser to a
+      loopback address; device — a code on any device; saml — a
+      SAML provider
+    compiled: true
+    commands:
+      code:
+        about: |-
+          Log in with a browser: the authorization code with PKCE to the
+          loopback redirect (RFC 8252) — idnt listens, the provider
+          sends the browser back; the principal is shown and the token
+          kept for --cached
+        parameters:
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
+          min:
+            help: |-
+              The least level the login must prove — a step-up asks
+              the provider for it in its words (empty = none asked)
+            type: string
+            value: LEVEL
+          max-age:
+            help: |-
+              The longest time since the authentication (`15m`; empty
+              = none asked)
+            type: string
+            value: AGE
+          timeout:
+            help: |-
+              How long to wait for the browser or the approval, in
+              seconds
+            type: uint
+            value: SECONDS
+            default: '300'
+          url-file:
+            help: |-
+              Also write the address to open to this file (0600; empty
+              = only on standard error)
+            type: path
+            value: FILE
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+      device:
+        about: |-
+          Log in on any device: the device authorization grant (RFC 8628)
+          — idnt shows a code and an address and waits for the approval
+        parameters:
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
+          min:
+            help: |-
+              The least level the login must prove — a step-up asks
+              the provider for it in its words (empty = none asked)
+            type: string
+            value: LEVEL
+          max-age:
+            help: |-
+              The longest time since the authentication (`15m`; empty
+              = none asked)
+            type: string
+            value: AGE
+          timeout:
+            help: |-
+              How long to wait for the browser or the approval, in
+              seconds
+            type: uint
+            value: SECONDS
+            default: '300'
+          url-file:
+            help: |-
+              Also write the address to open to this file (0600; empty
+              = only on standard error)
+            type: path
+            value: FILE
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+      saml:
+        about: |-
+          Log in at the estate's SAML provider: an AuthnRequest
+          (HTTP-Redirect) — idnt listens on the loopback assertion
+          consumer address for the browser's POST, checks the response and
+          shows the principal
+        parameters:
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
+          min:
+            help: |-
+              The least level the login must prove — a step-up asks
+              the provider for it in its words (empty = none asked)
+            type: string
+            value: LEVEL
+          max-age:
+            help: |-
+              The longest time since the authentication (`15m`; empty
+              = none asked)
+            type: string
+            value: AGE
+          timeout:
+            help: |-
+              How long to wait for the browser or the approval, in
+              seconds
+            type: uint
+            value: SECONDS
+            default: '300'
+          url-file:
+            help: |-
+              Also write the address to open to this file (0600; empty
+              = only on standard error)
+            type: path
+            value: FILE
+          json:
+            help: |-
+              As JSON
+            value: JSON
+            possible_values:
+            - 'true'
+            - 'false'
+          force:
+            help: |-
+              A fresh login even when the provider has a session
+              (ForceAuthn)
+            value: FORCE
+            possible_values:
+            - 'true'
+            - 'false'
+  logout:
+    about: Drop the provider's token `aoex idnt login` kept
+    parameters:
+      provider:
+        help: |-
+          The identity file's provider (default: idnt's configured
+          provider, else the only one)
+        type: string
+        value: PROVIDER
   render:
     about: 'Render: manifest — AO''s footprint in the identity provider'
     compiled: true
@@ -257,37 +629,63 @@ commands:
         parameters:
           profile:
             help: |-
-              The driver profile
+              The driver profile (default: the estate provider's kind,
+              else keycloak): keycloak, zitadel, entra, iris,
+              generic-oidc, saml
             type: string
             value: PROFILE
-            default: keycloak
           realm:
             help: |-
-              The realm
+              The realm (Keycloak), project (ZITADEL) or tenant (Entra
+              ID) (default: idnt's `app.realm`, else the provider's
+              realm, else ao)
             type: string
             value: REALM
-            default: ao
           client:
             help: |-
-              The GUIs' login client
+              The GUIs' login client (default: idnt's `app.client`,
+              else the provider's client id, else ao-fleet)
             type: string
             value: CLIENT
-            default: ao-fleet
           redirect:
             help: |-
-              A redirect address of the login client (repeatable)
+              A redirect address of the login client (repeatable; none
+              given: idnt's `app.redirects`)
             type: string
             value: URI
             repeatable: true
+          cli-client:
+            help: |-
+              The command line's client — public, the device grant
+              and a loopback redirect (default: idnt's
+              `app.cli_client`; empty = none)
+            type: string
+            value: CLIENT
+          cli-redirect:
+            help: |-
+              A loopback redirect of the command line's client
+              (repeatable; none given: idnt's `app.cli_redirects`,
+              else http://127.0.0.1:8975/callback)
+            type: string
+            value: URI
+            repeatable: true
+          provider:
+            help: |-
+              The identity file's provider (default: idnt's configured
+              provider, else the only one)
+            type: string
+            value: PROVIDER
           format:
             help: |-
-              The format: yaml (terraform: not built yet)
+              The format: yaml, terraform (Keycloak, ZITADEL),
+              metadata (the SAML service provider's)
             type: enum
             value: FORMAT
             default: yaml
             possible_values:
             - yaml
             - terraform
+            - metadata
           out:
             help: |-
               Write it to this file (empty = standard output)
@@ -322,10 +720,16 @@ commands:
             - show config
             - check token
             - check assurance
+            - check assertion
             - list requirements
             - list profiles
             - render manifest
             - diff manifest
+            - apply manifest
+            - login code
+            - login device
+            - login saml
+            - logout
             - info
             - docs
           name:
@@ -359,6 +763,33 @@ commands:
             type: string
             value: DESCRIPTION
         by_command:
+          apply manifest:
+            about: |-
+              Make AO's footprint so in the provider: create what the manifest
+              names and the provider lacks, change what differs — never
+              delete, never touch anything outside AO's footprint (Keycloak,
+              ZITADEL)
+            parameters:
+            - profile
+            - realm
+            - client
+            - redirect
+            - cli-client
+            - cli-redirect
+            - provider
+            - json
+          check assertion:
+            about: |-
+              Check a SAML response from the estate's SAML provider: the
+              signature by the provider's configured certificate covering the
+              assertion, the issuer, the destination, the audience, the time
+              window, the bearer confirmation, a first use — then the
+              principal
+            parameters:
+            - response-file
+            - request-id
+            - unsolicited
+            - json
           check assurance:
             about: |-
               Check whether the caller's assurance meets an action's
@@ -368,6 +799,7 @@ commands:
             - token-file
             - token-env
             - provider
+            - cached
             - json
           check token:
             about: |-
@@ -379,6 +811,7 @@ commands:
             - token-file
             - token-env
             - provider
+            - cached
             - issuer
             - audience
             - ca-file
@@ -386,9 +819,19 @@ commands:
           diff manifest:
             about: |-
               Compare the identity provider with the manifest (assisted mode,
-              read only) — not built yet (phase 2)
+              read only): AO's clients, roles, groups, claim mappers and realm
+              settings as the provider holds them against the manifest
+              (Keycloak, ZITADEL)
             parameters:
             - profile
+            - realm
+            - client
+            - redirect
+            - cli-client
+            - cli-redirect
+            - provider
+            - fail-on-drift
+            - json
           docs:
             about: The documents of idnt, or one of them
             parameters:
@@ -408,6 +851,48 @@ commands:
               the default
             parameters:
             - json
+          login code:
+            about: |-
+              Log in with a browser: the authorization code with PKCE to the
+              loopback redirect (RFC 8252) — idnt listens, the provider
+              sends the browser back; the principal is shown and the token
+              kept for --cached
+            parameters:
+            - provider
+            - min
+            - max-age
+            - timeout
+            - url-file
+            - json
+          login device:
+            about: |-
+              Log in on any device: the device authorization grant (RFC 8628)
+              — idnt shows a code and an address and waits for the approval
+            parameters:
+            - provider
+            - min
+            - max-age
+            - timeout
+            - url-file
+            - json
+          login saml:
+            about: |-
+              Log in at the estate's SAML provider: an AuthnRequest
+              (HTTP-Redirect) — idnt listens on the loopback assertion
+              consumer address for the browser's POST, checks the response and
+              shows the principal
+            parameters:
+            - provider
+            - min
+            - max-age
+            - timeout
+            - url-file
+            - json
+            - force
+          logout:
+            about: Drop the provider's token `aoex idnt login` kept
+            parameters:
+            - provider
           render manifest:
             about: |-
               Render AO's footprint in the identity provider: its clients with
@@ -419,6 +904,9 @@ commands:
             - realm
             - client
             - redirect
+            - cli-client
+            - cli-redirect
+            - provider
             - format
             - out
           show assurance:
@@ -429,6 +917,7 @@ commands:
             - token-file
             - token-env
             - provider
+            - cached
             - json
           show config:
             about: |-
@@ -444,6 +933,7 @@ commands:
             - token-file
             - token-env
             - provider
+            - cached
             - json
           show profile:
             about: |-
@@ -488,6 +978,15 @@ commands:
               provider)
             type: string
             value: PROVIDER
+          cached:
+            help: |-
+              The provider's token `aoex idnt login` kept for the
+              caller (absent = the AO session, or --token-file /
+              --token-env)
+            value: CACHED
+            possible_values:
+            - 'true'
+            - 'false'
           json:
             help: |-
               As JSON
@@ -542,6 +1041,15 @@ commands:
               provider)
             type: string
             value: PROVIDER
+          cached:
+            help: |-
+              The provider's token `aoex idnt login` kept for the
+              caller (absent = the AO session, or --token-file /
+              --token-env)
+            value: CACHED
+            possible_values:
+            - 'true'
+            - 'false'
           json:
             help: |-
               As JSON

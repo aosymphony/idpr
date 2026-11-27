@@ -6,18 +6,21 @@
 # provider)
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --profile, --realm, --client, --uri, --format, --file, --time-limit,
-# --memory-limit
+# --profile, --realm, --client-arg, --redirect, --client, --uri,
+# --provider, --format, --file, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-PROFILE="${PROFILE:-keycloak}"
-REALM="${REALM:-ao}"
-CLIENT="${CLIENT:-ao-fleet}"
+PROFILE="${PROFILE:-}"
+REALM="${REALM:-}"
+CLIENT_ARG="${CLIENT_ARG:-}"
+REDIRECT="${REDIRECT:-}"
+CLIENT="${CLIENT:-}"
 URI="${URI:-}"
+PROVIDER="${PROVIDER:-}"
 FORMAT="${FORMAT:-yaml}"
 FILE="${FILE:-}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -29,8 +32,11 @@ while [ $# -gt 0 ]; do
     --workload) WORKLOAD="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --realm) REALM="$2"; shift 2 ;;
+    --client-arg) CLIENT_ARG="$2"; shift 2 ;;
+    --redirect) REDIRECT="$2"; shift 2 ;;
     --client) CLIENT="$2"; shift 2 ;;
     --uri) URI="$2"; shift 2 ;;
+    --provider) PROVIDER="$2"; shift 2 ;;
     --format) FORMAT="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
@@ -43,6 +49,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: manifest"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${FILE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --format "${FORMAT}" --out "${FILE}"
 
 log "render manifest complete."

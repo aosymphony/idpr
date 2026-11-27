@@ -80,13 +80,15 @@ pub fn app_config(c: &ClientSpec) -> Value {
 pub fn client_spec(app: &Value, want: &ClientSpec) -> ClientSpec {
     let o = app.get("oidcConfig").cloned().unwrap_or(Value::Null);
     let grants = strs(&o, "grantTypes");
-    let auth = s(&o, "authMethodType");
+    // ZITADEL's JSON leaves out an enum's zero value (protobuf): WEB, BASIC, BEARER
+    let or = |v: String, zero: &str| if v.is_empty() { zero.to_string() } else { v };
+    let auth = or(s(&o, "authMethodType"), "OIDC_AUTH_METHOD_TYPE_BASIC");
     let bool_s = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false).to_string();
     let mut settings = BTreeMap::new();
     let have: BTreeMap<&str, String> = BTreeMap::from([
-        ("app_type", s(&o, "appType")),
+        ("app_type", or(s(&o, "appType"), "OIDC_APP_TYPE_WEB")),
         ("auth_method", auth.clone()),
-        ("access_token_type", Some(s(&o, "accessTokenType")).filter(|x| !x.is_empty()).unwrap_or_else(|| "OIDC_TOKEN_TYPE_BEARER".into())),
+        ("access_token_type", or(s(&o, "accessTokenType"), "OIDC_TOKEN_TYPE_BEARER")),
         ("access_token_role_assertion", bool_s("accessTokenRoleAssertion")),
         ("id_token_role_assertion", bool_s("idTokenRoleAssertion")),
         ("id_token_userinfo_assertion", bool_s("idTokenUserinfoAssertion")),
@@ -255,6 +257,18 @@ impl Manager for Zitadel {
 mod tests {
     use super::*;
     use idnt_core::profile::{ao_estate_app, zitadel_manifest};
+
+    #[test]
+    fn zitadels_left_out_zero_values_are_the_defaults() {
+        let m = zitadel_manifest(&ao_estate_app("ao", "ao-fleet", vec!["https://ao/cb".into()], ""));
+        let gui = &m.clients[0];
+        let mut cfg = app_config(gui);
+        for k in ["appType", "authMethodType"] {
+            cfg.as_object_mut().unwrap().remove(k);
+        }
+        let back = client_spec(&json!({"name": "ao-fleet", "oidcConfig": cfg}), gui);
+        assert_eq!(&back, gui);
+    }
 
     #[test]
     fn an_app_round_trips_through_zitadels_configuration() {

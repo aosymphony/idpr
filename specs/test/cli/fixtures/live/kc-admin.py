@@ -57,10 +57,11 @@ elif verb == "tf-client":
     cid = call("GET", "/master/clients?clientId=tf-admin")[0]["id"]
     sa = call("GET", f"/master/clients/{cid}/service-account-user")["id"]
     call("POST", f"/master/users/{sa}/role-mappings/realm", [call("GET", "/master/roles/admin")])
+    kc_admin = [x["id"] for x in call("GET", "/master/client-scopes") if x["name"] == "kc-admin-api"]
+    if kc_admin:
+        call("PUT", f"/master/clients/{cid}/default-client-scopes/{kc_admin[0]}")
     open(f"{d}/tf.pw", "w").write(pw + "\n"); os.chmod(f"{d}/tf.pw", 0o600)
 elif verb == "realm":
     call("POST", "", {"realm": args[0], "enabled": True, "sslRequired": "none"}, ok=(409,))
-    for g in ("ao-users", "ao-platform-admin"):
-        call("POST", f"/{args[0]}/groups", {"name": g}, ok=(409,))
 else:
     raise SystemExit(f"unknown verb {verb}")

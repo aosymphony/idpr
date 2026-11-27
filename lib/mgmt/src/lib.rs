@@ -94,7 +94,7 @@ pub(crate) async fn json_of(r: reqwest::Response, what: &str) -> Result<Value> {
     if !status.is_success() {
         let msg = ["errorMessage", "error_description", "message", "error"].iter().find_map(|k| v.get(*k).and_then(Value::as_str)).unwrap_or("");
         let hint = match status.as_u16() {
-            401 => " — the management credentials were not accepted",
+            401 => " — the management credentials were not accepted (Keycloak 26.8: the management client needs the client scope kc-admin-api, the admin API's audience)",
             403 => " — the management account may not do this (its rights are limited to AO's footprint; it needs the right named in the manual)",
             _ => "",
         };

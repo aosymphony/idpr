@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-idnt\-check\-assurance \- Check whether the caller\*(Aqs assurance meets an action\*(Aqs requirement; otherwise show the step\-up answer (RFC 9470)
 .SH SYNOPSIS
-\fBaoex\-idnt\-check\-assurance\fR <\fB\-\-action\fR> [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idnt\-check\-assurance\fR <\fB\-\-action\fR> [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Check whether the caller\*(Aqs assurance meets an action\*(Aqs requirement; otherwise show the step\-up answer (RFC 9470).
 .PP
@@ -22,6 +22,9 @@ Read the provider\*(Aqs token from this environment variable (empty = no variabl
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)
+.TP
+\fB\-\-cached\fR
+The provider\*(Aqs token `aoex idnt login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
 .TP
 \fB\-\-json\fR
 As JSON

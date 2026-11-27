@@ -2,7 +2,7 @@
 """The live Keycloak's realm `ao` for idnt's scenarios (kc-up.sh): the users
 anna (ao-users, ao-viewer) and bob (ao-users, ao-platform-admin), the groups;
 the management client `ao-idnt-manage` (a service account with the
-realm-management roles it needs to read and change AO's clients, roles,
+client scope kc-admin-api and the realm-management roles it needs to read and change AO's clients, roles,
 groups and the realm's attribute — what idnt's manifest names); the SAML
 client of AO's service provider (signed documents and assertions); the
 realm's SAML signing certificate written to DIR/saml-idp.pem. AO's OIDC
@@ -52,6 +52,11 @@ rm = call("GET", "/ao/clients?clientId=realm-management")[0]["id"]
 want = ["view-clients", "manage-clients", "view-realm", "manage-realm", "query-groups", "view-users", "manage-users"]
 roles = [r for r in call("GET", f"/ao/clients/{rm}/roles") if r["name"] in want]
 call("POST", f"/ao/users/{sa}/role-mappings/clients/{rm}", roles)
+# Keycloak 26.8's Admin REST API takes only tokens whose audience is the admin API (the
+# client scope kc-admin-api, a default scope of admin-cli): the management client gets it
+kc_admin = [x["id"] for x in call("GET", "/ao/client-scopes") if x["name"] == "kc-admin-api"]
+if kc_admin:
+    call("PUT", f"/ao/clients/{mid}/default-client-scopes/{kc_admin[0]}")
 
 # AO's SAML service provider (Keycloak as the SAML identity provider)
 sp = "http://127.0.0.1:8975/saml"

@@ -1,0 +1,34 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idnt-login-saml 1  "aoex-idnt-login-saml " 
+.SH NAME
+aoex\-idnt\-login\-saml \- Log in at the estate\*(Aqs SAML provider: an AuthnRequest (HTTP\-Redirect) — idnt listens on the loopback assertion consumer address for the browser\*(Aqs POST, checks the response and shows the principal
+.SH SYNOPSIS
+\fBaoex\-idnt\-login\-saml\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-json\fR] [\fB\-\-force\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Log in at the estate\*(Aqs SAML provider: an AuthnRequest (HTTP\-Redirect) — idnt listens on the loopback assertion consumer address for the browser\*(Aqs POST, checks the response and shows the principal
+.SH OPTIONS
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idnt\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-min\fR \fI<LEVEL>\fR
+The least level the login must prove — a step\-up asks the provider for it in its words (empty = none asked)
+.TP
+\fB\-\-max\-age\fR \fI<AGE>\fR
+The longest time since the authentication (`15m`; empty = none asked)
+.TP
+\fB\-\-timeout\fR \fI<SECONDS>\fR [default: 300]
+How long to wait for the browser or the approval, in seconds
+.TP
+\fB\-\-url\-file\fR \fI<FILE>\fR
+Also write the address to open to this file (0600; empty = only on standard error)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-\-force\fR
+A fresh login even when the provider has a session (ForceAuthn)
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

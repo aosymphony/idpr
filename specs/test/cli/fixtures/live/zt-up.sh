@@ -26,7 +26,7 @@ podman run -d --rm --name "$pg" --network host --timeout "${ZT_TTL:-1800}" -e PO
   "$pimg" -c listen_addresses=127.0.0.1 > /dev/null
 for _ in $(seq 1 60); do podman exec "$pg" pg_isready -h 127.0.0.1 -p "$pport" > /dev/null 2>&1 && break; sleep 1; done
 # the PAT file is written by ZITADEL (uid 1000 in the image) into a directory it may write
-podman run -d --rm --name "$zt" --network host --timeout "${ZT_TTL:-1800}" -v "$dir/pat:/pat:Z" \
+podman run -d --name "$zt" --network host --timeout "${ZT_TTL:-1800}" -v "$dir/pat:/pat:Z" \
   -e ZITADEL_DATABASE_POSTGRES_HOST=127.0.0.1 -e ZITADEL_DATABASE_POSTGRES_PORT="$pport" -e ZITADEL_DATABASE_POSTGRES_DATABASE=zitadel \
   -e ZITADEL_DATABASE_POSTGRES_USER_USERNAME=zitadel -e ZITADEL_DATABASE_POSTGRES_USER_PASSWORD="$(cat "$dir/pg.pw")" -e ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE=disable \
   -e ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME=postgres -e ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD="$(cat "$dir/pg.pw")" -e ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE=disable \
@@ -42,6 +42,10 @@ for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-config
 curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "ZITADEL did not come up at $url"; podman logs --tail 20 "$zt" 2>&1 | tail -8; exit 1; }
 test -s "$dir/pat/manage.pat" || { echo "ZITADEL wrote no PAT"; exit 1; }
 cp "$dir/pat/manage.pat" "$dir/manage.pat"; chmod 600 "$dir/manage.pat"
+# the management API answers some seconds after the discovery document
+for _ in $(seq 1 60); do
+  [ "$(curl -s -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(cat "$dir/manage.pat")" "$url/management/v1/orgs/me")" = 200 ] && break; sleep 2
+done
 cat > "$dir/env" <<ENV
 ZT_URL=$url
 ZT_CTRS="$zt $pg"

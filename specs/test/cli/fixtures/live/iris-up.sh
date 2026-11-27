@@ -2,7 +2,7 @@
 # iris-up.sh DIR — iris (op/iris, AO's fork of Rauthy) for idnt's live scenarios: the
 # `rauthy` binary built from op/iris (RAUTHY_BIN, else `rauthy` on PATH, else the
 # checkout's target/{release,debug}/rauthy), a single node with its embedded Hiqlite
-# store under DIR, plain http on a free loopback port. Bootstrapped from DIR/bootstrap
+# store under DIR, plain http on an acquired loopback port. Bootstrapped from DIR/bootstrap
 # (written here): AO's command-line client `ao-cli` (public: the device grant and the
 # code with PKCE to the loopback), the roles and groups AO maps, the user anna
 # (ao-users). Writes DIR/env (IRIS_URL, IRIS_PID). Exit 77 (SKIP) without the binary.
@@ -17,8 +17,9 @@ fi
 mkdir -p "$dir/bootstrap" "$dir/data"; chmod 700 "$dir"
 secret() { od -An -tx1 -N 16 /dev/urandom | tr -d ' \n'; }
 secret > "$dir/anna.pw"; secret > "$dir/admin.pw"; chmod 600 "$dir"/*.pw
-free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
-port=$(free); raft=$(free); api=$(free)
+# ports for programs that take no port 0: acquired (free, below the kernel's ephemeral range, claimed)
+ports=$(aoex util acquire port --count 3) || exit 1
+read -r port raft api <<<"$ports"
 redirect="${IRIS_CLI_REDIRECT:-http://127.0.0.1:8975/callback}"
 python3 - "$dir" "$redirect" <<'PY'
 import json, sys

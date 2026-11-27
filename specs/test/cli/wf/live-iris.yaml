@@ -30,7 +30,7 @@ tasks:
 - name: provision-iris
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
-    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
+    port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
     IRIS_CLI_REDIRECT="http://127.0.0.1:$port/callback" bash "${FIXTURES}/live/iris-up.sh" "${WORK}/iris" > "${WORK}/iris-up.out" 2>&1; rc=$?;
     if [ "$rc" -eq 77 ]; then cat "${WORK}/iris-up.out"; exit 77; fi; test "$rc" -eq 0 || { tail -20 "${WORK}/iris-up.out"; exit 1; };
     url=$(sed -n 's/^IRIS_URL=//p' "${WORK}/iris/env");

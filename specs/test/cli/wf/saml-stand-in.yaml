@@ -34,7 +34,7 @@ tasks:
     command -v xmlsec1 > /dev/null || { echo 'SKIP: xmlsec1 missing (the stand-in signs with it)'; exit 77; };
     set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
     python3 "${FIXTURES}/saml-idp-stand-in.py" keygen "${WORK}/idp"; python3 "${FIXTURES}/saml-idp-stand-in.py" keygen "${WORK}/other";
-    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
+    port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
     printf 'saml:\n  sp_entity_id: http://127.0.0.1:%s/saml\n  acs_url: http://127.0.0.1:%s/saml/acs\n  idp_entity_id: https://idp.example/saml\n  idp_sso_url: https://idp.example/saml/sso\n  idp_cert_files: [%s]\n' "$port" "$port" "${WORK}/idp/cert.pem" > "${AO_HOME}/config/idnt/idnt.yaml"
 - name: the-sp-metadata
   depends_on: [a-stand-in-idp-and-the-sp]

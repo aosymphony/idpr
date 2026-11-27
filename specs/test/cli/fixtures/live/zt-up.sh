@@ -19,8 +19,9 @@ for f in pg zadmin anna; do secret > "$dir/$f.pw"; done
 # exactly 32 bytes (ZITADEL refuses any other length)
 head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$dir/masterkey"
 chmod 600 "$dir"/*.pw "$dir/masterkey"
-free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
-pport=$(free); zport=$(free)
+# ports for programs that take no port 0: acquired (free, below the kernel's ephemeral range, claimed)
+ports=$(aoex util acquire port --count 2) || exit 1
+read -r pport zport <<<"$ports"
 tag="$(printf %s "$dir" | md5sum | cut -c1-10)"; pg="idnt-live-ztpg-$tag"; zt="idnt-live-zt-$tag"
 podman rm -f -v "$pg" "$zt" > /dev/null 2>&1 || true
 podman run -d --rm --name "$pg" --network host --timeout "${ZT_TTL:-1800}" -e POSTGRES_PASSWORD="$(cat "$dir/pg.pw")" -e PGPORT="$pport" \

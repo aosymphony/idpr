@@ -28,8 +28,8 @@ readme       = "README.md"
 idnt-core    = { path = "lib/core" }
 idnt-oidc    = { path = "lib/oidc" }
 idnt-user    = { path = "lib/user" }
-command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.17", features = ["clap-bridge"] }
-user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.1.17" }
+command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.18", features = ["clap-bridge"] }
+user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.1.18" }
 async-trait  = "0.1"
 axum         = "0.7"
 clap         = { version = "4", features = ["derive", "env", "string"] }
@@ -39,7 +39,7 @@ regex        = "1"
 # TLS is always a preconfigured rustls config on THE AO TLS provider
 # (fndn-tls: aws-lc-rs, hybrid post-quantum key exchange X25519MLKEM768 first, ML-DSA)
 reqwest      = { version = "0.12", default-features = false, features = ["json", "rustls-tls-no-provider"] }
-fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.17" }
+fndn-tls     = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.18" }
 rustls-pki-types = { version = "1.9", features = ["std"] }
 serde        = { version = "1", features = ["derive"] }
 serde_json   = "1"

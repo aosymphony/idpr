@@ -55,7 +55,7 @@ tasks:
     grep -Eq '^proj.read +aal2' "${WORK}/raised.txt";
     printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idnt/idnt.yaml";
     rc=0; aoex idnt list requirements 2> "${WORK}/lowered.err" || rc=$?;
-    test "$rc" -eq 1 && grep -q 'only raise' "${WORK}/lowered.err";
+    test "$rc" -eq 1 && grep -q 'only raise' "${WORK}/lowered.err" || exit 1;
     rm -f "${AO_HOME}/config/idnt/idnt.yaml"
 - name: the-manifest
   depends_on: [requirements-raised-never-lowered]

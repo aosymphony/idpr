@@ -24,6 +24,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
 tier: single-fake

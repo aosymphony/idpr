@@ -22,6 +22,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
+    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
@@ -44,7 +45,7 @@ tasks:
     printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  scopes: [openid, deny]\n' > "${AO_HOME}/config/idnt/idnt.yaml";
     rc=0; aoex idnt login device --timeout 20 > "${WORK}/deny.out" 2> "${WORK}/deny.err" || rc=$?;
     cp "${WORK}/idnt.yaml.keep" "${AO_HOME}/config/idnt/idnt.yaml";
-    test "$rc" -eq 1 && grep -q 'refused at the provider (access_denied)' "${WORK}/deny.err" && test ! -e "${HOME}/.ao/idnt/op.json"
+    test "$rc" -eq 1 && grep -q 'refused at the provider (access_denied)' "${WORK}/deny.err" && test ! -e "${AO_IDNT_TOKEN_DIR}/op.json"
 - name: the-device-login
   depends_on: [a-refused-device-login]
   command: >-
@@ -52,7 +53,7 @@ tasks:
     && grep -q 'WDJB-MJHT' "${WORK}/device.err" && grep -q 'user_code=WDJB-MJHT' "${WORK}/device.url"
     && grep -q '^account *anna (first login' "${WORK}/device.out" && grep -q '^groups *ao-users' "${WORK}/device.out"
     && grep -q '^assurance aal2' "${WORK}/device.out" && grep -q '^flow *device authorization (RFC 8628)' "${WORK}/device.out"
-    && test "$(stat -c %a "${HOME}/.ao/idnt/op.json")" = 600 && test "$(stat -c %a "${HOME}/.ao/idnt")" = 700
+    && test "$(stat -c %a "${AO_IDNT_TOKEN_DIR}/op.json")" = 600 && test "$(stat -c %a "${AO_IDNT_TOKEN_DIR}")" = 700
     && ! grep -q 'eyJ' "${WORK}/device.out" "${WORK}/device.err"
 - name: the-kept-token-is-the-caller
   depends_on: [the-device-login]
@@ -69,7 +70,7 @@ tasks:
   depends_on: [the-kept-token-is-the-caller]
   command: >-
     aoex idnt logout > "${WORK}/logout.out" && grep -q '^logged out of op' "${WORK}/logout.out"
-    && test ! -e "${HOME}/.ao/idnt/op.json"
+    && test ! -e "${AO_IDNT_TOKEN_DIR}/op.json"
     && { rc=0; aoex idnt show principal --cached 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'no kept token of .op.' "${WORK}/gone.err"
 - name: the-code-login
@@ -82,7 +83,7 @@ tasks:
     && grep -q 'the login is complete' "${WORK}/browser.html"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
     && grep -q 'code_challenge_method=S256' "${WORK}/code.url" && grep -q '"nonce"' "${WORK}/op/last-authorize.json"
-    && test -e "${HOME}/.ao/idnt/op.json"
+    && test -e "${AO_IDNT_TOKEN_DIR}/op.json"
 - name: a-step-up-the-provider-does-not-meet
   depends_on: [the-code-login]
   command: >-

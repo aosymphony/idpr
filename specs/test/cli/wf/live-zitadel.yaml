@@ -34,7 +34,7 @@ tasks:
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
     ZT_TTL=900 bash "${FIXTURES}/live/zt-up.sh" "${WORK}/zt" > "${WORK}/zt-up.out" 2>&1; rc=$?;
-    test "$rc" -eq 77 && { cat "${WORK}/zt-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/zt-up.out"; exit 1; };
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/zt-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/zt-up.out"; exit 1; };
     url=$(sed -n 's/^ZT_URL=//p' "${WORK}/zt/env"); port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
     printf 'providers:\n  - name: zt\n    kind: zitadel\n    issuer: %s\n    client_id: pending\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
     printf 'provider: zt\napp:\n  realm: ao\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\n  cli_redirects: ["http://127.0.0.1:%s/callback"]\nmanage:\n  token_file: %s\n  org_id: "%s"\n' "$port" "${WORK}/zt/manage.pat" "$(cat "${WORK}/zt/org")" > "${AO_HOME}/config/idnt/idnt.yaml";
@@ -81,7 +81,7 @@ tasks:
     && wait "$(cat "${WORK}/device.pid")"
     && grep -q '^account *anna' "${WORK}/device.out" && grep -q '^roles *ao-viewer' "${WORK}/device.out" && grep -q '^assurance aal1' "${WORK}/device.out"
     && { aoex idnt login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; }
-    && for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
+    || exit 1; for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/code.url")" --user anna --password-file "${WORK}/zt/anna.login" --stop-at "http://127.0.0.1:$port/callback" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^roles *ao-viewer' "${WORK}/code.out"

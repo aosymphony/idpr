@@ -33,7 +33,7 @@ tasks:
     podman image exists "${TOFU_IMAGE}" 2> /dev/null || { echo "SKIP: image ${TOFU_IMAGE} missing (podman pull ${TOFU_IMAGE})"; exit 77; };
     mkdir -p "${WORK}/tf" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
     KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    test "$rc" -eq 77 && { cat "${WORK}/kc-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
     python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" realm ao-tf && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" tf-client
     && url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env")
     && printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao-tf\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml"
@@ -44,7 +44,7 @@ tasks:
     aoex idnt render manifest --realm ao-tf --cli-client ao-cli --redirect http://127.0.0.1:8975/callback --format terraform --out "${WORK}/tf/main.tf"
     && url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
     podman run --rm --network host -v "${WORK}/tf:/w:Z" -w /w "${TOFU_IMAGE}" init -input=false -no-color > "${WORK}/init.out" 2>&1
-    || { grep -qiE 'registry|could not|connection|timeout|resolve' "${WORK}/init.out" && { echo 'SKIP: the provider registry could not be reached'; tail -3 "${WORK}/init.out"; exit 77; }; cat "${WORK}/init.out"; exit 1; };
+    || { if grep -qiE 'registry|could not|connection|timeout|resolve' "${WORK}/init.out"; then echo 'SKIP: the provider registry could not be reached'; tail -3 "${WORK}/init.out"; exit 77; fi; cat "${WORK}/init.out"; exit 1; };
     podman run --rm --network host -v "${WORK}/tf:/w:Z" -w /w "${TOFU_IMAGE}" validate -no-color > "${WORK}/validate.out" 2>&1
     && grep -q 'Success' "${WORK}/validate.out"
     && podman run --rm --network host -v "${WORK}/tf:/w:Z" -w /w -e TF_VAR_keycloak_client_secret="$(cat "${WORK}/kc/tf.pw")"

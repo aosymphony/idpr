@@ -30,7 +30,7 @@ tasks:
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
     KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    test "$rc" -eq 77 && { cat "${WORK}/kc-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
     printf 'saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: %s\n' "${WORK}/kc/saml-idp-metadata.xml" > "${AO_HOME}/config/idnt/idnt.yaml"
 - name: login-saml
   depends_on: [provision-keycloak]

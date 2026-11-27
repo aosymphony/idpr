@@ -33,7 +33,7 @@ tasks:
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
     KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    test "$rc" -eq 77 && { cat "${WORK}/kc-up.out"; exit 77; }; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
     url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
     port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
@@ -71,7 +71,7 @@ tasks:
   command: >-
     { aoex idnt login code --min aal3 --timeout 60 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
     for i in $(seq 100); do test -s "${WORK}/up.url" && break; sleep 0.1; done;
-    grep -q 'acr_values=urn%3Aao%3Aacr%3Aaal3' "${WORK}/up.url";
+    grep -q 'acr_values=urn%3Aao%3Aacr%3Aaal3' "${WORK}/up.url" || exit 1;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/up.url")" --user anna --password-file "${WORK}/kc/anna.pw" --stop-at "http://127.0.0.1:$(cat "${WORK}/port")/callback" --deliver > "${WORK}/walk3.out" 2>&1;
     rc=0; wait "$(cat "${WORK}/up.pid")" || rc=$?;
     test "$rc" -eq 1 && grep -q 'came back short: aal3 asked, aal1 proven (acr urn:ao:acr:aal1' "${WORK}/up.err"

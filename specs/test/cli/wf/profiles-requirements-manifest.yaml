@@ -35,10 +35,10 @@ tasks:
     set -e;
     aoex idnt list profiles > "${WORK}/profiles.txt";
     grep -Eq '^keycloak +yes +manifest \(yaml, terraform\), diff, apply' "${WORK}/profiles.txt";
-    grep -Eq '^entra +yes' "${WORK}/profiles.txt" && grep -Eq '^saml +yes' "${WORK}/profiles.txt";
+    grep -Eq '^entra +yes' "${WORK}/profiles.txt"; grep -Eq '^saml +yes' "${WORK}/profiles.txt";
     test "$(grep -Ec ' +no +' "${WORK}/profiles.txt")" -eq 0;
     aoex idnt show profile zitadel > "${WORK}/zt.txt";
-    grep -q 'urn:zitadel:iam:org:project:roles' "${WORK}/zt.txt" && grep -q 'PromptLogin' "${WORK}/zt.txt";
+    grep -q 'urn:zitadel:iam:org:project:roles' "${WORK}/zt.txt"; grep -q 'PromptLogin' "${WORK}/zt.txt";
     aoex idnt show profile keycloak > "${WORK}/kc.txt";
     grep -q 'realm_access.roles' "${WORK}/kc.txt";
     grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt";
@@ -68,11 +68,11 @@ tasks:
     grep -q '^- ao-platform-admin$' "${WORK}/manifest.yaml";
     grep -q 'the group ao-platform-admin holds the platform' "${WORK}/manifest.yaml";
     aoex idnt render manifest --format terraform --cli-client ao-cli --redirect 'https://ao.example.org/*' --out "${WORK}/ao.tf";
-    grep -q 'source  = "keycloak/keycloak"' "${WORK}/ao.tf" && grep -q 'resource "keycloak_openid_client" "client_ao_cli"' "${WORK}/ao.tf";
+    grep -q 'source  = "keycloak/keycloak"' "${WORK}/ao.tf"; grep -q 'resource "keycloak_openid_client" "client_ao_cli"' "${WORK}/ao.tf";
     grep -q 'oauth2_device_authorization_grant_enabled = true' "${WORK}/ao.tf";
     aoex idnt render manifest --profile zitadel --format terraform --cli-client ao-cli > "${WORK}/zt.tf";
     grep -q 'resource "zitadel_application_oidc" "app_ao_cli"' "${WORK}/zt.tf";
     for p in iris entra generic-oidc saml; do aoex idnt render manifest --profile "$p" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; done;
     rc=0; aoex idnt render manifest --profile entra --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
-    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1 && grep -q 'no provider in the identity file' "${WORK}/diff.err";
+    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1; grep -q 'no provider in the identity file' "${WORK}/diff.err";
     rc=0; aoex idnt apply manifest 2> "${WORK}/apply.err" || rc=$?; test "$rc" -eq 1

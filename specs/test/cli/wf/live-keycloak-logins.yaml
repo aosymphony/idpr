@@ -35,7 +35,7 @@ tasks:
     KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
     if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
     url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
-    port=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'); echo "$port" > "${WORK}/port";
+    port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
     printf 'provider: kc\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idnt-manage\n  client_secret_file: %s\n' "$port" "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idnt/idnt.yaml";
     printf 'production: false\n' > "${AO_HOME}/config/requirements.yaml";

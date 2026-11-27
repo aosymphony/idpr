@@ -12,16 +12,16 @@ Log in with a browser: the authorization code with PKCE to the loopback redirect
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider (default: idnt\*(Aqs configured provider, else the only one)
 .TP
-\fB\-\-min\fR \fI<LEVEL>\fR
+\fB\-\-min\fR \fI<MIN_LEVEL>\fR
 The least level the login must prove — a step\-up asks the provider for it in its words (empty = none asked)
 .TP
-\fB\-\-max\-age\fR \fI<AGE>\fR
+\fB\-\-max\-age\fR \fI<MAX_AGE>\fR
 The longest time since the authentication (`15m`; empty = none asked)
 .TP
-\fB\-\-timeout\fR \fI<SECONDS>\fR [default: 300]
+\fB\-\-timeout\fR \fI<TIMEOUT>\fR [default: 300]
 How long to wait for the browser or the approval, in seconds
 .TP
-\fB\-\-url\-file\fR \fI<FILE>\fR
+\fB\-\-url\-file\fR \fI<URL_FILE>\fR
 Also write the address to open to this file (0600; empty = only on standard error)
 .TP
 \fB\-\-json\fR

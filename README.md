@@ -50,7 +50,7 @@ aoex idnt show config [--json]
 
 ## Examples
 
-- `specs/example/wf/` holds 18 runnable examples: tokens and the principal per provider shape (Keycloak, Entra-style, generic OIDC), the token rules' refusals, assurance and step-up, the requirements, the profiles, the configuration, the manifest, the policies.
+- `specs/example/wf/` holds 20 runnable examples: tokens and the principal per provider shape (Keycloak, Entra-style, generic OIDC), the token rules' refusals, assurance and step-up, the requirements, the profiles, the configuration, the manifest of every kind with Terraform, the device login and logout, the policies.
 - Each runs in its own sandbox against a stand-in provider on `127.0.0.1` with a key and tokens made for the run: `scripts/aoex.sh idnt example all` (one: `scripts/aoex.sh idnt example check-token-negative-cases`).
 - What each shows: [specs/example/README.md](specs/example/README.md).
 

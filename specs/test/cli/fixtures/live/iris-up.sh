@@ -15,7 +15,7 @@ if [ -z "$bin" ]; then
 fi
 [ -n "$bin" ] && [ -x "$bin" ] || { echo "SKIP: no rauthy binary (build op/iris: cargo build -p rauthy; or RAUTHY_BIN=…)"; exit 77; }
 mkdir -p "$dir/bootstrap" "$dir/data"; chmod 700 "$dir"
-secret() { head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 32; }
+secret() { od -An -tx1 -N 16 /dev/urandom | tr -d ' \n'; }
 secret > "$dir/anna.pw"; secret > "$dir/admin.pw"; chmod 600 "$dir"/*.pw
 free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 port=$(free); raft=$(free); api=$(free)

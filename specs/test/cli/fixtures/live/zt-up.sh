@@ -16,7 +16,8 @@ avail=$(awk '/MemAvailable/{print int($2/1048576)}' /proc/meminfo)
 mkdir -p "$dir/pat"; chmod 700 "$dir"; chmod 777 "$dir/pat"
 secret() { head -c 18 /dev/urandom | base64 | tr -d '/+='; }
 for f in pg zadmin anna; do secret > "$dir/$f.pw"; done
-head -c 24 /dev/urandom | base64 | tr -d '/+=' | head -c 32 > "$dir/masterkey"
+# exactly 32 bytes (ZITADEL refuses any other length)
+head -c 16 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$dir/masterkey"
 chmod 600 "$dir"/*.pw "$dir/masterkey"
 free() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 pport=$(free); zport=$(free)
@@ -38,7 +39,8 @@ podman run -d --name "$zt" --network host --timeout "${ZT_TTL:-1800}" -v "$dir/p
   -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE=2030-01-01T00:00:00Z -e ZITADEL_FIRSTINSTANCE_PATPATH=/pat/manage.pat \
   "$zimg" start-from-init --masterkey "$(cat "$dir/masterkey")" --tlsMode disabled > /dev/null
 url="http://localhost:$zport"
-for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && test -s "$dir/pat/manage.pat" && break; sleep 2; done
+for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && test -s "$dir/pat/manage.pat" && break
+  podman container exists "$zt" && [ "$(podman inspect -f '{{.State.Running}}' "$zt")" = true ] || break; sleep 2; done
 curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "ZITADEL did not come up at $url"; podman logs --tail 20 "$zt" 2>&1 | tail -8; exit 1; }
 test -s "$dir/pat/manage.pat" || { echo "ZITADEL wrote no PAT"; exit 1; }
 cp "$dir/pat/manage.pat" "$dir/manage.pat"; chmod 600 "$dir/manage.pat"

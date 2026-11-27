@@ -20,13 +20,13 @@ The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt\*(Aq
 \fB\-\-client\fR \fI<CLIENT>\fR
 The GUIs\*(Aq login client (default: idnt\*(Aqs `app.client`, else the provider\*(Aqs client id, else ao\-fleet)
 .TP
-\fB\-\-redirect\fR \fI<URI>\fR
+\fB\-\-redirect\fR \fI<REDIRECT>\fR
 A redirect address of the login client (repeatable; none given: idnt\*(Aqs `app.redirects`)
 .TP
-\fB\-\-cli\-client\fR \fI<CLIENT>\fR
+\fB\-\-cli\-client\fR \fI<CLI_CLIENT>\fR
 The command line\*(Aqs client — public, the device grant and a loopback redirect (default: idnt\*(Aqs `app.cli_client`; empty = none)
 .TP
-\fB\-\-cli\-redirect\fR \fI<URI>\fR
+\fB\-\-cli\-redirect\fR \fI<CLI_REDIRECT>\fR
 A loopback redirect of the command line\*(Aqs client (repeatable; none given: idnt\*(Aqs `app.cli_redirects`, else http://127.0.0.1:8975/callback)
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR

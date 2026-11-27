@@ -256,10 +256,10 @@ enum CheckCmd {
     #[command(name = "assertion")]
     Assertion {
         /// The SAMLResponse (base64, as the HTTP-POST form carries it, or the XML; `-`: standard input).
-        #[arg(long, value_name = "FILE")]
+        #[arg(long, value_name = "RESPONSE_FILE")]
         response_file: PathBuf,
         /// The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited).
-        #[arg(long, value_name = "ID")]
+        #[arg(long, value_name = "REQUEST_ID")]
         request_id: Option<String>,
         /// Accept a response that answers no request (IdP-initiated).
         #[arg(long)]
@@ -277,16 +277,16 @@ struct LoginFlags {
     #[arg(long, value_name = "PROVIDER")]
     provider: Option<String>,
     /// The least level the login must prove — a step-up asks the provider for it in its words (empty = none asked).
-    #[arg(long, value_name = "LEVEL")]
+    #[arg(long, value_name = "MIN_LEVEL")]
     min: Option<String>,
     /// The longest time since the authentication (`15m`; empty = none asked).
-    #[arg(long, value_name = "AGE")]
+    #[arg(long, value_name = "MAX_AGE")]
     max_age: Option<String>,
     /// How long to wait for the browser or the approval, in seconds.
-    #[arg(long, value_name = "SECONDS", default_value_t = 300)]
+    #[arg(long, value_name = "TIMEOUT", default_value_t = 300)]
     timeout: u64,
     /// Also write the address to open to this file (0600; empty = only on standard error).
-    #[arg(long, value_name = "FILE")]
+    #[arg(long, value_name = "URL_FILE")]
     url_file: Option<PathBuf>,
     /// As JSON.
     #[arg(long)]
@@ -338,7 +338,7 @@ enum ApplyCmd {
         #[command(flatten)]
         app: manage::AppFlags,
         /// Show what would change and change nothing (`--dry-run false` applies).
-        #[arg(long, value_name = "BOOL", num_args = 0..=1, default_value = "true", default_missing_value = "true", action = clap::ArgAction::Set)]
+        #[arg(long, value_name = "DRY_RUN", num_args = 0..=1, default_value = "true", default_missing_value = "true", action = clap::ArgAction::Set)]
         dry_run: String,
         /// As JSON.
         #[arg(long)]

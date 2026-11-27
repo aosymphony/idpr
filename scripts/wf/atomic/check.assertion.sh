@@ -5,18 +5,18 @@
 # issuer, the destination, the audience, the time window, the bearer
 # confirmation, a first use — then the principal
 # 1 step(s).
-# Required (export as environment variables): FILE
+# Required (export as environment variables): RESPONSE_FILE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --id, --unsolicited, --json, --time-limit, --memory-limit
+# --request-id, --unsolicited, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
 
-: "${FILE:?required — set the FILE environment variable}"
+: "${RESPONSE_FILE:?required — set the RESPONSE_FILE environment variable}"
 
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
-ID="${ID:-}"
+REQUEST_ID="${REQUEST_ID:-}"
 UNSOLICITED="${UNSOLICITED:-false}"
 JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
@@ -26,7 +26,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
-    --id) ID="$2"; shift 2 ;;
+    --request-id) REQUEST_ID="$2"; shift 2 ;;
     --unsolicited) UNSOLICITED="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: assertion"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check assertion --response-file "${FILE}" --request-id "${ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
 
 log "check assertion complete."

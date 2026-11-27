@@ -5,8 +5,8 @@
 # browser back; the principal is shown and the token kept for --cached
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --provider, --level, --age, --timeout, --file, --json, --time-limit,
-# --memory-limit
+# --provider, --min-level, --max-age, --timeout, --url-file, --json,
+# --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -14,10 +14,10 @@ set -euo pipefail
 WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
 PROVIDER="${PROVIDER:-}"
-LEVEL="${LEVEL:-}"
-AGE="${AGE:-}"
+MIN_LEVEL="${MIN_LEVEL:-}"
+MAX_AGE="${MAX_AGE:-}"
 TIMEOUT="${TIMEOUT:-300}"
-FILE="${FILE:-}"
+URL_FILE="${URL_FILE:-}"
 JSON="${JSON:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
@@ -27,10 +27,10 @@ while [ $# -gt 0 ]; do
     --workflow) WORKFLOW="$2"; shift 2 ;;
     --workload) WORKLOAD="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
-    --level) LEVEL="$2"; shift 2 ;;
-    --age) AGE="$2"; shift 2 ;;
+    --min-level) MIN_LEVEL="$2"; shift 2 ;;
+    --max-age) MAX_AGE="$2"; shift 2 ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
-    --file) FILE="$2"; shift 2 ;;
+    --url-file) URL_FILE="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
@@ -42,6 +42,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: code"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt login code --provider "${PROVIDER}" --min "${LEVEL}" --max-age "${AGE}" --timeout "${TIMEOUT}" --url-file "${FILE}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt login code --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
 
 log "login code complete."

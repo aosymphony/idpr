@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in OpenID Connect provider for idnt's CLI scenarios — never a real one.
+"""A stand-in OpenID Connect provider for idnt's examples and CLI scenarios — never a real one.
 
 The examples' stand-in (specs/example/fixtures) plus the logins: `serve`
 also answers the authorization address (the person approves at once: the

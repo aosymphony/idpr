@@ -69,7 +69,7 @@ commands:
               A redirect address of the login client (repeatable; none
               given: idnt's `app.redirects`)
             type: string
-            value: URI
+            value: REDIRECT
             repeatable: true
           cli-client:
             help: |-
@@ -77,14 +77,14 @@ commands:
               and a loopback redirect (default: idnt's
               `app.cli_client`; empty = none)
             type: string
-            value: CLIENT
+            value: CLI_CLIENT
           cli-redirect:
             help: |-
               A loopback redirect of the command line's client
               (repeatable; none given: idnt's `app.cli_redirects`,
               else http://127.0.0.1:8975/callback)
             type: string
-            value: URI
+            value: CLI_REDIRECT
             repeatable: true
           provider:
             help: |-
@@ -97,7 +97,7 @@ commands:
               Show what would change and change nothing (`--dry-run
               false` applies)
             type: string
-            value: BOOL
+            value: DRY_RUN
             default: 'true'
           json:
             help: |-
@@ -134,14 +134,14 @@ commands:
               The SAMLResponse (base64, as the HTTP-POST form carries
               it, or the XML; `-`: standard input)
             type: path
-            value: FILE
+            value: RESPONSE_FILE
             required: true
           request-id:
             help: |-
               The id of the AuthnRequest it answers (empty = none: an
               IdP-initiated response, refused unless --unsolicited)
             type: string
-            value: ID
+            value: REQUEST_ID
           unsolicited:
             help: |-
               Accept a response that answers no request
@@ -324,7 +324,7 @@ commands:
               A redirect address of the login client (repeatable; none
               given: idnt's `app.redirects`)
             type: string
-            value: URI
+            value: REDIRECT
             repeatable: true
           cli-client:
             help: |-
@@ -332,14 +332,14 @@ commands:
               and a loopback redirect (default: idnt's
               `app.cli_client`; empty = none)
             type: string
-            value: CLIENT
+            value: CLI_CLIENT
           cli-redirect:
             help: |-
               A loopback redirect of the command line's client
               (repeatable; none given: idnt's `app.cli_redirects`,
               else http://127.0.0.1:8975/callback)
             type: string
-            value: URI
+            value: CLI_REDIRECT
             repeatable: true
           provider:
             help: |-
@@ -484,26 +484,26 @@ commands:
               The least level the login must prove — a step-up asks
               the provider for it in its words (empty = none asked)
             type: string
-            value: LEVEL
+            value: MIN_LEVEL
           max-age:
             help: |-
               The longest time since the authentication (`15m`; empty
               = none asked)
             type: string
-            value: AGE
+            value: MAX_AGE
           timeout:
             help: |-
               How long to wait for the browser or the approval, in
               seconds
             type: uint
-            value: SECONDS
+            value: TIMEOUT
             default: '300'
           url-file:
             help: |-
               Also write the address to open to this file (0600; empty
               = only on standard error)
             type: path
-            value: FILE
+            value: URL_FILE
           json:
             help: |-
               As JSON
@@ -527,26 +527,26 @@ commands:
               The least level the login must prove — a step-up asks
               the provider for it in its words (empty = none asked)
             type: string
-            value: LEVEL
+            value: MIN_LEVEL
           max-age:
             help: |-
               The longest time since the authentication (`15m`; empty
               = none asked)
             type: string
-            value: AGE
+            value: MAX_AGE
           timeout:
             help: |-
               How long to wait for the browser or the approval, in
               seconds
             type: uint
-            value: SECONDS
+            value: TIMEOUT
             default: '300'
           url-file:
             help: |-
               Also write the address to open to this file (0600; empty
               = only on standard error)
             type: path
-            value: FILE
+            value: URL_FILE
           json:
             help: |-
               As JSON
@@ -572,26 +572,26 @@ commands:
               The least level the login must prove — a step-up asks
               the provider for it in its words (empty = none asked)
             type: string
-            value: LEVEL
+            value: MIN_LEVEL
           max-age:
             help: |-
               The longest time since the authentication (`15m`; empty
               = none asked)
             type: string
-            value: AGE
+            value: MAX_AGE
           timeout:
             help: |-
               How long to wait for the browser or the approval, in
               seconds
             type: uint
-            value: SECONDS
+            value: TIMEOUT
             default: '300'
           url-file:
             help: |-
               Also write the address to open to this file (0600; empty
               = only on standard error)
             type: path
-            value: FILE
+            value: URL_FILE
           json:
             help: |-
               As JSON
@@ -652,7 +652,7 @@ commands:
               A redirect address of the login client (repeatable; none
               given: idnt's `app.redirects`)
             type: string
-            value: URI
+            value: REDIRECT
             repeatable: true
           cli-client:
             help: |-
@@ -660,14 +660,14 @@ commands:
               and a loopback redirect (default: idnt's
               `app.cli_client`; empty = none)
             type: string
-            value: CLIENT
+            value: CLI_CLIENT
           cli-redirect:
             help: |-
               A loopback redirect of the command line's client
               (repeatable; none given: idnt's `app.cli_redirects`,
               else http://127.0.0.1:8975/callback)
             type: string
-            value: URI
+            value: CLI_REDIRECT
             repeatable: true
           provider:
             help: |-

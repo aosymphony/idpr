@@ -1,0 +1,56 @@
+# AO example workflow — the example IS this file.
+# Run it with: scripts/aoex.sh idnt example login-device
+#
+# THE COMMAND LINE LOGS IN ON ANOTHER DEVICE (the device grant, RFC 8628, with
+# PKCE): idnt asks the provider for a code, prints it with the address to open,
+# and polls; here the provider is a stand-in on 127.0.0.1
+# (fixtures/oidc-stand-in.py) whose person approves at the second poll. The
+# principal is shown, the provider's token kept 0600 for the caller —
+# `show principal --cached` reads it — and `logout` drops it.
+
+name: login-device
+kind: atomic
+group: execute
+card: login device
+description: |-
+  A device login at a stand-in provider: the code and the address, the approval, the principal, the kept token read by show principal --cached, logout.
+runner: shell
+variables:
+  PROVIDER: 'op'                    # --provider: the identity file's provider
+  TIMEOUT: '30'                     # --timeout: seconds to wait for the approval
+  URL_FILE: '${WORK}/device.url'    # --url-file: the address to open, also to a file
+  WORK: ''                          # the run's scratch (bound by the sandbox)
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    printf '%s' '{"sub":"0b6e-alice","preferred_username":"alice","groups":["ao-users"],"amr":["pwd","otp"],"aud":"ao-fleet"}' > "${WORK}/op/person.json";
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(cat "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n' > "${AO_HOME}/config/idnt/idnt.yaml"
+- name: login-device
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idnt login device --provider "${PROVIDER}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" > "${WORK}/login.txt"
+    && cat "${WORK}/login.txt" && grep -q '^account *alice' "${WORK}/login.txt"
+- name: the-kept-token-then-logout
+  depends_on: [login-device]
+  command: >-
+    aoex idnt show principal --cached > "${WORK}/p.txt" && head -3 "${WORK}/p.txt"
+    && aoex idnt logout --provider "${PROVIDER}"
+- name: stop-the-stand-in
+  depends_on: [the-kept-token-then-logout]
+  command: >-
+    kill "$(cat "${WORK}/op/pid")" 2> /dev/null || true

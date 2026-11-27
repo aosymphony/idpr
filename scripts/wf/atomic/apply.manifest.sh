@@ -5,8 +5,9 @@
 # never touch anything outside AO's footprint (Keycloak, ZITADEL)
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --profile, --realm, --client-arg, --redirect, --client, --uri,
-# --provider, --dry-run, --json, --time-limit, --memory-limit
+# --profile, --realm, --client, --redirect, --cli-client, --cli-
+# redirect, --provider, --dry-run, --json, --time-limit, --memory-
+# limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -15,10 +16,10 @@ WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
 PROFILE="${PROFILE:-}"
 REALM="${REALM:-}"
-CLIENT_ARG="${CLIENT_ARG:-}"
-REDIRECT="${REDIRECT:-}"
 CLIENT="${CLIENT:-}"
-URI="${URI:-}"
+REDIRECT="${REDIRECT:-}"
+CLI_CLIENT="${CLI_CLIENT:-}"
+CLI_REDIRECT="${CLI_REDIRECT:-}"
 PROVIDER="${PROVIDER:-}"
 DRY_RUN="${DRY_RUN:-true}"
 JSON="${JSON:-false}"
@@ -31,10 +32,10 @@ while [ $# -gt 0 ]; do
     --workload) WORKLOAD="$2"; shift 2 ;;
     --profile) PROFILE="$2"; shift 2 ;;
     --realm) REALM="$2"; shift 2 ;;
-    --client-arg) CLIENT_ARG="$2"; shift 2 ;;
-    --redirect) REDIRECT="$2"; shift 2 ;;
     --client) CLIENT="$2"; shift 2 ;;
-    --uri) URI="$2"; shift 2 ;;
+    --redirect) REDIRECT="$2"; shift 2 ;;
+    --cli-client) CLI_CLIENT="$2"; shift 2 ;;
+    --cli-redirect) CLI_REDIRECT="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
     --dry-run) DRY_RUN="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
@@ -48,6 +49,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: manifest"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt apply manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT_ARG}" --redirect "${REDIRECT}" --cli-client "${CLIENT}" --cli-redirect "${URI}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt apply manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --json "${JSON}"
 
 log "apply manifest complete."

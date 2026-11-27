@@ -41,15 +41,15 @@ pub struct AppFlags {
     pub client: Option<String>,
     /// A redirect address of the login client (repeatable; none given: idnt's
     /// `app.redirects`).
-    #[arg(long = "redirect", value_name = "URI")]
+    #[arg(long = "redirect", value_name = "REDIRECT")]
     pub redirects: Vec<String>,
     /// The command line's client — public, the device grant and a loopback
     /// redirect (default: idnt's `app.cli_client`; empty = none).
-    #[arg(long, value_name = "CLIENT")]
+    #[arg(long, value_name = "CLI_CLIENT")]
     pub cli_client: Option<String>,
     /// A loopback redirect of the command line's client (repeatable; none
     /// given: idnt's `app.cli_redirects`, else http://127.0.0.1:8975/callback).
-    #[arg(long = "cli-redirect", value_name = "URI")]
+    #[arg(long = "cli-redirect", value_name = "CLI_REDIRECT")]
     pub cli_redirects: Vec<String>,
     /// The identity file's provider (default: idnt's configured provider,
     /// else the only one).

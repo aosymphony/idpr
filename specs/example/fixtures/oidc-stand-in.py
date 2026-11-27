@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""A stand-in OpenID Connect provider for idnt's examples — never a real one.
+"""A stand-in OpenID Connect provider for idnt's examples and CLI scenarios — never a real one.
+
+The examples' stand-in (specs/example/fixtures) plus the logins: `serve`
+also answers the authorization address (the person approves at once: the
+browser is sent back with a code), the token endpoint (the code with its
+PKCE verifier, used once; the device code — pending at the first poll,
+approved at the second; refused when the device login asked the scope
+`deny`) and the device authorization address. The tokens carry the claims
+of DIR/person.json (the scenario writes it), the ID token the client as its
+audience and the login's nonce, the access token `aud` from person.json.
 
 Three verbs, standard library + the openssl command only:
 
@@ -58,11 +67,32 @@ def keygen(d: pathlib.Path, kid: str):
     print(f"test key {kid}: {key} (jwks: {d / 'jwks.json'})")
 
 
+def sign(d: pathlib.Path, claims: dict, kid: str) -> str:
+    head = {"alg": "RS256", "typ": "JWT", "kid": kid}
+    signing = (b64u(json.dumps(head, separators=(",", ":")).encode()) + "." +
+               b64u(json.dumps(claims, separators=(",", ":")).encode())).encode()
+    sig = subprocess.run(["openssl", "dgst", "-sha256", "-sign", str(d / "key.pem")], input=signing, check=True, capture_output=True).stdout
+    return signing.decode() + "." + b64u(sig)
+
+
 def serve(d: pathlib.Path, path: str, port: int, ttl: int):
     path = "/" + path.strip("/")
-    import threading
+    import threading, urllib.parse
     threading.Timer(ttl, lambda: os._exit(0)).start()
     jwks = (d / "jwks.json").read_bytes()
+    kid = (d / "kid").read_text().strip()
+    codes, devices = {}, {}
+
+    def tokens(issuer, client, nonce):
+        person = json.loads((d / "person.json").read_text()) if (d / "person.json").exists() else {"sub": "u-1", "preferred_username": "anna"}
+        now = int(time.time())
+        base = dict(person, iss=issuer, iat=now, exp=now + 300, auth_time=now)
+        aud = base.pop("aud", client)
+        at = sign(d, dict(base, aud=aud, azp=client), kid)
+        idc = dict(base, aud=client, azp=client)
+        if nonce:
+            idc["nonce"] = nonce
+        return {"access_token": at, "id_token": sign(d, idc, kid), "token_type": "Bearer", "expires_in": 300}
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -76,6 +106,7 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                     "jwks_uri": f"{issuer}/keys",
                     "authorization_endpoint": f"{issuer}/authorize",
                     "token_endpoint": f"{issuer}/token",
+                    "device_authorization_endpoint": f"{issuer}/device/auth",
                     "end_session_endpoint": f"{issuer}/logout",
                     "response_types_supported": ["code"],
                     "subject_types_supported": ["public"],
@@ -84,8 +115,53 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                 self._send(200, body, "application/json")
             elif self.path == f"{path}/keys":
                 self._send(200, jwks, "application/json", {"Cache-Control": "max-age=300"})
+            elif self.path.startswith(f"{path}/authorize?"):
+                q = dict(urllib.parse.parse_qsl(self.path.split("?", 1)[1]))
+                code = "c-" + os.urandom(8).hex()
+                codes[code] = (q.get("code_challenge", ""), q.get("nonce"), q.get("client_id", ""), q.get("redirect_uri", ""))
+                (d / "last-authorize.json").write_text(json.dumps({k: v for k, v in q.items() if k not in ("code_challenge",)}))
+                self.send_response(302)
+                self.send_header("Location", f"{q['redirect_uri']}?code={code}&state={urllib.parse.quote(q.get('state', ''))}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
             else:
                 self._send(404, b"{}", "application/json")
+
+        def do_POST(self):
+            import hashlib as _h
+            issuer = f"http://127.0.0.1:{self.server.server_port}{path}"
+            n = int(self.headers.get("Content-Length", "0"))
+            f = dict(urllib.parse.parse_qsl(self.rfile.read(n).decode()))
+            client = f.get("client_id", "ao-fleet")
+            if self.path == f"{path}/device/auth":
+                dc = ("deny-" if "deny" in f.get("scope", "") else "dc-") + os.urandom(8).hex()
+                devices[dc] = 0
+                body = {"device_code": dc, "user_code": "WDJB-MJHT", "verification_uri": f"{issuer}/device", "verification_uri_complete": f"{issuer}/device?user_code=WDJB-MJHT", "expires_in": 60, "interval": 1}
+                return self._send(200, json.dumps(body).encode(), "application/json")
+            if self.path != f"{path}/token":
+                return self._send(404, b"{}", "application/json")
+            err = lambda e: self._send(400, json.dumps({"error": e, "error_description": f"stand-in: {e}"}).encode(), "application/json")
+            g = f.get("grant_type")
+            if g == "authorization_code":
+                c = codes.pop(f.get("code", ""), None)
+                if not c:
+                    return err("invalid_grant")
+                challenge = b64u(_h.sha256(f.get("code_verifier", "").encode()).digest())
+                if challenge != c[0] or f.get("redirect_uri") != c[3]:
+                    return err("invalid_grant")
+                return self._send(200, json.dumps(tokens(issuer, c[2] or client, c[1])).encode(), "application/json")
+            if g == "urn:ietf:params:oauth:grant-type:device_code":
+                dc = f.get("device_code", "")
+                if dc not in devices:
+                    return err("invalid_grant")
+                if dc.startswith("deny-"):
+                    return err("access_denied")
+                devices[dc] += 1
+                if devices[dc] < 2:
+                    return err("authorization_pending")
+                del devices[dc]
+                return self._send(200, json.dumps(tokens(issuer, client, None)).encode(), "application/json")
+            return err("unsupported_grant_type")
 
         def _send(self, code, body, ctype, extra=None):
             self.send_response(code)

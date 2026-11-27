@@ -43,6 +43,8 @@ scripts/aoex.sh idnt example check-token-negative-cases
 | `render-manifest-keycloak` | `render manifest` | AO's footprint in a Keycloak realm, to a file and to standard output, with a SHA-256 stable for the same inputs |
 | `render-manifest-every-kind` | `render manifest` | the manifest of every provider kind, Terraform for Keycloak and ZITADEL; Entra's Terraform not rendered (exit 2, nothing written) |
 | `diff-manifest` | `diff manifest` | refused without a provider and without the management account (what it needs named); the manifest it compares with — the live runs: scenarios live-keycloak-manifest, live-zitadel |
+| `login-device` | `login device` | a device login at a stand-in provider: the code, the approval, the principal, the kept token, logout |
+| `logout` | `logout` | the kept token removed; a second logout says there is none |
 | `info` | `info` | what idnt is and which commands are built, text and JSON |
 | `docs` | `docs` | the family's documents, one of them by name, an unknown name refused |
 

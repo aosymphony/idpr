@@ -11,10 +11,10 @@ Check a SAML response from the estate\*(Aqs SAML provider: the signature by the 
 Exit 0: valid (the principal is shown); exit 1: refused, with the rule it broke.
 .SH OPTIONS
 .TP
-\fB\-\-response\-file\fR \fI<FILE>\fR
+\fB\-\-response\-file\fR \fI<RESPONSE_FILE>\fR
 The SAMLResponse (base64, as the HTTP\-POST form carries it, or the XML; `\-`: standard input)
 .TP
-\fB\-\-request\-id\fR \fI<ID>\fR
+\fB\-\-request\-id\fR \fI<REQUEST_ID>\fR
 The id of the AuthnRequest it answers (empty = none: an IdP\-initiated response, refused unless \-\-unsolicited)
 .TP
 \fB\-\-unsolicited\fR

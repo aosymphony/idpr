@@ -15,10 +15,13 @@ async-trait.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-sha2 = "0.10"
+# the hash-chained audit: the fleet's journal
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.27", features = ["journal"] }
 time.workspace = true
 
 [dev-dependencies]
+# the differential test's copy of the append the journal replaced
+sha2 = "0.10"
 axum.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

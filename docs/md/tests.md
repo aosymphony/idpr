@@ -16,7 +16,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 2 |
-| unit tests | `#[test]` in the crates' `src/` | 94 |
+| unit tests | `#[test]` in the crates' `src/` | 96 |
 | integration tests | `#[test]` in the crates' `tests/` | 52 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `idnt-axum` | 0 | 9 | 0 |
 | `idnt-core` | 46 | 0 | 0 |
 | `idnt-entra` | 3 | 5 | 0 |
-| `idnt-mgmt` | 9 | 0 | 0 |
+| `idnt-mgmt` | 11 | 0 | 0 |
 | `idnt-oidc` | 10 | 27 | 1 |
 | `idnt-saml` | 6 | 10 | 0 |
 | `idnt-user` | 7 | 0 | 0 |
@@ -47,6 +47,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `apply manifest` | unit | `aoex-idnt` `four_eyes_uses_a_second_persons_approval_once` | test | four eyes uses a second persons approval once |
 | `apply manifest` | unit | `aoex-idnt` `the_approval_is_taken_off_the_call` | test | the approval is taken off the call |
 | `apply manifest` | unit | `idnt-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
+| `apply manifest` | unit | `idnt-mgmt` `the_journal_writes_the_bytes_the_old_append_wrote` | test | the journal writes the bytes the old append wrote |
 | `apply manifest` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `apply manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idnt's bac… |
 | `apply manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
@@ -66,6 +67,8 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `diff manifest` | unit | `aoex-idnt` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
 | `diff manifest` | unit | `idnt-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
+| `diff manifest` | unit | `idnt-mgmt` `concurrent_writers_keep_the_chain_whole` | test | concurrent writers keep the chain whole |
+| `diff manifest` | stress | `idnt-mgmt` `concurrent_writers_keep_the_chain_whole` | test | concurrent writers keep the chain whole |
 | `diff manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idnt's bac… |
 | `diff manifest` | cli, integration | `live-keycloak-terraform` | live-unverified | the Terraform rendering of the manifest applied by OpenTofu to a live Keycloak realm |
 | `diff manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |

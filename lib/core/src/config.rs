@@ -184,7 +184,7 @@ impl JwksSettings {
 
 /// `$AO_HOME` (default `/appl/ao`, as op/user).
 pub fn ao_home() -> PathBuf {
-    PathBuf::from(std::env::var("AO_HOME").ok().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "/appl/ao".into()))
+    fndn_prim::place::Roots::now().home().to_path_buf()
 }
 
 /// The configuration file.
@@ -281,5 +281,22 @@ mod tests {
     fn the_path_names_the_family_once() {
         let p = config_path();
         assert!(p.ends_with(format!("config/{FAMILY}/{FAMILY}.yaml")) || std::env::var(format!("AO_{}_CONFIG", FAMILY.to_uppercase())).is_ok());
+    }
+}
+
+/// `ao_home` before `fndn_prim::place` (its own AO_DATA/AO_HOME rule) against
+/// the primitive over the roots matrix (fixtures/place.tsv).
+#[cfg(test)]
+mod roots_differential_ao_home {
+    #[allow(unused_imports)]
+    use super::*;
+
+    fn legacy_ao_home(w: &fndn_prim::fixtures::PlaceCase) -> PathBuf {
+        PathBuf::from(w.var("AO_HOME").ok_or(()).ok().filter(|h| !h.trim().is_empty()).unwrap_or_else(|| "/appl/ao".into()))
+    }
+
+    #[test]
+    fn same_as_before() {
+        fndn_prim::fixtures::assert_roots_divergences("roots", "op/idnt lib/core config.rs ao_home", |w| format!("{:?}", legacy_ao_home(w)), |w| format!("{:?}", fndn_prim::place::Roots::resolve(&|k| w.var(k), &|p| w.read(p), w.exe.as_deref()).home().to_path_buf()), &[]);
     }
 }

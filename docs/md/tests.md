@@ -16,7 +16,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 2 |
-| unit tests | `#[test]` in the crates' `src/` | 96 |
+| unit tests | `#[test]` in the crates' `src/` | 97 |
 | integration tests | `#[test]` in the crates' `tests/` | 52 |
 
 ### Rust tests per crate
@@ -25,7 +25,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|---|
 | `aoex-idnt` | 13 | 1 | 0 |
 | `idnt-axum` | 0 | 9 | 0 |
-| `idnt-core` | 46 | 0 | 0 |
+| `idnt-core` | 47 | 0 | 0 |
 | `idnt-entra` | 3 | 5 | 0 |
 | `idnt-mgmt` | 11 | 0 | 0 |
 | `idnt-oidc` | 10 | 27 | 1 |

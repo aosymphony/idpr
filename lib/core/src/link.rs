@@ -105,8 +105,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_local_name_is_never_taken_over() {
-        let s = MemoryLinkStore::with_local(&["aobreakglass"]);
-        assert!(s.resolve(&TenantId::default(), &subj("9"), "aobreakglass").await.is_err());
+        let s = MemoryLinkStore::with_local(&["aoemg"]);
+        assert!(s.resolve(&TenantId::default(), &subj("9"), "aoemg").await.is_err());
         assert!(s.is_empty());
     }
 }

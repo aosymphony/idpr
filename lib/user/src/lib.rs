@@ -347,7 +347,7 @@ mod tests {
         let users = d.path().join("users.toml");
         std::fs::write(
             &users,
-            "[[users]]\nname = \"anna\"\npassword = \"\"\ntotp = \"\"\n[[users]]\nname = \"aobreakglass\"\npassword = \"x\"\ntotp = \"\"\n[external.anna]\nprovider = \"kc\"\nsubject = \"f81d\"\n",
+            "[[users]]\nname = \"anna\"\npassword = \"\"\ntotp = \"\"\n[[users]]\nname = \"aoemg\"\npassword = \"x\"\ntotp = \"\"\n[external.anna]\nprovider = \"kc\"\nsubject = \"f81d\"\n",
         )
         .unwrap();
         let s = UserLinkStore { users_file: users, identity: identity(d.path()) };
@@ -356,7 +356,7 @@ mod tests {
         assert_eq!(s.resolve(&t, &sub("f81d"), "renamed").await.unwrap(), LinkOutcome::Linked(AoUserId("anna".into())));
         assert_eq!(s.resolve(&t, &sub("new"), "bert").await.unwrap(), LinkOutcome::FirstLogin(AoUserId("bert".into())));
         // a local account's name is never taken over; a bound account is not taken by another subject
-        assert!(s.resolve(&t, &sub("x"), "aobreakglass").await.is_err());
+        assert!(s.resolve(&t, &sub("x"), "aoemg").await.is_err());
         assert!(s.resolve(&t, &sub("other"), "anna").await.is_err());
         // an issuer the identity file does not know
         let foreign = ExternalSubject { issuer: "https://evil.test/realms/ao".into(), sub: "f81d".into() };

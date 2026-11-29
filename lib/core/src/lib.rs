@@ -35,6 +35,8 @@ pub mod profile;
 pub mod traits;
 #[cfg(test)]
 mod prim_place_diff;
+#[cfg(test)]
+mod prim_values_diff;
 
 pub use assurance::{AssurancePolicy, TableAssuranceMapper};
 pub use error::{IdntError, Result};

@@ -44,19 +44,13 @@ impl Requirement {
     }
 }
 
-/// `15m` · `1h` · `30s` · `2d` → a duration.
+/// `15m` · `1h` · `30s` · `2d` · `8h30m` → a duration (fndn_prim::value::Duration).
 pub fn parse_duration(s: &str) -> Result<Duration> {
-    let s = s.trim();
-    let (n, unit) = s.split_at(s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len()));
-    let n: u64 = n.parse().map_err(|_| IdntError::Config(format!("duration {s:?}: a number with s, m, h or d (15m)")))?;
-    let mul = match unit {
-        "s" | "" => 1,
-        "m" => 60,
-        "h" => 3600,
-        "d" => 86_400,
-        _ => return Err(IdntError::Config(format!("duration {s:?}: the unit is s, m, h or d"))),
-    };
-    Ok(Duration::from_secs(n * mul))
+    // the parameter registry's duration (fndn_prim::value::Duration: a bare
+    // number = seconds, ms…w units, compounds)
+    fndn_prim::value::Duration::parse(s)
+        .map(|d| d.as_std())
+        .map_err(|e| IdntError::Config(format!("duration {:?}: {} (15m, 1h, 8h30m)", s.trim(), e.message)))
 }
 
 /// A duration in the policy's words (`900` s → `15m`).

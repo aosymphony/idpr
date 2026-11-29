@@ -1,6 +1,8 @@
 //! The issuer's discovery document.
 
+#[cfg(feature = "http")]
 use std::path::Path;
+#[cfg(feature = "http")]
 use std::time::Duration;
 
 use idnt_core::{IdntError, Result};
@@ -44,6 +46,7 @@ impl Discovery {
     }
 }
 
+#[cfg(feature = "http")]
 /// An HTTP client: the webpki roots plus a private CA (PEM) when named;
 /// https only, except to the loopback (a test, a provider on this host).
 /// TLS runs on the AO provider (fndn-tls: aws-lc-rs, hybrid post-quantum key
@@ -71,6 +74,7 @@ pub fn http_client(ca_file: Option<&Path>, timeout: Duration) -> Result<reqwest:
         .map_err(|e| IdntError::Config(e.to_string()))
 }
 
+#[cfg(feature = "http")]
 /// Refuse plain http off the loopback.
 pub(crate) fn check_url(url: &str) -> Result<()> {
     let u = reqwest::Url::parse(url).map_err(|e| IdntError::Config(format!("{url}: {e}")))?;
@@ -82,6 +86,7 @@ pub(crate) fn check_url(url: &str) -> Result<()> {
     }
 }
 
+#[cfg(feature = "http")]
 /// THE DISCOVERY of an issuer (`<issuer>/.well-known/openid-configuration`).
 pub async fn discover(client: &reqwest::Client, issuer: &str) -> Result<Discovery> {
     let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
@@ -110,6 +115,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "http")]
     fn https_only_off_the_loopback() {
         assert!(check_url("https://kc.example/x").is_ok());
         assert!(check_url("http://127.0.0.1:8080/x").is_ok());

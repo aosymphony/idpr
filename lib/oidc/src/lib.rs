@@ -19,17 +19,38 @@
 //!   8628), each with the step-up parameters; [`verify_id_token`] checks
 //!   the ID token (the client as audience, the nonce).
 //!
-//! op/user keeps the GUI's login and AO's sessions; this crate checks what
-//! they and every service are handed, and logs the command line in.
+//! - [`rules`] (no transport, always built): THE TOKEN RULES every relying
+//!   party of the fleet applies — [`TokenValidator`] here, and op/user's
+//!   OpenID Connect and Keycloak providers (`check_with_key`,
+//!   `check_id_token`, `find_key`, `pkce_challenge`).
+//!
+//! op/user keeps the GUI's login and AO's sessions (and its own HTTP client);
+//! this crate checks what they and every service are handed, and logs the
+//! command line in. FEATURE `http` (default): discovery over HTTP, the
+//! cached keys, the validator, the logins, the authenticator — without it
+//! only [`rules`] and [`Discovery::from_json`] (user-lib's dependency: no
+//! reqwest, no tokio).
 
+#[cfg(feature = "http")]
 mod authenticator;
 mod discovery;
+#[cfg(feature = "http")]
 mod jwks;
+#[cfg(feature = "http")]
 mod login;
+pub mod rules;
+#[cfg(feature = "http")]
 mod validate;
 
+#[cfg(feature = "http")]
 pub use authenticator::{GroupSource, OidcAuthenticator, OidcDriver};
-pub use discovery::{discover, http_client, Discovery};
+pub use discovery::Discovery;
+#[cfg(feature = "http")]
+pub use discovery::{discover, http_client};
+#[cfg(feature = "http")]
 pub use jwks::{HttpJwks, JwksCache, JwksSource, KeySet};
-pub use login::{callback_query, pkce_challenge, random_token, verify_id_token, CodeStart, DeviceAuthorization, OidcClient, TokenAuth, TokenSet};
-pub use validate::{TokenValidator, ValidatorConfig, DEFAULT_ALGORITHMS, DEFAULT_SKEW};
+#[cfg(feature = "http")]
+pub use login::{callback_query, random_token, verify_id_token, CodeStart, DeviceAuthorization, OidcClient, TokenAuth, TokenSet};
+pub use rules::{check_id_token, check_with_key, find_key, pkce_challenge, Rules, DEFAULT_ALGORITHMS, DEFAULT_SKEW};
+#[cfg(feature = "http")]
+pub use validate::{TokenValidator, ValidatorConfig};

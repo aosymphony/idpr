@@ -110,12 +110,7 @@ impl JwksCache {
     }
 
     fn find(keys: &JwkSet, kid: Option<&str>) -> Option<Jwk> {
-        match kid {
-            Some(k) => keys.find(k).cloned(),
-            // no key id: only when the provider publishes exactly one key
-            None if keys.keys.len() == 1 => Some(keys.keys[0].clone()),
-            None => None,
-        }
+        crate::rules::find_key(keys, kid).cloned()
     }
 
     /// The published key a token names.

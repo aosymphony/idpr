@@ -20,7 +20,7 @@ Every value pair, proposition and maxim of [the idnt manifesto](manifesto.md) is
 | 2 | A strength that cannot be established is the lowest level. | kept | `TableAssuranceMapper`; an AO session carries the level op/user recorded at its login (`session_assurance`), `aal1` when its record names no methods; a break-glass session is the lowest level here | — |
 | 2.1 | idnt never guesses a level upwards; an unknown authentication time fails every maximum age. | kept | `ShortBy::UnknownAuthTime`; test `an_unknown_auth_time_fails_a_max_age` | — |
 | 2.2 | SMS and e-mail codes never lift a password above the lowest level. | kept | `level_of_methods`; test `sms_never_lifts_a_password` | — |
-| 3 | Every token is checked by the same rules. | partly kept | `lib/oidc` `TokenValidator`; op/user's own login check refuses `nbf` and a future `iat` too, and has a wider asymmetric algorithm list | P3 (op/user), the allowlist |
+| 3 | Every token is checked by the same rules. | kept | `lib/oidc` `rules` (`check_with_key`, `check_id_token`, `find_key`): `TokenValidator` and op/user's OpenID Connect and Keycloak providers check through them; op/user passes its wider asymmetric allowlist (RS/PS 256–512, ES256/384, EdDSA) and its own key fetch | P3 (op/user's key cache) |
 | 3.1 | An asymmetric algorithm on the allowlist, a key the provider published, the issuer and the audience exact, the time window with a fixed skew. | kept | `lib/oidc/tests/tokens.rs` | — |
 | 3.2 | A key the token brings along is never used. | kept | test `a_key_the_token_brings_along_is_never_used` | — |
 | 3.3 | An unknown key id costs at most one fetch of the keys per interval. | kept | `JwksCache::key`; tests `an_unknown_kid_storm_costs_one_fetch`, `a_concurrent_storm_costs_one_fetch` | — |

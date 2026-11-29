@@ -11,18 +11,25 @@ publish = false
 
 [dependencies]
 idnt-core.workspace = true
-async-trait.workspace = true
+async-trait = { workspace = true, optional = true }
 base64 = "0.22"
-getrandom = "0.2"
+getrandom = { version = "0.2", optional = true }
 sha2 = "0.10"
 jsonwebtoken.workspace = true
-reqwest.workspace = true
-fndn-tls.workspace = true
-rustls-pki-types.workspace = true
-serde.workspace = true
+reqwest = { workspace = true, optional = true }
+fndn-tls = { workspace = true, optional = true }
+rustls-pki-types = { workspace = true, optional = true }
+serde = { workspace = true, optional = true }
 serde_json.workspace = true
 time.workspace = true
-tokio.workspace = true
+tokio = { workspace = true, optional = true }
+
+[features]
+# discovery over HTTP, the cached keys, the validator, the logins, the
+# authenticator; without it only the token rules (`rules`) and
+# Discovery::from_json — what op/user's user-lib links (no reqwest, no tokio)
+default = ["http"]
+http = ["dep:async-trait", "dep:getrandom", "dep:reqwest", "dep:fndn-tls", "dep:rustls-pki-types", "dep:serde", "dep:tokio"]
 
 [dev-dependencies]
 fndn-tls = { workspace = true, features = ["testkit"] }

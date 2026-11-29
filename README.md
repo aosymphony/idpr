@@ -18,7 +18,7 @@
 | crate | what it holds |
 |---|---|
 | `idnt-core` (lib/core) | the AO principal, assurance levels and methods, the driver/mapper/manager traits, the link table trait, mapping profiles, per-action requirements and step-up, the six driver profiles, the manifest model and AO's footprint per kind, the drift |
-| `idnt-oidc` (lib/oidc) | the OpenID Connect relying party: discovery (issuer exact), the provider's keys cached by their cache headers with one rate-limited refresh on an unknown key id, the token rules, the code login with PKCE, the device grant, a token → the principal |
+| `idnt-oidc` (lib/oidc) | the OpenID Connect relying party: discovery (issuer exact), the provider's keys cached by their cache headers with one rate-limited refresh on an unknown key id, the token rules (`rules`, without a transport: op/user's providers check through them too), the code login with PKCE, the device grant, a token → the principal |
 | `idnt-entra` (lib/entra) | Microsoft Entra ID: group object ids named, the group overage through Microsoft Graph (an app's client-credentials token), the tenant checked |
 | `idnt-saml` (lib/saml) | AO as a SAML service provider: the AuthnRequest, the response checked (XML signature by bergshamra against the provider's configured certificates, the consumed assertion covered, every protocol rule), the SP metadata, the replay guard |
 | `idnt-mgmt` (lib/mgmt) | the management plane: Keycloak (Admin REST) and ZITADEL (Management API) read into the manifest's model, the apply, the Terraform rendering, the hash-chained audit |

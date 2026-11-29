@@ -22,7 +22,6 @@ use base64::Engine;
 use idnt_core::{IdntError, RawIdentity, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::discovery::{check_url, Discovery};
 use crate::validate::TokenValidator;
@@ -111,10 +110,7 @@ pub fn random_token(n: usize) -> Result<String> {
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
 }
 
-/// The S256 challenge of a PKCE verifier.
-pub fn pkce_challenge(verifier: &str) -> String {
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(Sha256::digest(verifier.as_bytes()))
-}
+pub use crate::rules::pkce_challenge;
 
 fn provider_error(v: &Value, status: reqwest::StatusCode) -> IdntError {
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
@@ -300,16 +296,7 @@ fn url_encode(s: &str) -> String {
 /// when the token names several audiences.
 pub async fn verify_id_token(validator: &TokenValidator, id_token: &str, client_id: &str, nonce: Option<&str>) -> Result<RawIdentity> {
     let raw = validator.validate(id_token).await?;
-    if let Some(n) = nonce {
-        if raw.claims.get("nonce").and_then(Value::as_str) != Some(n) {
-            return Err(IdntError::Claim("nonce: the ID token's nonce is not this login's".into()));
-        }
-    }
-    if let Some(Value::Array(a)) = raw.claims.get("aud") {
-        if a.len() > 1 && raw.claims.get("azp").and_then(Value::as_str).is_some_and(|azp| azp != client_id) {
-            return Err(IdntError::Claim("azp: the ID token was issued to another client".into()));
-        }
-    }
+    crate::rules::check_id_token(&raw.claims, client_id, nonce)?;
     Ok(raw)
 }
 

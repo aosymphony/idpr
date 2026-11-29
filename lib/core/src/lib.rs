@@ -33,6 +33,8 @@ pub mod model;
 pub mod policy;
 pub mod profile;
 pub mod traits;
+#[cfg(test)]
+mod prim_place_diff;
 
 pub use assurance::{AssurancePolicy, TableAssuranceMapper};
 pub use error::{IdntError, Result};
@@ -48,5 +50,5 @@ pub const FAMILY: &str = "idnt";
 
 /// The binary's name.
 pub fn binary() -> String {
-    format!("aoex-{FAMILY}")
+    fndn_prim::place::Family::new(FAMILY).map(|f| f.command()).unwrap_or_default()
 }

@@ -402,7 +402,7 @@ fn saml_principal(cfg: &idnt_core::config::IdntConfig, id: &idnt_saml::SamlIdent
 }
 
 fn seen_file() -> PathBuf {
-    PathBuf::from(std::env::var("AO_DATA").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/dat/ao".into())).join(idnt_core::FAMILY).join("saml-seen")
+    fndn_prim::place::Roots::now().data().to_path_buf().join(idnt_core::FAMILY).join("saml-seen")
 }
 
 fn consume(cfg: &idnt_core::config::IdntConfig, sp: &idnt_saml::SpConfig, response: &str, request_id: Option<&str>, unsolicited: bool) -> Result<(AoPrincipal, idnt_saml::SamlIdentity), Fail> {

@@ -21,7 +21,7 @@ variables:
   TOKEN_FILE: '${WORK}/alice.jwt'   # --token-file: the provider's token (minted below, mode 0600)
   VAR: ''                           # --token-env: empty — the token comes from the file (naming it twice is refused)
   PROVIDER: 'kc'                    # --provider: the identity file's Keycloak provider (second check)
-  URL: ''                           # --issuer: the stand-in's realm URL, read from its url file at run time
+  ISSUER: ''                           # --issuer: the stand-in's realm URL, read from its url file at run time
   AUDIENCE: 'ao-fleet'              # --audience: the client the token must be meant for
   FILE: ''                          # --ca-file: empty — the loopback issuer is plain http, no private CA
   JSON: 'false'                     # --json: text first; the last step shows the JSON form

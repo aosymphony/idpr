@@ -217,7 +217,7 @@ enum CheckCmd {
         #[command(flatten)]
         token: TokenSource,
         /// The issuer (default: the provider's).
-        #[arg(long, value_name = "URL")]
+        #[arg(long, value_name = "ISSUER")]
         issuer: Option<String>,
         /// The audience the token must carry (default: idnt's configured
         /// audience, else the provider's client id).

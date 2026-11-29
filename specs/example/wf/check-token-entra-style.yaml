@@ -22,7 +22,7 @@ variables:
   TOKEN_FILE: '${WORK}/bob.jwt'                           # --token-file: bob's token (minted below)
   VAR: ''                                                 # --token-env: empty — the token comes from the file
   PROVIDER: ''                                            # --provider: empty for the first check (issuer + audience named)
-  URL: ''                                                 # --issuer: the stand-in tenant's issuer, read at run time
+  ISSUER: ''                                                 # --issuer: the stand-in tenant's issuer, read at run time
   AUDIENCE: '00000000-0000-4000-8000-0000000000aa'        # --audience: the application's client id (made up)
   FILE: ''                                                # --ca-file: empty — the loopback issuer is plain http
   JSON: 'false'                                           # --json: text

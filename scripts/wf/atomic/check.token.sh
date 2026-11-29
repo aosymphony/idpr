@@ -6,7 +6,7 @@
 # s
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --token-file, --var, --provider, --cached, --url, --audience,
+# --token-file, --var, --provider, --cached, --issuer, --audience,
 # --file, --json, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -18,7 +18,7 @@ TOKEN_FILE="${TOKEN_FILE:-}"
 VAR="${VAR:-}"
 PROVIDER="${PROVIDER:-}"
 CACHED="${CACHED:-false}"
-URL="${URL:-}"
+ISSUER="${ISSUER:-}"
 AUDIENCE="${AUDIENCE:-}"
 FILE="${FILE:-}"
 JSON="${JSON:-false}"
@@ -33,7 +33,7 @@ while [ $# -gt 0 ]; do
     --var) VAR="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
     --cached) CACHED="$2"; shift 2 ;;
-    --url) URL="$2"; shift 2 ;;
+    --issuer) ISSUER="$2"; shift 2 ;;
     --audience) AUDIENCE="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
     --json) JSON="$2"; shift 2 ;;
@@ -47,6 +47,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: token"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${URL}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
 
 log "check token complete."

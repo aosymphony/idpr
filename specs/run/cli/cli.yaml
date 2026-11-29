@@ -258,7 +258,7 @@ commands:
             help: |-
               The issuer (default: the provider's)
             type: string
-            value: URL
+            value: ISSUER
           audience:
             help: |-
               The audience the token must carry (default: idnt's

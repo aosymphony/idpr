@@ -16,21 +16,21 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios | `specs/test/cli/scenarios.tab` | 12 cases in 12 scenario files |
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 10 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 2 |
-| unit tests | `#[test]` in the crates' `src/` | 100 |
+| unit tests | `#[test]` in the crates' `src/` | 108 |
 | integration tests | `#[test]` in the crates' `tests/` | 52 |
 
 ### Rust tests per crate
 
 | crate | unit | integration | ignored |
 |---|---|---|---|
-| `aoex-idnt` | 13 | 1 | 0 |
+| `aoex-idnt` | 18 | 1 | 0 |
 | `idnt-axum` | 0 | 9 | 0 |
-| `idnt-core` | 47 | 0 | 0 |
+| `idnt-core` | 49 | 0 | 0 |
 | `idnt-entra` | 3 | 5 | 0 |
 | `idnt-mgmt` | 11 | 0 | 0 |
 | `idnt-oidc` | 13 | 27 | 1 |
 | `idnt-saml` | 6 | 10 | 0 |
-| `idnt-user` | 7 | 0 | 0 |
+| `idnt-user` | 8 | 0 | 0 |
 
 ## 2. The commands and their tests
 
@@ -74,6 +74,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `diff manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
 | `docs` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `docs` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |
+| `docs` | unit | `aoex-idnt` `about_docs_dirs` | test | about docs dirs |
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs-config-assurance` | asserted | idnt info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `info` | unit | `aoex-idnt` `info_and_docs_describe_the_family` | test | info and docs describe the family |

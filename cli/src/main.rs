@@ -836,3 +836,7 @@ fn gen_man(out: &std::path::Path) -> Result<(), Fail> {
 #[cfg(test)]
 #[path = "command_tests.rs"]
 mod command_tests;
+#[cfg(test)]
+mod prim_roots_diff;
+#[cfg(test)]
+mod prim_place_diff;

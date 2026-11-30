@@ -171,7 +171,7 @@ fn manager(e: &Estate, kind: IdpKind) -> Result<(Box<dyn Manager>, String), Fail
         IdpKind::Zitadel => {
             let base = m.url.clone().unwrap_or_else(|| e.provider.issuer.clone());
             let token = read_ref(&m.token_file, &m.token_env, "token")?.ok_or_else(|| Fail(1, "manage: a ZITADEL management account needs a token_file (or token_env): a machine user's personal access token".into()))?;
-            let secrets = std::env::var("AO_DATA").ok().filter(|d| !d.is_empty()).map(|d| PathBuf::from(d).join(idnt_core::FAMILY).join("secrets"));
+            let secrets = fndn_prim::place::Roots::now().data_named().map(|d| PathBuf::from(d).join(idnt_core::FAMILY).join("secrets"));
             Ok((Box::new(Zitadel { http, base_url: base.clone(), token, org_id: m.org_id.clone(), secrets_dir: secrets }), base))
         }
         k => Err(Fail(2, format!("{}1001E diff and apply for {} are not built (Keycloak and ZITADEL are; the {} manifest is rendered for the provider's team)", idnt_core::FAMILY.to_uppercase(), k.as_str(), k.as_str()))),
@@ -183,7 +183,7 @@ fn caller() -> String {
 }
 
 fn audit(e: &Estate, action: &str, hash: &str, drift: &Drift, applied: &[String], approval: Option<&str>, note: &str) {
-    let ao_data = PathBuf::from(std::env::var("AO_DATA").ok().filter(|d| !d.is_empty()).unwrap_or_else(|| "/dat/ao".into()));
+    let ao_data = fndn_prim::place::Roots::now().data().to_path_buf();
     let who = caller();
     let rec = idnt_mgmt::audit::Record { action, caller: &who, provider: &e.provider.name, manifest_hash: hash, drift: drift.items.iter().map(|i| i.path.clone()).collect(), applied: applied.to_vec(), approval, note };
     if let Err(err) = idnt_mgmt::audit::append(&idnt_mgmt::audit::path(&ao_data), &rec) {

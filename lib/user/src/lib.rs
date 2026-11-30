@@ -32,7 +32,7 @@ pub const AO_ISSUER: &str = "ao";
 /// (the rule of `user_lib::Auth::new`).
 pub fn users_file() -> PathBuf {
     std::env::var("AO_USERS_FILE").ok().filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-        PathBuf::from(std::env::var("AO_DATA").ok().filter(|p| !p.is_empty()).unwrap_or_else(|| "/dat/ao".into())).join("ao").join("users.toml")
+        fndn_prim::place::Roots::now().data().to_path_buf().join("ao").join("users.toml")
     })
 }
 
@@ -443,3 +443,6 @@ mod tests {
         assert!(matches!(r.resolve("forged.sig").await, Err(IdntError::Time(_))));
     }
 }
+
+#[cfg(test)]
+mod prim_roots_diff;

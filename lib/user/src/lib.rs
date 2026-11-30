@@ -28,12 +28,10 @@ use user_lib::{Auth, IdentityFile, UserStore};
 /// The issuer of a local AO account's subject.
 pub const AO_ISSUER: &str = "ao";
 
-/// op/user's account store: `AO_USERS_FILE`, else `$AO_DATA/ao/users.toml`
-/// (the rule of `user_lib::Auth::new`).
+/// op/user's account store, as op/user opens it (`user_lib::users_file`:
+/// `AO_USERS_FILE`, else `$AO_DATA/ao/users.toml`).
 pub fn users_file() -> PathBuf {
-    std::env::var("AO_USERS_FILE").ok().filter(|p| !p.is_empty()).map(PathBuf::from).unwrap_or_else(|| {
-        fndn_prim::place::Roots::now().data().to_path_buf().join("ao").join("users.toml")
-    })
+    user_lib::users_file()
 }
 
 /// The account store, read (missing: empty).
@@ -446,3 +444,5 @@ mod tests {
 
 #[cfg(test)]
 mod prim_roots_diff;
+#[cfg(test)]
+mod prim_users_diff;

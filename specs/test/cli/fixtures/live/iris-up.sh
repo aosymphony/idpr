@@ -5,7 +5,8 @@
 # store under DIR, plain http on an acquired loopback port. Bootstrapped from DIR/bootstrap
 # (written here): AO's command-line client `ao-cli` (public: the device grant and the
 # code with PKCE to the loopback), the roles and groups AO maps, the user anna
-# (ao-users). Writes DIR/env (IRIS_URL, IRIS_PID). Exit 77 (SKIP) without the binary.
+# (ao-users). Writes DIR/env (IRIS_URL, IRIS_PID). Exit 77 (SKIP) without the binary. Stopped by
+# iris-down.sh DIR, else by its watchdog (DIR gone, or IRIS_TTL seconds).
 set -euo pipefail
 dir="$1"; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bin="${RAUTHY_BIN:-}"
@@ -67,12 +68,20 @@ password_reset_cookie_binding = false
 TOML
 chmod 600 "$dir/config.toml"
 ( cd "$dir" && setsid "$bin" serve -c "$dir/config.toml" > "$dir/rauthy.log" 2>&1 < /dev/null & echo $! > "$dir/pid" )
+pid=$(cat "$dir/pid")
+# THE SCENARIO STOPS WHAT IT STARTS: iris-down.sh (by this PID) ends every task's failure path and the
+# last task; a watchdog stops iris as well when DIR is gone (the case's scratch removed) or after
+# IRIS_TTL seconds (default 1800, beyond the runner's case timeout) — a killed runner leaves no iris
+setsid bash -c 'pid=$1 dir=$2 ttl=$3; end=$(( $(date +%s) + ttl ));
+  while kill -0 "$pid" 2> /dev/null; do
+    if [ ! -d "$dir" ] || [ "$(date +%s)" -ge "$end" ]; then kill "$pid" 2> /dev/null; exit 0; fi; sleep 5
+  done' iris-watchdog "$pid" "$dir" "${IRIS_TTL:-1800}" > /dev/null 2>&1 < /dev/null &
 url="http://localhost:$port/auth/v1"
 for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && break; sleep 1; done
-curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "iris did not come up at $url"; tail -15 "$dir/rauthy.log"; exit 1; }
+curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "iris did not come up at $url"; tail -15 "$dir/rauthy.log"; kill "$pid" 2> /dev/null; exit 1; }
 cat > "$dir/env" <<ENV
 IRIS_URL=$url
-IRIS_PID=$(cat "$dir/pid")
+IRIS_PID=$pid
 IRIS_DIR=$dir
 ENV
 echo "iris (rauthy $("$bin" --version | awk '{print $2}')) at $url"

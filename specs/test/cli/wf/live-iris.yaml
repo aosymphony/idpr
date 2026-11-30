@@ -9,7 +9,10 @@
 # solved (fixtures/live/iris-browser.py) — and the code login with PKCE give
 # anna's principal by the iris profile: her group, her role, aal1 from
 # Rauthy's amr pwd; the manifest of AO's footprint in iris. SKIP (77) without
-# the binary.
+# the binary. The scenario stops what it starts: every task after the
+# provisioning stops iris on its failure path (fixtures/live/iris-down.sh, by
+# PID), the last task always; iris-up.sh's watchdog stops it when the case's
+# scratch is gone.
 name: live-iris
 description: |-
   Scenario: login device and login code at iris (op/iris, Rauthy 0.37.2) running locally — the principal by the iris profile (group, role, aal1); the iris manifest.
@@ -45,7 +48,8 @@ tasks:
     && wait "$(cat "${WORK}/device.pid")"
     && grep -q '^account *anna (first login' "${WORK}/device.out" && grep -q '^groups *ao-users' "${WORK}/device.out"
     && grep -q '^roles *ao-viewer' "${WORK}/device.out" && grep -q '^assurance aal1' "${WORK}/device.out"
-    && grep -q 'amr pwd' "${WORK}/device.out"
+    && grep -q 'amr pwd' "${WORK}/device.out";
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; exit "$rc"
 - name: the-code-login
   depends_on: [the-device-login]
   command: >-
@@ -54,10 +58,11 @@ tasks:
     python3 -I "${FIXTURES}/live/iris-browser.py" code "$(cat "${WORK}/code.url")" --email anna@example.org --password-file "${WORK}/iris/anna.pw" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
-    && aoex idnt check token --cached > "${WORK}/token.txt" && grep -q 'audience ao-cli' "${WORK}/token.txt"
+    && aoex idnt check token --cached > "${WORK}/token.txt" && grep -q 'audience ao-cli' "${WORK}/token.txt";
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; exit "$rc"
 - name: the-iris-manifest
   depends_on: [the-code-login]
   command: >-
     aoex idnt render manifest --profile iris --cli-client ao-cli > "${WORK}/iris.yaml"
-    && grep -q '^idp: iris' "${WORK}/iris.yaml" && grep -q 'device_code' "${WORK}/iris.yaml"
-    && bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"
+    && grep -q '^idp: iris' "${WORK}/iris.yaml" && grep -q 'device_code' "${WORK}/iris.yaml";
+    rc=$?; bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; exit "$rc"

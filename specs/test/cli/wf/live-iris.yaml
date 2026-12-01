@@ -65,4 +65,4 @@ tasks:
   command: >-
     aoex idnt render manifest --profile iris --cli-client ao-cli > "${WORK}/iris.yaml"
     && grep -q '^idp: iris' "${WORK}/iris.yaml" && grep -q 'device_code' "${WORK}/iris.yaml";
-    rc=$?; bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; exit "$rc"
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; bash "${FIXTURES}/live/iris-down.sh" "${WORK}/iris"; exit "$rc"

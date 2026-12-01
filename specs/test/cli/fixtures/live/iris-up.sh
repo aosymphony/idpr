@@ -67,7 +67,11 @@ rp_origin = 'http://localhost:$port'
 password_reset_cookie_binding = false
 TOML
 chmod 600 "$dir/config.toml"
-( cd "$dir" && setsid "$bin" serve -c "$dir/config.toml" > "$dir/rauthy.log" 2>&1 < /dev/null & echo $! > "$dir/pid" )
+# (the PID is rauthy's own: the session's shell writes its PID and becomes rauthy — the PID of a
+# backgrounded `cd && setsid …` list is its subshell's, and stopping that leaves rauthy running)
+rm -f "$dir/pid"
+( cd "$dir" && setsid sh -c 'echo $$ > "$2/pid"; exec "$1" serve -c "$2/config.toml"' iris "$bin" "$dir" > "$dir/rauthy.log" 2>&1 < /dev/null & )
+for _ in $(seq 1 50); do [ -s "$dir/pid" ] && break; sleep 0.1; done
 pid=$(cat "$dir/pid")
 # THE SCENARIO STOPS WHAT IT STARTS: iris-down.sh (by this PID) ends every task's failure path and the
 # last task; a watchdog stops iris as well when DIR is gone (the case's scratch removed) or after

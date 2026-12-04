@@ -69,7 +69,7 @@ impl EstateProvider {
     /// a public client).
     pub fn client_secret(&self) -> Result<Option<String>> {
         let o = &self.oidc;
-        user_lib::identity::read_secret_ref(o.client_secret_file.as_deref(), o.client_secret_env.as_deref(), o.client_secret_ref.as_deref(), "client_secret").map_err(IdntError::Config)
+        user_lib::identity::secret_given(o.client_secret_file.as_deref(), o.client_secret_env.as_deref(), o.client_secret_ref.as_deref(), "client_secret").map_err(IdntError::Config)
     }
 }
 

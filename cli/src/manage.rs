@@ -150,7 +150,7 @@ pub fn render(f: &AppFlags, format: &str, out: Option<&PathBuf>) -> Result<(), F
 }
 
 fn read_ref(file: &Option<PathBuf>, env: &Option<String>, what: &str) -> Result<Option<String>, Fail> {
-    user_lib::identity::read_secret_ref(file.as_deref(), env.as_deref(), None, what).map_err(|e| Fail(1, format!("manage: {e}")))
+    user_lib::identity::secret_given(file.as_deref(), env.as_deref(), None, what).map_err(|e| Fail(1, format!("manage: {e}")))
 }
 
 /// The management client of the estate's provider.

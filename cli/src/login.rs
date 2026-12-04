@@ -65,12 +65,11 @@ fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
 /// readable by others, or ended.
 pub fn cached_token(provider: &str) -> Result<String, Fail> {
     let f = token_file(provider);
-    use std::os::unix::fs::PermissionsExt;
-    let m = std::fs::metadata(&f).map_err(|_| Fail(1, format!("no kept token of '{provider}' — `aoex idnt login code` or `login device` first")))?;
-    if m.permissions().mode() & 0o077 != 0 {
-        return Err(Fail(1, format!("{} is readable by others — refused (remove it and log in again)", f.display())));
+    if !f.exists() {
+        return Err(Fail(1, format!("no kept token of '{provider}' — `aoex idnt login code` or `login device` first")));
     }
-    let v: Value = serde_json::from_str(&std::fs::read_to_string(&f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
+    let text = fndn_prim::secret::secret_text(&f).map_err(|e| Fail(1, format!("{e} — refused (remove it and log in again)")))?;
+    let v: Value = serde_json::from_str(&text).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
     if v.get("expires_at").and_then(Value::as_i64).is_some_and(|e| e <= time::OffsetDateTime::now_utc().unix_timestamp()) {
         return Err(Fail(1, format!("the kept token of '{provider}' has ended — log in again")));
     }

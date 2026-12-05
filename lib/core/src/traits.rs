@@ -16,6 +16,8 @@ use crate::model::{AoPrincipal, Assurance, AssuranceLevel, MappedIdentity, RawId
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum IdpKind {
+    /// (`iris`, its name until v1.1.47, is still read for one release)
+    #[serde(alias = "iris")]
     Idra,
     Keycloak,
     Zitadel,

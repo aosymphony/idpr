@@ -58,7 +58,7 @@ pub const FAMILY: &str = "idpr";
 pub const FAMILY_OLD_NAME: &str = "idnt";
 
 /// The environment variable `AO_<FAMILY>_<what>`, else — for one release —
-/// the one under the family's old name (said once on stderr).
+/// the one under the family's old name (said on stderr).
 pub fn env_renamed(what: &str) -> Option<String> {
     let get = |fam: &str| std::env::var(format!("AO_{}_{what}", fam.to_uppercase())).ok().filter(|v| !v.trim().is_empty());
     get(FAMILY).or_else(|| {
@@ -68,7 +68,7 @@ pub fn env_renamed(what: &str) -> Option<String> {
     })
 }
 
-/// `new`, else — when it does not exist and `old` does — `old` (said once
+/// `new`, else — when it does not exist and `old` does — `old` (said
 /// on stderr): a file or directory still under the family's old name.
 pub fn path_renamed(new: std::path::PathBuf, old: std::path::PathBuf) -> std::path::PathBuf {
     if !new.exists() && old.exists() {

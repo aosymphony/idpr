@@ -8,7 +8,7 @@
 # against a stand-in rather than the real component.
 ao-session-assurance            single       wf/ao-session-assurance.yaml
 info-docs-config-assurance      single       wf/info-docs-config-assurance.yaml
-live-iris                       single       wf/live-iris.yaml
+live-idra                       single       wf/live-idra.yaml
 live-keycloak-logins            single       wf/live-keycloak-logins.yaml
 live-keycloak-manifest          single       wf/live-keycloak-manifest.yaml
 live-keycloak-saml              single       wf/live-keycloak-saml.yaml

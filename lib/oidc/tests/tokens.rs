@@ -9,8 +9,8 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use base64::Engine;
-use idnt_core::{IdntError, Result};
-use idnt_oidc::{JwksCache, JwksSource, KeySet, TokenValidator, ValidatorConfig};
+use idpr_core::{IdprError, Result};
+use idpr_oidc::{JwksCache, JwksSource, KeySet, TokenValidator, ValidatorConfig};
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
@@ -72,7 +72,7 @@ impl JwksSource for Fake {
     async fn fetch(&self) -> Result<KeySet> {
         self.count.fetch_add(1, Ordering::SeqCst);
         if self.down.load(Ordering::SeqCst) {
-            return Err(IdntError::Provider("down".into()));
+            return Err(IdprError::Provider("down".into()));
         }
         Ok(KeySet { keys: JwkSet { keys: self.keys.lock().unwrap().clone() }, max_age: None })
     }
@@ -111,9 +111,9 @@ async fn ps256_with_an_rsa_key_without_alg() {
 async fn alg_none_is_refused() {
     let (f, v) = all();
     let t = format!("{}.{}.", b64(br#"{"alg":"none","kid":"rsa1"}"#), b64(claims().to_string().as_bytes()));
-    assert_eq!(v.validate(&t).await.unwrap_err(), IdntError::AlgorithmRefused("none".into()));
+    assert_eq!(v.validate(&t).await.unwrap_err(), IdprError::AlgorithmRefused("none".into()));
     let t = format!("{}.{}.", b64(br#"{"alg":"None"}"#), b64(claims().to_string().as_bytes()));
-    assert!(matches!(v.validate(&t).await, Err(IdntError::AlgorithmRefused(_))));
+    assert!(matches!(v.validate(&t).await, Err(IdprError::AlgorithmRefused(_))));
     // refused before any key is fetched
     assert_eq!(f.count.load(Ordering::SeqCst), 0);
 }
@@ -124,18 +124,18 @@ async fn hmac_keyed_with_the_public_key_is_refused() {
     let mut h = Header::new(Algorithm::HS256);
     h.kid = Some("rsa1".into());
     let t = jsonwebtoken::encode(&h, &claims(), &EncodingKey::from_secret(fixture("rsa1.pub.pem").as_bytes())).unwrap();
-    assert_eq!(v.validate(&t).await.unwrap_err(), IdntError::AlgorithmRefused("HS256".into()));
+    assert_eq!(v.validate(&t).await.unwrap_err(), IdprError::AlgorithmRefused("HS256".into()));
     // the JWK's own modulus as the secret: the same
     let n = jwk("rsa1");
     let t = jsonwebtoken::encode(&h, &claims(), &EncodingKey::from_secret(serde_json::to_string(&n).unwrap().as_bytes())).unwrap();
-    assert!(matches!(v.validate(&t).await, Err(IdntError::AlgorithmRefused(_))));
+    assert!(matches!(v.validate(&t).await, Err(IdprError::AlgorithmRefused(_))));
 }
 
 #[tokio::test]
 async fn an_algorithm_off_the_list_is_refused() {
     let (_, v) = all();
     let t = sign(Algorithm::RS384, "rsa1", &claims());
-    assert_eq!(v.validate(&t).await.unwrap_err(), IdntError::AlgorithmRefused("RS384".into()));
+    assert_eq!(v.validate(&t).await.unwrap_err(), IdprError::AlgorithmRefused("RS384".into()));
 }
 
 #[tokio::test]
@@ -145,7 +145,7 @@ async fn an_algorithm_that_does_not_fit_the_key_is_refused() {
     let mut h = Header::new(Algorithm::ES256);
     h.kid = Some("rsa1".into());
     let t = jsonwebtoken::encode(&h, &claims(), &enc("ec1")).unwrap();
-    assert!(matches!(v.validate(&t).await, Err(IdntError::AlgorithmRefused(_))));
+    assert!(matches!(v.validate(&t).await, Err(IdprError::AlgorithmRefused(_))));
 }
 
 #[tokio::test]
@@ -154,7 +154,7 @@ async fn the_issuer_must_match_exactly() {
     for iss in ["https://evil.test/realms/ao", "https://kc.test/realms/ao/", "https://KC.test/realms/ao", "https://kc.test/realms/master"] {
         let mut c = claims();
         c["iss"] = json!(iss);
-        assert!(matches!(v.validate(&sign(Algorithm::RS256, "rsa1", &c)).await, Err(IdntError::WrongIssuer { .. })), "{iss}");
+        assert!(matches!(v.validate(&sign(Algorithm::RS256, "rsa1", &c)).await, Err(IdprError::WrongIssuer { .. })), "{iss}");
     }
 }
 
@@ -163,7 +163,7 @@ async fn the_audience_must_be_ours() {
     let (_, v) = all();
     let mut c = claims();
     c["aud"] = json!("account");
-    assert!(matches!(v.validate(&sign(Algorithm::RS256, "rsa1", &c)).await, Err(IdntError::WrongAudience { .. })));
+    assert!(matches!(v.validate(&sign(Algorithm::RS256, "rsa1", &c)).await, Err(IdprError::WrongAudience { .. })));
     c["aud"] = json!(["account", AUD]);
     assert!(v.validate(&sign(Algorithm::RS256, "rsa1", &c)).await.is_ok());
     c.as_object_mut().unwrap().remove("aud");
@@ -179,17 +179,17 @@ async fn the_time_window_with_sixty_seconds_skew() {
         sign(Algorithm::RS256, "rsa1", &c)
     };
     // expired 2 minutes ago: refused; 30 s ago: inside the skew
-    assert_eq!(v.validate(&t(&|c| c["exp"] = json!(now() - 120))).await.unwrap_err(), IdntError::Time("expired".into()));
+    assert_eq!(v.validate(&t(&|c| c["exp"] = json!(now() - 120))).await.unwrap_err(), IdprError::Time("expired".into()));
     assert!(v.validate(&t(&|c| c["exp"] = json!(now() - 30))).await.is_ok());
     // not before: 2 minutes ahead refused, 30 s inside the skew
-    assert!(matches!(v.validate(&t(&|c| c["nbf"] = json!(now() + 120))).await, Err(IdntError::Time(_))));
+    assert!(matches!(v.validate(&t(&|c| c["nbf"] = json!(now() + 120))).await, Err(IdprError::Time(_))));
     assert!(v.validate(&t(&|c| c["nbf"] = json!(now() + 30))).await.is_ok());
     // issued in the future
-    assert!(matches!(v.validate(&t(&|c| c["iat"] = json!(now() + 120))).await, Err(IdntError::Time(_))));
+    assert!(matches!(v.validate(&t(&|c| c["iat"] = json!(now() + 120))).await, Err(IdprError::Time(_))));
     // no exp at all
-    assert!(matches!(v.validate(&t(&|c| { c.as_object_mut().unwrap().remove("exp"); })).await, Err(IdntError::Claim(_))));
+    assert!(matches!(v.validate(&t(&|c| { c.as_object_mut().unwrap().remove("exp"); })).await, Err(IdprError::Claim(_))));
     // an empty subject
-    assert!(matches!(v.validate(&t(&|c| c["sub"] = json!(""))).await, Err(IdntError::Claim(_))));
+    assert!(matches!(v.validate(&t(&|c| c["sub"] = json!(""))).await, Err(IdprError::Claim(_))));
 }
 
 #[tokio::test]
@@ -200,7 +200,7 @@ async fn a_tampered_payload_does_not_verify() {
     let mut c = claims();
     c["preferred_username"] = json!("admin");
     parts[1] = b64(c.to_string().as_bytes());
-    assert_eq!(v.validate(&parts.join(".")).await.unwrap_err(), IdntError::BadSignature);
+    assert_eq!(v.validate(&parts.join(".")).await.unwrap_err(), IdprError::BadSignature);
 }
 
 #[tokio::test]
@@ -212,7 +212,7 @@ async fn a_key_the_token_brings_along_is_never_used() {
     h.jwk = Some(jwk("rsa2"));
     h.jku = Some("https://evil.test/certs".into());
     let t = jsonwebtoken::encode(&h, &claims(), &enc("rsa2")).unwrap();
-    assert_eq!(v.validate(&t).await.unwrap_err(), IdntError::BadSignature);
+    assert_eq!(v.validate(&t).await.unwrap_err(), IdprError::BadSignature);
 }
 
 #[tokio::test]
@@ -221,7 +221,7 @@ async fn critical_extensions_are_refused() {
     let good = sign(Algorithm::RS256, "rsa1", &claims());
     let body = good.split('.').nth(1).unwrap();
     let t = format!("{}.{body}.AAAA", b64(br#"{"alg":"RS256","kid":"rsa1","crit":["exp"]}"#));
-    assert!(matches!(v.validate(&t).await, Err(IdntError::Malformed(_))));
+    assert!(matches!(v.validate(&t).await, Err(IdprError::Malformed(_))));
 }
 
 #[tokio::test(start_paused = true)]
@@ -235,7 +235,7 @@ async fn an_unknown_kid_storm_costs_one_fetch() {
     for i in 0..200 {
         h.kid = Some(format!("storm-{i}"));
         let t = jsonwebtoken::encode(&h, &claims(), &enc("rsa1")).unwrap();
-        assert!(matches!(v.validate(&t).await, Err(IdntError::UnknownKey(_))));
+        assert!(matches!(v.validate(&t).await, Err(IdprError::UnknownKey(_))));
     }
     assert_eq!(f.count.load(Ordering::SeqCst), 1);
     // after the minimum refresh interval: one unknown id refreshes once, the rest of the storm does not
@@ -276,7 +276,7 @@ async fn a_rotated_key_is_found_after_one_refresh() {
     f.keys.lock().unwrap().push(jwk("rsa2"));
     let t2 = sign(Algorithm::RS256, "rsa2", &claims());
     // within the minimum interval: refused, no fetch
-    assert!(matches!(v.validate(&t2).await, Err(IdntError::UnknownKey(_))));
+    assert!(matches!(v.validate(&t2).await, Err(IdprError::UnknownKey(_))));
     assert_eq!(f.count.load(Ordering::SeqCst), 1);
     tokio::time::advance(Duration::from_secs(30)).await;
     assert!(v.validate(&t2).await.is_ok());
@@ -298,7 +298,7 @@ async fn stale_keys_serve_while_the_provider_is_down() {
 async fn no_keys_at_all_is_a_provider_error() {
     let f = Fake::new(&["rsa1"]);
     f.down.store(true, Ordering::SeqCst);
-    assert!(matches!(validator(&f).validate(&sign(Algorithm::RS256, "rsa1", &claims())).await, Err(IdntError::Provider(_))));
+    assert!(matches!(validator(&f).validate(&sign(Algorithm::RS256, "rsa1", &claims())).await, Err(IdprError::Provider(_))));
 }
 
 #[tokio::test]

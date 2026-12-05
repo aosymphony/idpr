@@ -1,27 +1,27 @@
 #!/usr/bin/env bash
-# iris-up.sh DIR — iris (op/iris, AO's fork of Rauthy) for idnt's live scenarios: the
-# `rauthy` binary built from op/iris (RAUTHY_BIN, else `rauthy` on PATH, else the
+# idra-up.sh DIR — idra (op/idra, AO's fork of Rauthy) for idpr's live scenarios: the
+# `rauthy` binary built from op/idra (RAUTHY_BIN, else `rauthy` on PATH, else the
 # checkout's target/{release,debug}/rauthy), a single node with its embedded Hiqlite
 # store under DIR, plain http on an acquired loopback port. Bootstrapped from DIR/bootstrap
 # (written here): AO's command-line client `ao-cli` (public: the device grant and the
 # code with PKCE to the loopback), the roles and groups AO maps, the user anna
-# (ao-users). Writes DIR/env (IRIS_URL, IRIS_PID). Exit 77 (SKIP) without the binary. Stopped by
-# iris-down.sh DIR, else by its watchdog (DIR gone, or IRIS_TTL seconds).
+# (ao-users). Writes DIR/env (IDRA_URL, IDRA_PID). Exit 77 (SKIP) without the binary. Stopped by
+# idra-down.sh DIR, else by its watchdog (DIR gone, or IDRA_TTL seconds).
 set -euo pipefail
 dir="$1"; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bin="${RAUTHY_BIN:-}"
 [ -n "$bin" ] || bin="$(command -v rauthy 2> /dev/null || true)"
 if [ -z "$bin" ]; then
-  for c in "$here/../../../../../../iris/target/release/rauthy" "$here/../../../../../../iris/target/debug/rauthy"; do [ -x "$c" ] && bin="$c" && break; done
+  for c in "$here/../../../../../../idra/target/release/rauthy" "$here/../../../../../../idra/target/debug/rauthy"; do [ -x "$c" ] && bin="$c" && break; done
 fi
-[ -n "$bin" ] && [ -x "$bin" ] || { echo "SKIP: no rauthy binary (build op/iris: cargo build -p rauthy; or RAUTHY_BIN=…)"; exit 77; }
+[ -n "$bin" ] && [ -x "$bin" ] || { echo "SKIP: no rauthy binary (build op/idra: cargo build -p rauthy; or RAUTHY_BIN=…)"; exit 77; }
 mkdir -p "$dir/bootstrap" "$dir/data"; chmod 700 "$dir"
 secret() { od -An -tx1 -N 16 /dev/urandom | tr -d ' \n'; }
 secret > "$dir/anna.pw"; secret > "$dir/admin.pw"; chmod 600 "$dir"/*.pw
 # ports for programs that take no port 0: acquired (free, below the kernel's ephemeral range, claimed)
 ports=$(aoex util acquire port --count 3) || exit 1
 read -r port raft api <<<"$ports"
-redirect="${IRIS_CLI_REDIRECT:-http://127.0.0.1:8975/callback}"
+redirect="${IDRA_CLI_REDIRECT:-http://127.0.0.1:8975/callback}"
 python3 - "$dir" "$redirect" <<'PY'
 import json, sys
 d, redirect = sys.argv[1], sys.argv[2]
@@ -49,8 +49,8 @@ data_dir = '$dir/data'
 secret_raft = '$(secret)$(secret)'
 secret_api = '$(secret)$(secret)'
 [encryption]
-keys = ['idntlive/$(head -c 32 /dev/urandom | base64 | tr -d '\n')']
-key_active = 'idntlive'
+keys = ['idprlive/$(head -c 32 /dev/urandom | base64 | tr -d '\n')']
+key_active = 'idprlive'
 [server]
 port_http = $port
 scheme = 'http'
@@ -70,22 +70,22 @@ chmod 600 "$dir/config.toml"
 # (the PID is rauthy's own: the session's shell writes its PID and becomes rauthy — the PID of a
 # backgrounded `cd && setsid …` list is its subshell's, and stopping that leaves rauthy running)
 rm -f "$dir/pid"
-( cd "$dir" && setsid sh -c 'echo $$ > "$2/pid"; exec "$1" serve -c "$2/config.toml"' iris "$bin" "$dir" > "$dir/rauthy.log" 2>&1 < /dev/null & )
+( cd "$dir" && setsid sh -c 'echo $$ > "$2/pid"; exec "$1" serve -c "$2/config.toml"' idra "$bin" "$dir" > "$dir/rauthy.log" 2>&1 < /dev/null & )
 for _ in $(seq 1 50); do [ -s "$dir/pid" ] && break; sleep 0.1; done
 pid=$(cat "$dir/pid")
-# THE SCENARIO STOPS WHAT IT STARTS: iris-down.sh (by this PID) ends every task's failure path and the
-# last task; a watchdog stops iris as well when DIR is gone (the case's scratch removed) or after
-# IRIS_TTL seconds (default 1800, beyond the runner's case timeout) — a killed runner leaves no iris
+# THE SCENARIO STOPS WHAT IT STARTS: idra-down.sh (by this PID) ends every task's failure path and the
+# last task; a watchdog stops idra as well when DIR is gone (the case's scratch removed) or after
+# IDRA_TTL seconds (default 1800, beyond the runner's case timeout) — a killed runner leaves no idra
 setsid bash -c 'pid=$1 dir=$2 ttl=$3; end=$(( $(date +%s) + ttl ));
   while kill -0 "$pid" 2> /dev/null; do
     if [ ! -d "$dir" ] || [ "$(date +%s)" -ge "$end" ]; then kill "$pid" 2> /dev/null; exit 0; fi; sleep 5
-  done' iris-watchdog "$pid" "$dir" "${IRIS_TTL:-1800}" > /dev/null 2>&1 < /dev/null &
+  done' idra-watchdog "$pid" "$dir" "${IDRA_TTL:-1800}" > /dev/null 2>&1 < /dev/null &
 url="http://localhost:$port/auth/v1"
 for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && break; sleep 1; done
-curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "iris did not come up at $url"; tail -15 "$dir/rauthy.log"; kill "$pid" 2> /dev/null; exit 1; }
+curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "idra did not come up at $url"; tail -15 "$dir/rauthy.log"; kill "$pid" 2> /dev/null; exit 1; }
 cat > "$dir/env" <<ENV
-IRIS_URL=$url
-IRIS_PID=$pid
-IRIS_DIR=$dir
+IDRA_URL=$url
+IDRA_PID=$pid
+IDRA_DIR=$dir
 ENV
-echo "iris (rauthy $("$bin" --version | awk '{print $2}')) at $url"
+echo "idra (rauthy $("$bin" --version | awk '{print $2}')) at $url"

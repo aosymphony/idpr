@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""A person at iris's (Rauthy's) login, without a browser — for idnt's live
+"""A person at idra's (Rauthy's) login, without a browser — for idpr's live
 scenarios. Rauthy's login page is a script that calls its JSON API; this does
 the same calls:
 
-  iris-browser.py code URL --email E --password-file F [--deliver]
-      URL: the authorization address `aoex idnt login code` printed. A session
+  idra-browser.py code URL --email E --password-file F [--deliver]
+      URL: the authorization address `aoex idpr login code` printed. A session
       (POST /oidc/session: cookie + CSRF token), a proof of work (POST /pow,
       solved here: SHA-256 with the asked leading zero bits), the login
       (POST /oidc/authorize with the address's client, redirect, state, nonce
       and PKCE challenge) — its 202 names the redirect with the code, which
       --deliver opens (the command line's loopback listener).
-  iris-browser.py device URL --email E --password-file F [--deny]
+  idra-browser.py device URL --email E --password-file F [--deny]
       URL: the verification address with its code (`user_code`, Rauthy: `code`; `login device` printed
-      it). The person logs in to iris itself (client `rauthy`), then accepts
+      it). The person logs in to idra itself (client `rauthy`), then accepts
       (or declines) the code (POST /oidc/device/verify).
 Never prints a password or a token."""
 import argparse, base64, hashlib, json, secrets, sys, urllib.parse
@@ -49,7 +49,7 @@ def login(s, base, h, email, pw, q):
             "code_challenge": q.get("code_challenge"), "code_challenge_method": q.get("code_challenge_method")}
     r = s.post(f"{base}/oidc/authorize?" + urllib.parse.urlencode(q), headers=h, json=body, allow_redirects=False, timeout=30)
     if r.status_code != 202:
-        sys.exit(f"iris refused the login: {r.status_code} {r.text[:200]}")
+        sys.exit(f"idra refused the login: {r.status_code} {r.text[:200]}")
     return r.headers.get("location", "")
 
 
@@ -74,7 +74,7 @@ def main():
         if a.deliver:
             requests.get(loc, timeout=30)
         return 0
-    # device: iris's own login (client rauthy) authenticates the session, then the code is accepted
+    # device: idra's own login (client rauthy) authenticates the session, then the code is accepted
     v = secrets.token_urlsafe(48)
     ch = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode()
     login(s, base, h, a.email, pw, {"client_id": "rauthy", "redirect_uri": f"{base}/oidc/callback", "response_type": "code",
@@ -82,7 +82,7 @@ def main():
     code = q.get("user_code") or q.get("code", "")
     r = s.post(f"{base}/oidc/device/verify", headers=h, json={"user_code": code, "pow": pow_(s, base), "device_accepted": "decline" if a.deny else "accept"}, timeout=30)
     if r.status_code not in (200, 202):
-        sys.exit(f"iris refused the device code: {r.status_code} {r.text[:200]}")
+        sys.exit(f"idra refused the device code: {r.status_code} {r.text[:200]}")
     print(f"device code {'declined' if a.deny else 'accepted'}")
     return 0
 

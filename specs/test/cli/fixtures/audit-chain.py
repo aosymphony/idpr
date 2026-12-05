@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""audit-chain.py FILE ACTION… — idnt's management audit holds its chain (each
+"""audit-chain.py FILE ACTION… — idpr's management audit holds its chain (each
 line names the SHA-256 of the line before), names the given actions, and
 carries no secret-looking word. Exit 1 with the line that breaks it."""
 import hashlib, json, sys

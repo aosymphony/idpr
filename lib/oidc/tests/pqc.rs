@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use fndn_tls::testkit::{parse_report, CertKind, Mode, OpensslServer, TestPki};
-use idnt_oidc::http_client;
+use idpr_oidc::http_client;
 
 #[tokio::test]
 async fn http_client_negotiates_x25519mlkem768() {

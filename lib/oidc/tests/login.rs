@@ -1,6 +1,6 @@
 //! The logins against a stand-in provider on the loopback: the code login
 //! with PKCE (S256) — the challenge checked at the token endpoint, the
-//! state and the nonce checked by idnt, a code used once — and the device
+//! state and the nonce checked by idpr, a code used once — and the device
 //! grant (pending, slow_down, approved; refused; expired). The step-up
 //! parameters ride on the start.
 
@@ -13,10 +13,10 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use idnt_core::profile;
-use idnt_core::traits::{IdpDriver, LoginCallback, LoginRequirements};
-use idnt_core::{AssuranceLevel, IdntError, MappingProfile};
-use idnt_oidc::{callback_query, discover, http_client, pkce_challenge, verify_id_token, HttpJwks, JwksCache, OidcClient, OidcDriver, TokenAuth, TokenValidator, ValidatorConfig};
+use idpr_core::profile;
+use idpr_core::traits::{IdpDriver, LoginCallback, LoginRequirements};
+use idpr_core::{AssuranceLevel, IdprError, MappingProfile};
+use idpr_oidc::{callback_query, discover, http_client, pkce_challenge, verify_id_token, HttpJwks, JwksCache, OidcClient, OidcDriver, TokenAuth, TokenValidator, ValidatorConfig};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
 
@@ -155,13 +155,13 @@ async fn the_code_login_with_pkce_state_and_nonce() {
     // a callback of another login is refused before any exchange
     let mut forged = q.clone();
     forged.insert("state".into(), "not-mine".into());
-    assert!(matches!(c.code_finish(&forged, &start.pending).await, Err(IdntError::Claim(_))));
+    assert!(matches!(c.code_finish(&forged, &start.pending).await, Err(IdprError::Claim(_))));
     let t = c.code_finish(&q, &start.pending).await.unwrap();
     assert_eq!(s.lock().unwrap().auth_seen.last().map(String::as_str), Some("basic"));
     let raw = verify_id_token(&idv, t.id_token.as_deref().unwrap(), "ao-fleet", Some(&start.pending["nonce"])).await.unwrap();
     assert_eq!(raw.issuer, iss);
     // the nonce of another login is refused
-    assert!(matches!(verify_id_token(&idv, t.id_token.as_deref().unwrap(), "ao-fleet", Some("other")).await, Err(IdntError::Claim(_))));
+    assert!(matches!(verify_id_token(&idv, t.id_token.as_deref().unwrap(), "ao-fleet", Some("other")).await, Err(IdprError::Claim(_))));
     // the code is used once
     let e = c.code_finish(&q, &start.pending).await.unwrap_err().to_string();
     assert!(e.contains("invalid_grant"), "{e}");
@@ -215,7 +215,7 @@ async fn a_refused_and_an_expired_device_login() {
     assert!(e.contains("refused"), "{e}");
     let da = c.device_start(&["short".into()], &[]).await.unwrap();
     let e = c.device_poll(&da, |_| async {}).await.unwrap_err();
-    assert!(matches!(e, IdntError::Time(_)), "{e}");
+    assert!(matches!(e, IdprError::Time(_)), "{e}");
 }
 
 #[tokio::test]

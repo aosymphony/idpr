@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The live ZITADEL's people for idnt's scenarios (zt-up.sh): the human user
+"""The live ZITADEL's people for idpr's scenarios (zt-up.sh): the human user
 anna (a password, the e-mail verified, no password change asked) in the
 first organisation; the machine user's org id written to DIR/org (the
 manifest's apply creates AO's project, apps and roles — not this). The
-machine user ao-idnt-manage gets the org's ORG_OWNER grant (enough to make
+machine user ao-idpr-manage gets the org's ORG_OWNER grant (enough to make
 the project); prints nothing secret. Reads ZT_URL, ZT_DIR."""
 import json, os, urllib.request
 

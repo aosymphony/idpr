@@ -2,7 +2,7 @@
 """The test realm of the Keycloak integration test (keycloak-it.sh): realm `ao`
 as the node installation makes it (op/ao fleet/nodes/install/keycloak-node.sh:
 the client ao-fleet, the realm roles AO maps, the group ao-users, the groups
-mapper with full paths) plus what idnt's manifest adds (the audience, acr and
+mapper with full paths) plus what idpr's manifest adds (the audience, acr and
 amr mappers, acr.loa.map with AO's URNs). For the TEST ONLY the client allows
 the password grant, so the test can get a token without a browser.
 

@@ -1,12 +1,12 @@
 [package]
-name = "idnt-core"
+name = "idpr-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "idnt — the AO principal, assurance levels (AAL1–3) and authentication methods, the driver/mapper/manager traits, claim mapping profiles, the per-action requirements with their step-up answer, and the manifest model"
+description = "idpr — the AO principal, assurance levels (AAL1–3) and authentication methods, the driver/mapper/manager traits, claim mapping profiles, the per-action requirements with their step-up answer, and the manifest model"
 publish = false
 
 [dependencies]

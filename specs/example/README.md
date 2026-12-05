@@ -1,6 +1,6 @@
-# IDNT examples
+# IDPR examples
 
-What ships under `specs/example`: one runnable workflow per example (`wf/`) and the stand-in provider they use (`fixtures/`). This page is what the GUI's examples documents window shows for the idnt family.
+What ships under `specs/example`: one runnable workflow per example (`wf/`) and the stand-in provider they use (`fixtures/`). This page is what the GUI's examples documents window shows for the idpr family.
 
 - Every example runs in its own sandbox: `AO_HOME`, `AO_DATA` and `HOME` are directories of the run, and there is no AO session and no account store.
 - The identity provider is a stand-in on `127.0.0.1` that the example starts and stops itself; no real provider is asked.
@@ -10,9 +10,9 @@ What ships under `specs/example`: one runnable workflow per example (`wf/`) and 
 ## Run them
 
 ```sh
-scripts/aoex.sh idnt example --list                      # the examples by name
-scripts/aoex.sh idnt example all                         # every example, as a smoke test
-scripts/aoex.sh idnt example check-token-negative-cases
+scripts/aoex.sh idpr example --list                      # the examples by name
+scripts/aoex.sh idpr example all                         # every example, as a smoke test
+scripts/aoex.sh idpr example check-token-negative-cases
 ```
 
 ## Tokens and the principal, per provider profile — group `execute`
@@ -23,7 +23,7 @@ scripts/aoex.sh idnt example check-token-negative-cases
 | `check-token-entra-style` | `check token` | an Entra-shaped token (tenant issuer, GUID audience, `tid`, app roles, group object ids) passes the token rules; the Entra profile maps it: app roles, group object ids, aal2 from `mfa` |
 | `check-token-negative-cases` | `check token` | eleven tokens refused, each exit 1 with its rule: `alg: none`, HMAC with the public key, a foreign key, an unknown key id, wrong issuer, wrong audience, expired, `nbf`, `iat` ahead, not a JWT, named twice; the ±60 s skew |
 | `show-principal-keycloak` | `show principal` | a Keycloak token as the AO principal: account, subject, groups with the path cut, realm roles, assurance, session |
-| `show-principal-generic-oidc` | `show principal` | a generic OIDC provider's token mapped by the estate's `idnt.yaml` (groups path, group filter); a step-up for an unknown authentication time |
+| `show-principal-generic-oidc` | `show principal` | a generic OIDC provider's token mapped by the estate's `idpr.yaml` (groups path, group filter); a step-up for an unknown authentication time |
 
 ## Assurance and step-up — group `execute`
 
@@ -37,15 +37,15 @@ scripts/aoex.sh idnt example check-token-negative-cases
 
 | Example | Command | What it shows |
 |---|---|---|
-| `list-profiles` | `list profiles` | the driver profiles — keycloak, iris, entra, zitadel, generic-oidc, saml — each built, with its footprint |
+| `list-profiles` | `list profiles` | the driver profiles — keycloak, idra, entra, zitadel, generic-oidc, saml — each built, with its footprint |
 | `show-profile` | `show profile` | the Keycloak profile in full; the Entra profile (object ids, acrs, a claims request); an unknown profile refused |
-| `show-config` | `show config` | the configuration in force: the defaults, an estate `idnt.yaml`, two broken files refused |
+| `show-config` | `show config` | the configuration in force: the defaults, an estate `idpr.yaml`, two broken files refused |
 | `render-manifest-keycloak` | `render manifest` | AO's footprint in a Keycloak realm, to a file and to standard output, with a SHA-256 stable for the same inputs |
 | `render-manifest-every-kind` | `render manifest` | the manifest of every provider kind, Terraform for Keycloak and ZITADEL; Entra's Terraform not rendered (exit 2, nothing written) |
 | `diff-manifest` | `diff manifest` | refused without a provider and without the management account (what it needs named); the manifest it compares with — the live runs: scenarios live-keycloak-manifest, live-zitadel |
 | `login-device` | `login device` | a device login at a stand-in provider: the code, the approval, the principal, the kept token, logout |
 | `logout` | `logout` | the kept token removed; a second logout says there is none |
-| `info` | `info` | what idnt is and which commands are built, text and JSON |
+| `info` | `info` | what idpr is and which commands are built, text and JSON |
 | `docs` | `docs` | the family's documents, one of them by name, an unknown name refused |
 
 ## Policies — group `govern`
@@ -70,4 +70,4 @@ scripts/aoex.sh idnt example check-token-negative-cases
 - The principal of an AO session (`show principal` without a token): it needs a login through op/user; `check-assurance-step-up` shows the refusal without a session.
 - A provider behind a private CA (`check token --ca-file`): the stand-in speaks plain http on the loopback address.
 - The logins, `diff | apply manifest` against a provider and SAML: they need a provider that answers — the family's CLI scenarios (stand-ins and live containers) show them.
-- `aoex idnt serve` (the REST API): it has no card.
+- `aoex idpr serve` (the REST API): it has no card.

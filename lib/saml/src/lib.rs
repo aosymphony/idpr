@@ -1,4 +1,4 @@
-//! # idnt-saml — AO as a SAML 2.0 service provider
+//! # idpr-saml — AO as a SAML 2.0 service provider
 //!
 //! For an estate whose identity provider speaks SAML only (ADFS, an older
 //! Keycloak setup, Shibboleth): SP-initiated web single sign-on, the
@@ -13,9 +13,9 @@
 //!   library, hardened for SAML: only the provider's configured keys — never
 //!   a key the message brings along; references only to the signature's
 //!   ancestors or siblings; every reference digest computed here); the
-//!   ASSERTION idnt reads must be covered by a valid signature — its own,
+//!   ASSERTION idpr reads must be covered by a valid signature — its own,
 //!   or the Response's that contains it — checked by node identity in the
-//!   very document idnt then reads (no second parse an attacker could
+//!   very document idpr then reads (no second parse an attacker could
 //!   steer: signature wrapping). Then the protocol rules: success status,
 //!   the issuer exact, the destination and recipient this SP's address,
 //!   `InResponseTo` this SP's request, the audience this SP, the time
@@ -24,7 +24,7 @@
 //!   algorithms); an encrypted assertion is refused by name.
 //! - [`SpConfig::metadata`]: the SP metadata the provider imports.
 //!
-//! The identity becomes idnt's [`RawIdentity`]: the NameID as subject and
+//! The identity becomes idpr's [`RawIdentity`]: the NameID as subject and
 //! claim `name_id`, the attributes as claims (by their Name, and by
 //! FriendlyName), the `AuthnContextClassRef` as `acr` (the SAML profile's
 //! table assesses it), the AuthnInstant as `auth_time`.
@@ -36,7 +36,7 @@ use std::path::Path;
 use base64::Engine;
 use bergshamra::keys::loader::{load_x509_cert_der, load_x509_cert_pem};
 use bergshamra::{DsigContext, KeysManager, VerifyResult};
-use idnt_core::{AssuranceLevel, IdntError, RawIdentity, Result};
+use idpr_core::{AssuranceLevel, IdprError, RawIdentity, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use time::OffsetDateTime;
@@ -53,7 +53,7 @@ pub const MAX_RESPONSE: usize = 512 * 1024;
 /// The clock skew of the time checks.
 pub const SKEW_SECS: i64 = 60;
 
-/// THE SERVICE PROVIDER'S CONFIGURATION (idnt's `saml:` section).
+/// THE SERVICE PROVIDER'S CONFIGURATION (idpr's `saml:` section).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SpConfig {
@@ -118,12 +118,12 @@ fn instant(t: OffsetDateTime) -> String {
 }
 
 fn parse_instant(s: &str) -> Result<OffsetDateTime> {
-    OffsetDateTime::parse(s.trim(), &time::format_description::well_known::Rfc3339).map_err(|e| IdntError::Claim(format!("the time {s:?}: {e}")))
+    OffsetDateTime::parse(s.trim(), &time::format_description::well_known::Rfc3339).map_err(|e| IdprError::Claim(format!("the time {s:?}: {e}")))
 }
 
 fn random_id() -> Result<String> {
     let mut b = [0u8; 20];
-    getrandom::getrandom(&mut b).map_err(|e| IdntError::Provider(format!("no randomness: {e}")))?;
+    getrandom::getrandom(&mut b).map_err(|e| IdprError::Provider(format!("no randomness: {e}")))?;
     // an xsd:ID starts with a letter or an underscore
     Ok(format!("_{}", b.iter().map(|x| format!("{x:02x}")).collect::<String>()))
 }
@@ -131,7 +131,7 @@ fn random_id() -> Result<String> {
 /// THE PARSER every response goes through: no DTD (no entity expansion, no
 /// external entities).
 fn parse_xml(xml: &str) -> Result<Document<'_>> {
-    uppsala::Parser::new().with_forbid_dtd(true).parse(xml).map_err(|e| IdntError::Malformed(format!("the SAML response is no XML idnt reads: {e}")))
+    uppsala::Parser::new().with_forbid_dtd(true).parse(xml).map_err(|e| IdprError::Malformed(format!("the SAML response is no XML idpr reads: {e}")))
 }
 
 fn child(doc: &Document<'_>, parent: NodeId, ns: &str, name: &str) -> Option<NodeId> {
@@ -173,17 +173,17 @@ impl SpConfig {
     pub fn validate(&self) -> Result<()> {
         for (what, v) in [("sp_entity_id", &self.sp_entity_id), ("acs_url", &self.acs_url), ("idp_entity_id", &self.idp_entity_id), ("idp_sso_url", &self.idp_sso_url)] {
             if v.trim().is_empty() {
-                return Err(IdntError::Config(format!("saml: {what} is empty")));
+                return Err(IdprError::Config(format!("saml: {what} is empty")));
             }
         }
         for (what, u) in [("acs_url", &self.acs_url), ("idp_sso_url", &self.idp_sso_url)] {
             let loopback = u.starts_with("http://127.0.0.1") || u.starts_with("http://localhost") || u.starts_with("http://[::1]");
             if !u.starts_with("https://") && !loopback {
-                return Err(IdntError::Config(format!("saml: {what} {u}: https only (plain http only to the loopback)")));
+                return Err(IdprError::Config(format!("saml: {what} {u}: https only (plain http only to the loopback)")));
             }
         }
         if self.idp_cert_files.is_empty() && self.idp_cert_pems.is_empty() {
-            return Err(IdntError::Config("saml: idp_cert_files names no certificate — the provider's signing certificate is needed".into()));
+            return Err(IdprError::Config("saml: idp_cert_files names no certificate — the provider's signing certificate is needed".into()));
         }
         Ok(())
     }
@@ -192,12 +192,12 @@ impl SpConfig {
     pub fn keys(&self) -> Result<KeysManager> {
         let mut km = KeysManager::new();
         for f in &self.idp_cert_files {
-            let pem = std::fs::read(f).map_err(|e| IdntError::Config(format!("saml: {}: {e}", f.display())))?;
-            let k = load_x509_cert_pem(&pem).or_else(|_| load_x509_cert_der(&pem)).map_err(|e| IdntError::Config(format!("saml: {}: not a certificate: {e}", f.display())))?;
+            let pem = std::fs::read(f).map_err(|e| IdprError::Config(format!("saml: {}: {e}", f.display())))?;
+            let k = load_x509_cert_pem(&pem).or_else(|_| load_x509_cert_der(&pem)).map_err(|e| IdprError::Config(format!("saml: {}: not a certificate: {e}", f.display())))?;
             km.add_key(k);
         }
         for pem in &self.idp_cert_pems {
-            km.add_key(load_x509_cert_pem(pem.as_bytes()).map_err(|e| IdntError::Config(format!("saml: the metadata's certificate: {e}")))?);
+            km.add_key(load_x509_cert_pem(pem.as_bytes()).map_err(|e| IdprError::Config(format!("saml: the metadata's certificate: {e}")))?);
         }
         Ok(km)
     }
@@ -224,8 +224,8 @@ impl SpConfig {
         }
         xml.push_str("</samlp:AuthnRequest>");
         let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
-        z.write_all(xml.as_bytes()).map_err(|e| IdntError::Provider(e.to_string()))?;
-        let deflated = z.finish().map_err(|e| IdntError::Provider(e.to_string()))?;
+        z.write_all(xml.as_bytes()).map_err(|e| IdprError::Provider(e.to_string()))?;
+        let deflated = z.finish().map_err(|e| IdprError::Provider(e.to_string()))?;
         let mut u = reqwest_free_url(&self.idp_sso_url)?;
         u.push(if self.idp_sso_url.contains('?') { '&' } else { '?' });
         u.push_str("SAMLRequest=");
@@ -244,49 +244,49 @@ impl SpConfig {
         self.validate()?;
         let compact: String = saml_response_b64.chars().filter(|c| !c.is_whitespace()).collect();
         if compact.len() > MAX_RESPONSE * 4 / 3 + 4 {
-            return Err(IdntError::Malformed("the SAML response is too large".into()));
+            return Err(IdprError::Malformed("the SAML response is too large".into()));
         }
-        let bytes = base64::engine::general_purpose::STANDARD.decode(compact.as_bytes()).map_err(|_| IdntError::Malformed("the SAML response is not base64".into()))?;
-        let xml = String::from_utf8(bytes).map_err(|_| IdntError::Malformed("the SAML response is not UTF-8".into()))?;
+        let bytes = base64::engine::general_purpose::STANDARD.decode(compact.as_bytes()).map_err(|_| IdprError::Malformed("the SAML response is not base64".into()))?;
+        let xml = String::from_utf8(bytes).map_err(|_| IdprError::Malformed("the SAML response is not UTF-8".into()))?;
         self.consume_xml(&xml, request_id, allow_unsolicited, now)
     }
 
     /// CONSUME A RESPONSE given as XML.
     pub fn consume_xml(&self, xml: &str, request_id: Option<&str>, allow_unsolicited: bool, now: OffsetDateTime) -> Result<SamlIdentity> {
         if xml.len() > MAX_RESPONSE {
-            return Err(IdntError::Malformed("the SAML response is too large".into()));
+            return Err(IdprError::Malformed("the SAML response is too large".into()));
         }
         if xml.contains("<!DOCTYPE") || xml.contains("<!ENTITY") {
-            return Err(IdntError::Malformed("the SAML response carries a DTD — refused".into()));
+            return Err(IdprError::Malformed("the SAML response carries a DTD — refused".into()));
         }
         let doc = parse_xml(xml)?;
-        let root = doc.document_element().ok_or_else(|| IdntError::Malformed("an empty document".into()))?;
+        let root = doc.document_element().ok_or_else(|| IdprError::Malformed("an empty document".into()))?;
         if !doc.element(root).is_some_and(|e| e.name.matches(Some(NS_PROTOCOL), "Response")) {
-            return Err(IdntError::Malformed("the document is no samlp:Response".into()));
+            return Err(IdprError::Malformed("the document is no samlp:Response".into()));
         }
         if !all_elements(&doc, NS_ASSERTION, "EncryptedAssertion").is_empty() {
-            return Err(IdntError::NotBuilt("an encrypted assertion (EncryptedAssertion) — configure the provider to sign, not encrypt, the assertion".into()));
+            return Err(IdprError::NotBuilt("an encrypted assertion (EncryptedAssertion) — configure the provider to sign, not encrypt, the assertion".into()));
         }
         // the status
         let status = child(&doc, root, NS_PROTOCOL, "Status").and_then(|s| child(&doc, s, NS_PROTOCOL, "StatusCode")).and_then(|c| attr(&doc, c, "Value"));
         if status.as_deref() != Some(STATUS_SUCCESS) {
-            return Err(IdntError::Provider(format!("the provider answered {}", status.unwrap_or_else(|| "no status".into()))));
+            return Err(IdprError::Provider(format!("the provider answered {}", status.unwrap_or_else(|| "no status".into()))));
         }
         // exactly one assertion, a child of the Response
         let assertions = all_elements(&doc, NS_ASSERTION, "Assertion");
         let [assertion] = assertions.as_slice() else {
-            return Err(IdntError::Malformed(format!("{} assertions — exactly one is accepted", assertions.len())));
+            return Err(IdprError::Malformed(format!("{} assertions — exactly one is accepted", assertions.len())));
         };
         let assertion = *assertion;
         if doc.parent(assertion) != Some(root) {
-            return Err(IdntError::Malformed("the assertion is not a child of the response".into()));
+            return Err(IdprError::Malformed("the assertion is not a child of the response".into()));
         }
-        // THE SIGNATURE: the assertion idnt reads must be covered by a valid signature
+        // THE SIGNATURE: the assertion idpr reads must be covered by a valid signature
         // the SAML ID attribute is among bergshamra's defaults (ID, Id, id)
         let ctx = DsigContext::new(self.keys()?);
         let results = bergshamra::dsig::verify::verify_all_document(&ctx, &doc).map_err(|e| match e {
-            bergshamra::Error::MissingElement(_) => IdntError::BadSignature,
-            e => IdntError::Malformed(format!("the signature: {e}")),
+            bergshamra::Error::MissingElement(_) => IdprError::BadSignature,
+            e => IdprError::Malformed(format!("the signature: {e}")),
         })?;
         let mut covered_by = None;
         let mut reasons = Vec::new();
@@ -310,64 +310,64 @@ impl SpConfig {
         }
         let Some(signed) = covered_by else {
             let _ = reasons;
-            return Err(IdntError::BadSignature);
+            return Err(IdprError::BadSignature);
         };
         // the response's own words
         let resp_issuer = text(&doc, child(&doc, root, NS_ASSERTION, "Issuer"));
         if let Some(i) = &resp_issuer {
             if i != &self.idp_entity_id {
-                return Err(IdntError::WrongIssuer { got: i.clone(), want: self.idp_entity_id.clone() });
+                return Err(IdprError::WrongIssuer { got: i.clone(), want: self.idp_entity_id.clone() });
             }
         }
         if let Some(d) = attr(&doc, root, "Destination") {
             if d != self.acs_url {
-                return Err(IdntError::Claim(format!("Destination: the response is for {d}, not this service provider")));
+                return Err(IdprError::Claim(format!("Destination: the response is for {d}, not this service provider")));
             }
         }
         let in_response_to = attr(&doc, root, "InResponseTo");
         match (request_id, in_response_to.as_deref()) {
             (Some(want), Some(got)) if want == got => {}
-            (Some(_), Some(_)) => return Err(IdntError::Claim("InResponseTo: the response answers another request".into())),
-            (Some(_), None) => return Err(IdntError::Claim("InResponseTo: the response answers no request of this service provider".into())),
-            (None, Some(_)) => return Err(IdntError::Claim("InResponseTo: a response to a request this service provider does not know".into())),
-            (None, None) if !allow_unsolicited => return Err(IdntError::Claim("an unsolicited (IdP-initiated) response is not accepted".into())),
+            (Some(_), Some(_)) => return Err(IdprError::Claim("InResponseTo: the response answers another request".into())),
+            (Some(_), None) => return Err(IdprError::Claim("InResponseTo: the response answers no request of this service provider".into())),
+            (None, Some(_)) => return Err(IdprError::Claim("InResponseTo: a response to a request this service provider does not know".into())),
+            (None, None) if !allow_unsolicited => return Err(IdprError::Claim("an unsolicited (IdP-initiated) response is not accepted".into())),
             (None, None) => {}
         }
         // the assertion
-        let a_issuer = text(&doc, child(&doc, assertion, NS_ASSERTION, "Issuer")).ok_or_else(|| IdntError::Claim("the assertion has no Issuer".into()))?;
+        let a_issuer = text(&doc, child(&doc, assertion, NS_ASSERTION, "Issuer")).ok_or_else(|| IdprError::Claim("the assertion has no Issuer".into()))?;
         if a_issuer != self.idp_entity_id {
-            return Err(IdntError::WrongIssuer { got: a_issuer, want: self.idp_entity_id.clone() });
+            return Err(IdprError::WrongIssuer { got: a_issuer, want: self.idp_entity_id.clone() });
         }
         let assertion_id = attr(&doc, assertion, "ID").unwrap_or_default();
         let skew = time::Duration::seconds(SKEW_SECS);
         if let Some(c) = child(&doc, assertion, NS_ASSERTION, "Conditions") {
             if let Some(nb) = attr(&doc, c, "NotBefore") {
                 if now + skew < parse_instant(&nb)? {
-                    return Err(IdntError::Time("the assertion is not yet valid (NotBefore)".into()));
+                    return Err(IdprError::Time("the assertion is not yet valid (NotBefore)".into()));
                 }
             }
             if let Some(na) = attr(&doc, c, "NotOnOrAfter") {
                 if now - skew >= parse_instant(&na)? {
-                    return Err(IdntError::Time("the assertion has expired (NotOnOrAfter)".into()));
+                    return Err(IdprError::Time("the assertion has expired (NotOnOrAfter)".into()));
                 }
             }
             let restrictions = children(&doc, c, NS_ASSERTION, "AudienceRestriction");
             for r in &restrictions {
                 let auds: Vec<String> = children(&doc, *r, NS_ASSERTION, "Audience").into_iter().filter_map(|a| text(&doc, Some(a))).collect();
                 if !auds.iter().any(|a| a == &self.sp_entity_id) {
-                    return Err(IdntError::WrongAudience { want: self.sp_entity_id.clone() });
+                    return Err(IdprError::WrongAudience { want: self.sp_entity_id.clone() });
                 }
             }
             if restrictions.is_empty() {
-                return Err(IdntError::WrongAudience { want: self.sp_entity_id.clone() });
+                return Err(IdprError::WrongAudience { want: self.sp_entity_id.clone() });
             }
         } else {
-            return Err(IdntError::Claim("the assertion has no Conditions (no audience, no time window)".into()));
+            return Err(IdprError::Claim("the assertion has no Conditions (no audience, no time window)".into()));
         }
         // the subject and its bearer confirmation
-        let subject = child(&doc, assertion, NS_ASSERTION, "Subject").ok_or_else(|| IdntError::Claim("the assertion has no Subject".into()))?;
+        let subject = child(&doc, assertion, NS_ASSERTION, "Subject").ok_or_else(|| IdprError::Claim("the assertion has no Subject".into()))?;
         let name_id_node = child(&doc, subject, NS_ASSERTION, "NameID");
-        let name_id = text(&doc, name_id_node).ok_or_else(|| IdntError::Claim("NameID: missing".into()))?;
+        let name_id = text(&doc, name_id_node).ok_or_else(|| IdprError::Claim("NameID: missing".into()))?;
         let name_id_format = name_id_node.and_then(|n| attr(&doc, n, "Format"));
         let mut confirmed = false;
         for sc in children(&doc, subject, NS_ASSERTION, "SubjectConfirmation") {
@@ -391,15 +391,15 @@ impl SpConfig {
             break;
         }
         if !confirmed {
-            return Err(IdntError::Claim("no bearer SubjectConfirmation for this service provider's address within its time".into()));
+            return Err(IdprError::Claim("no bearer SubjectConfirmation for this service provider's address within its time".into()));
         }
         // the authentication
-        let authn = child(&doc, assertion, NS_ASSERTION, "AuthnStatement").ok_or_else(|| IdntError::Claim("the assertion has no AuthnStatement".into()))?;
+        let authn = child(&doc, assertion, NS_ASSERTION, "AuthnStatement").ok_or_else(|| IdprError::Claim("the assertion has no AuthnStatement".into()))?;
         let auth_instant = attr(&doc, authn, "AuthnInstant").map(|s| parse_instant(&s)).transpose()?;
         let session_index = attr(&doc, authn, "SessionIndex");
         if let Some(sna) = attr(&doc, authn, "SessionNotOnOrAfter") {
             if now - skew >= parse_instant(&sna)? {
-                return Err(IdntError::Time("the provider's session has ended (SessionNotOnOrAfter)".into()));
+                return Err(IdprError::Time("the provider's session has ended (SessionNotOnOrAfter)".into()));
             }
         }
         let class = child(&doc, authn, NS_ASSERTION, "AuthnContext").and_then(|c| text(&doc, child(&doc, c, NS_ASSERTION, "AuthnContextClassRef")));
@@ -435,17 +435,17 @@ impl SpConfig {
 }
 
 /// The provider's entity id, its SSO address and its signing certificates
-/// (PEM) from its metadata — what `idnt-saml` needs to be configured.
+/// (PEM) from its metadata — what `idpr-saml` needs to be configured.
 pub fn read_idp_metadata(xml: &str) -> Result<(String, String, Vec<String>)> {
     let doc = parse_xml(xml)?;
-    let root = doc.document_element().ok_or_else(|| IdntError::Malformed("empty metadata".into()))?;
-    let entity = attr(&doc, root, "entityID").ok_or_else(|| IdntError::Malformed("the metadata names no entityID".into()))?;
-    let idp = all_elements(&doc, NS_METADATA, "IDPSSODescriptor").into_iter().next().ok_or_else(|| IdntError::Malformed("no IDPSSODescriptor".into()))?;
+    let root = doc.document_element().ok_or_else(|| IdprError::Malformed("empty metadata".into()))?;
+    let entity = attr(&doc, root, "entityID").ok_or_else(|| IdprError::Malformed("the metadata names no entityID".into()))?;
+    let idp = all_elements(&doc, NS_METADATA, "IDPSSODescriptor").into_iter().next().ok_or_else(|| IdprError::Malformed("no IDPSSODescriptor".into()))?;
     let sso = children(&doc, idp, NS_METADATA, "SingleSignOnService")
         .into_iter()
         .find(|s| attr(&doc, *s, "Binding").as_deref() == Some("urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"))
         .and_then(|s| attr(&doc, s, "Location"))
-        .ok_or_else(|| IdntError::Malformed("no HTTP-Redirect SingleSignOnService".into()))?;
+        .ok_or_else(|| IdprError::Malformed("no HTTP-Redirect SingleSignOnService".into()))?;
     let mut certs = Vec::new();
     for kd in children(&doc, idp, NS_METADATA, "KeyDescriptor") {
         if attr(&doc, kd, "use").is_some_and(|u| u != "signing") {
@@ -460,14 +460,14 @@ pub fn read_idp_metadata(xml: &str) -> Result<(String, String, Vec<String>)> {
         }
     }
     if certs.is_empty() {
-        return Err(IdntError::Malformed("the metadata names no signing certificate".into()));
+        return Err(IdprError::Malformed("the metadata names no signing certificate".into()));
     }
     Ok((entity, sso, certs))
 }
 
 fn reqwest_free_url(u: &str) -> Result<String> {
     if u.contains('#') {
-        return Err(IdntError::Config(format!("saml: {u}: an address with a fragment")));
+        return Err(IdprError::Config(format!("saml: {u}: an address with a fragment")));
     }
     Ok(u.to_string())
 }
@@ -502,7 +502,7 @@ pub struct SamlIdentity {
 }
 
 impl SamlIdentity {
-    /// idnt's raw identity: subject = NameID, the attributes as claims
+    /// idpr's raw identity: subject = NameID, the attributes as claims
     /// (one value: a string, several: a list), `acr`, `auth_time`, `sid`.
     pub fn raw(&self) -> RawIdentity {
         let mut c = Map::new();
@@ -527,26 +527,26 @@ impl SamlIdentity {
 /// window has passed (a file of `id expiry` lines, 0600).
 pub fn consume_once(file: &Path, assertion_id: &str, keep_secs: i64) -> Result<()> {
     if assertion_id.is_empty() {
-        return Err(IdntError::Claim("the assertion has no ID".into()));
+        return Err(IdprError::Claim("the assertion has no ID".into()));
     }
     let now = now_utc().unix_timestamp();
     let text = std::fs::read_to_string(file).unwrap_or_default();
     let mut keep: Vec<(String, i64)> = text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(i, t)| t.trim().parse().ok().map(|t: i64| (i.to_string(), t))).filter(|(_, t)| *t > now).collect();
     if keep.iter().any(|(i, _)| i == assertion_id) {
-        return Err(IdntError::Claim("the assertion was used before (a replay)".into()));
+        return Err(IdprError::Claim("the assertion was used before (a replay)".into()));
     }
     keep.push((assertion_id.to_string(), now + keep_secs));
     if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(|e| IdntError::Config(format!("{}: {e}", d.display())))?;
+        std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
     }
     let body: String = keep.iter().map(|(i, t)| format!("{i} {t}\n")).collect();
     let tmp = file.with_extension("tmp");
     {
         use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| IdntError::Config(format!("{}: {e}", tmp.display())))?;
-        f.write_all(body.as_bytes()).map_err(|e| IdntError::Config(e.to_string()))?;
+        let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| IdprError::Config(format!("{}: {e}", tmp.display())))?;
+        f.write_all(body.as_bytes()).map_err(|e| IdprError::Config(e.to_string()))?;
     }
-    std::fs::rename(&tmp, file).map_err(|e| IdntError::Config(format!("{}: {e}", file.display())))
+    std::fs::rename(&tmp, file).map_err(|e| IdprError::Config(format!("{}: {e}", file.display())))
 }
 
 #[cfg(test)]
@@ -612,14 +612,14 @@ mod tests {
 
     #[test]
     fn the_classes_of_a_level() {
-        let t = idnt_core::profile::saml().assurance.acr;
+        let t = idpr_core::profile::saml().assurance.acr;
         let c = classes_for(&t, AssuranceLevel::Aal3);
         assert!(c.iter().all(|x| x.starts_with("urn:oasis:")) && c.iter().any(|x| x.ends_with(":Smartcard")));
     }
 
     #[test]
     fn the_replay_guard() {
-        let d = std::env::temp_dir().join(format!("idnt-saml-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("idpr-saml-{}", std::process::id()));
         let f = d.join("seen");
         consume_once(&f, "_a1", 600).unwrap();
         assert!(consume_once(&f, "_a1", 600).is_err());

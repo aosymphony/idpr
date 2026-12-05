@@ -1,8 +1,8 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example logout
+# Run it with: scripts/aoex.sh idpr example logout
 #
-# `aoex idnt logout` drops the provider's token a login kept for the caller
-# ($HOME/.ao/idnt/<provider>.json): here a kept token is put in place, logout
+# `aoex idpr logout` drops the provider's token a login kept for the caller
+# ($HOME/.ao/idpr/<provider>.json): here a kept token is put in place, logout
 # removes it, and a second logout says there is none. The provider's own
 # session ends at the provider's logout, not here.
 
@@ -27,10 +27,10 @@ tier: single
 tasks:
 - name: a-kept-token
   command: >-
-    set -e; mkdir -p "${HOME}/.ao/idnt" "${AO_HOME}/config"; chmod 700 "${HOME}/.ao/idnt";
-    printf '{"provider":"kc","access_token":"x"}\n' > "${HOME}/.ao/idnt/kc.json"; chmod 600 "${HOME}/.ao/idnt/kc.json"
+    set -e; mkdir -p "${HOME}/.ao/idpr" "${AO_HOME}/config"; chmod 700 "${HOME}/.ao/idpr";
+    printf '{"provider":"kc","access_token":"x"}\n' > "${HOME}/.ao/idpr/kc.json"; chmod 600 "${HOME}/.ao/idpr/kc.json"
 - name: logout
   depends_on: [a-kept-token]
   command: >-
-    aoex idnt logout --provider "${PROVIDER}" && test ! -e "${HOME}/.ao/idnt/kc.json"
-    && aoex idnt logout --provider "${PROVIDER}" > "${WORK}/again.txt" 2>&1; cat "${WORK}/again.txt"; grep -q 'no kept token' "${WORK}/again.txt"
+    aoex idpr logout --provider "${PROVIDER}" && test ! -e "${HOME}/.ao/idpr/kc.json"
+    && aoex idpr logout --provider "${PROVIDER}" > "${WORK}/again.txt" 2>&1; cat "${WORK}/again.txt"; grep -q 'no kept token' "${WORK}/again.txt"

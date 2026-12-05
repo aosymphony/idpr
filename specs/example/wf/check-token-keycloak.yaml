@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example check-token-keycloak
+# Run it with: scripts/aoex.sh idpr example check-token-keycloak
 #
-# `aoex idnt check token` against a Keycloak-shaped issuer (`…/realms/ao`): a
+# `aoex idpr check token` against a Keycloak-shaped issuer (`…/realms/ao`): a
 # stand-in provider on 127.0.0.1 (fixtures/oidc-stand-in.py) publishes the
 # discovery document and the keys of a test key made fresh by this run; a
 # token for alice is minted with that key and checked by the token rules —
@@ -15,7 +15,7 @@ kind: atomic
 group: execute
 card: check token
 description: |-
-  Check a Keycloak-shaped token against idnt's token rules — by an explicit issuer and audience, then by the identity file's provider, as text and as JSON.
+  Check a Keycloak-shaped token against idpr's token rules — by an explicit issuer and audience, then by the identity file's provider, as text and as JSON.
 runner: shell
 variables:
   TOKEN_FILE: '${WORK}/alice.jwt'   # --token-file: the provider's token (minted below, mode 0600)
@@ -39,7 +39,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a throwaway test key and a realm `ao` that publishes it — nothing leaves 127.0.0.1
@@ -62,7 +62,7 @@ tasks:
   depends_on: [alices-token]
   # no identity file is needed when the issuer and the audience are named
   command: >-
-    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(cat "${WORK}/kc/url")"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(cat "${WORK}/kc/url")"
     --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/by-issuer.txt";
     grep -q '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet' "${WORK}/by-issuer.txt"
 - name: the-identity-file
@@ -77,7 +77,7 @@ tasks:
   depends_on: [the-identity-file]
   # the issuer and the audience now come from the provider; --json for a machine
   command: >-
-    aoex idnt check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/by-provider.json";
+    aoex idpr check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/by-provider.json";
     grep -q '"subject": "0b6e0c11-alice"' "${WORK}/by-provider.json"
 - name: stop-the-stand-in
   depends_on: [check-token-by-provider]

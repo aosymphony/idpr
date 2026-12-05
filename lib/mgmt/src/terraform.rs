@@ -7,7 +7,7 @@
 //!   amr as a generic mapper), `keycloak_role`, `keycloak_group`; the
 //!   realm is a data source (AO's footprint never owns the realm), so the
 //!   realm attribute `acr.loa.map` is named in a comment for the realm's
-//!   owner (or set by `aoex idnt apply manifest`).
+//!   owner (or set by `aoex idpr apply manifest`).
 //! - ZITADEL: provider `zitadel/zitadel` — `zitadel_project` (role
 //!   assertion), `zitadel_project_role`, `zitadel_application_oidc` per
 //!   client.
@@ -15,9 +15,9 @@
 //! The provider's connection is left to variables (`keycloak_url`, …) the
 //! team fills; no secret is ever rendered.
 
-use idnt_core::manifest::Manifest;
-use idnt_core::traits::IdpKind;
-use idnt_core::{IdntError, Result};
+use idpr_core::manifest::Manifest;
+use idpr_core::traits::IdpKind;
+use idpr_core::{IdprError, Result};
 
 /// A Terraform identifier from a name (`ao-fleet` → `ao_fleet`).
 pub fn ident(name: &str) -> String {
@@ -51,13 +51,13 @@ pub fn render(m: &Manifest) -> Result<String> {
     match m.idp {
         IdpKind::Keycloak => Ok(keycloak(m)),
         IdpKind::Zitadel => Ok(zitadel(m)),
-        k => Err(IdntError::NotBuilt(format!("the Terraform rendering for {} (Keycloak and ZITADEL are rendered; the {} manifest is YAML)", k.as_str(), k.as_str()))),
+        k => Err(IdprError::NotBuilt(format!("the Terraform rendering for {} (Keycloak and ZITADEL are rendered; the {} manifest is YAML)", k.as_str(), k.as_str()))),
     }
 }
 
 fn head(m: &Manifest, provider: &str, source: &str, version: &str, vars: &[(&str, &str, Option<&str>)]) -> String {
     let mut o = format!(
-        "# AO's footprint in {} {} — manifest {}\n# rendered by `aoex idnt render manifest --format terraform`; nothing here is a secret:\n# the provider's connection comes from the variables below.\n\nterraform {{\n  required_providers {{\n    {provider} = {{\n      source  = {}\n      version = {}\n    }}\n  }}\n}}\n\n",
+        "# AO's footprint in {} {} — manifest {}\n# rendered by `aoex idpr render manifest --format terraform`; nothing here is a secret:\n# the provider's connection comes from the variables below.\n\nterraform {{\n  required_providers {{\n    {provider} = {{\n      source  = {}\n      version = {}\n    }}\n  }}\n}}\n\n",
         m.idp.as_str(),
         m.realm,
         m.hash().unwrap_or_default(),
@@ -93,7 +93,7 @@ fn keycloak(m: &Manifest) -> String {
     o.push_str("provider \"keycloak\" {\n  url           = var.keycloak_url\n  realm         = var.keycloak_admin_realm\n  client_id     = var.keycloak_client_id\n  client_secret = var.keycloak_client_secret\n}\n\n");
     o.push_str(&format!("data \"keycloak_realm\" \"ao\" {{\n  realm = {}\n}}\n\n", lit(&m.realm)));
     if !m.realm_attributes.is_empty() {
-        o.push_str("# the realm's owner sets these realm attributes (AO's footprint does not own the realm;\n# `aoex idnt apply manifest` sets them where idnt manages the realm):\n");
+        o.push_str("# the realm's owner sets these realm attributes (AO's footprint does not own the realm;\n# `aoex idpr apply manifest` sets them where idpr manages the realm):\n");
         for (k, v) in &m.realm_attributes {
             o.push_str(&format!("#   {k} = {v}\n"));
         }
@@ -221,7 +221,7 @@ fn zitadel(m: &Manifest) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use idnt_core::profile::{ao_estate_app, entra_manifest, keycloak_manifest, zitadel_manifest};
+    use idpr_core::profile::{ao_estate_app, entra_manifest, keycloak_manifest, zitadel_manifest};
 
     #[test]
     fn keycloak_hcl() {
@@ -262,7 +262,7 @@ mod tests {
     #[test]
     fn other_kinds_say_so_and_literals_escape() {
         let m = entra_manifest(&ao_estate_app("t", "ao-fleet", vec![], ""));
-        assert!(matches!(render(&m), Err(IdntError::NotBuilt(_))));
+        assert!(matches!(render(&m), Err(IdprError::NotBuilt(_))));
         assert_eq!(lit("a\"b${x}%{y}"), "\"a\\\"b$${x}%%{y}\"");
         assert_eq!(ident("9-x.y"), "_9_x_y");
     }

@@ -3,9 +3,9 @@ kind: reference
 topic: results
 ---
 
-# IDNT results
+# IDPR results
 
-*What a run of the identity family idnt leaves behind for a person, in the three classes of results: outputs, statuses and events. idnt declares no results of its own: it has no `specs/run/results.yaml`, and its cards carry no `results:`; what its commands leave is listed here.*
+*What a run of the identity family idpr leaves behind for a person, in the three classes of results: outputs, statuses and events. idpr declares no results of its own: it has no `specs/run/results.yaml`, and its cards carry no `results:`; what its commands leave is listed here.*
 
 ## Outputs
 
@@ -23,4 +23,4 @@ topic: results
 
 ## Events
 
-- idnt writes no events and no audit records of its own; op/user's login audit records the logins.
+- idpr writes no events and no audit records of its own; op/user's login audit records the logins.

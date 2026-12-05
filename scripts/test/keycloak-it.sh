@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# keycloak-it.sh — idnt against a real Keycloak: a container on the loopback of this host
+# keycloak-it.sh — idpr against a real Keycloak: a container on the loopback of this host
 # (podman, under the calling user, 127.0.0.1:${KC_PORT:-18080}; never a node's Keycloak), the test
 # realm `ao` (keycloak-realm.py), a browser-form login of the test user (keycloak-browser-login.py),
-# then the ignored Rust test (idnt-oidc tests/keycloak.rs) and the command line (`check token`,
+# then the ignored Rust test (idpr-oidc tests/keycloak.rs) and the command line (`check token`,
 # `show principal`, `show assurance`, `check assurance`) over an identity file naming the container.
 # The container is removed at the end (KEEP=1 keeps it). Throwaway secrets live in a 0700 scratch
 # directory and are never printed.
@@ -32,8 +32,8 @@ curl -fsS -o /dev/null "$KC_URL/realms/master/.well-known/openid-configuration" 
 python3 -I "$here/keycloak-realm.py"
 python3 -I "$here/keycloak-browser-login.py" > "$work/token"
 
-export IDNT_IT_KC_ISSUER="$KC_URL/realms/ao" IDNT_IT_TOKEN_FILE="$work/token"
-( cd "$repo" && cargo test -q -p idnt-oidc --test keycloak -- --ignored && cargo build -q -p "aoex-$fam" ) < /dev/null
+export IDPR_IT_KC_ISSUER="$KC_URL/realms/ao" IDPR_IT_TOKEN_FILE="$work/token"
+( cd "$repo" && cargo test -q -p idpr-oidc --test keycloak -- --ignored && cargo build -q -p "aoex-$fam" ) < /dev/null
 
 # the command line over an identity file naming the container
 export AO_HOME="$work/appl" AO_DATA="$work/data" HOME="$work/home" AO_SESSION_FILE="$work/no-session"
@@ -48,4 +48,4 @@ if "$bin" check assurance --action prot.backup.delete --token-file "$work/token"
 fi
 grep -q 'insufficient_user_authentication' "$work/stepup"
 "$bin" check assurance --action proj.read --token-file "$work/token"
-echo "keycloak $KC_VERSION: idnt integration OK"
+echo "keycloak $KC_VERSION: idpr integration OK"

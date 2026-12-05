@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example show-assurance
+# Run it with: scripts/aoex.sh idpr example show-assurance
 #
-# HOW SURE AO IS WHO THE CALLER IS: `aoex idnt show assurance` reads the level
+# HOW SURE AO IS WHO THE CALLER IS: `aoex idpr show assurance` reads the level
 # (aal1–3) from a provider's token — `acr` (what the provider claims) AND `amr`
 # (how the login really happened, RFC 8176), and takes the LOWER of the two.
 # Four tokens of alice from a stand-in Keycloak realm on 127.0.0.1
@@ -15,7 +15,7 @@ kind: atomic
 group: execute
 card: show assurance
 description: |-
-  The assurance level idnt reads from a token — acr and amr, the lower of the two: a password (aal1), password + OTP (aal2), a hardware key (aal3), and an acr of aal3 that amr does not back (held at aal1).
+  The assurance level idpr reads from a token — acr and amr, the lower of the two: a password (aal1), password + OTP (aal2), a hardware key (aal3), and an acr of aal3 that amr does not back (held at aal1).
 runner: shell
 variables:
   TOKEN_FILE: '${WORK}/aal3.jwt'  # --token-file: the provider's token; the steps below read four
@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
@@ -64,23 +64,23 @@ tasks:
   depends_on: [four-logins]
   # the level, the methods, when — and the provider's own words with what each was read as
   command: >-
-    aoex idnt show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/aal3.txt";
+    aoex idpr show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/aal3.txt";
     grep -q '^assurance aal3 — methods hardware-key user' "${WORK}/aal3.txt"
 - name: the-lower-levels
   depends_on: [show-assurance]
   command: >-
-    set -e; aoex idnt show assurance --token-file "${WORK}/aal1.jwt" | tee "${WORK}/aal1.txt"; grep -q '^assurance aal1' "${WORK}/aal1.txt";
-    aoex idnt show assurance --token-file "${WORK}/aal2.jwt" | tee "${WORK}/aal2.txt"; grep -q '^assurance aal2 — methods password otp' "${WORK}/aal2.txt"
+    set -e; aoex idpr show assurance --token-file "${WORK}/aal1.jwt" | tee "${WORK}/aal1.txt"; grep -q '^assurance aal1' "${WORK}/aal1.txt";
+    aoex idpr show assurance --token-file "${WORK}/aal2.jwt" | tee "${WORK}/aal2.txt"; grep -q '^assurance aal2 — methods password otp' "${WORK}/aal2.txt"
 - name: an-acr-that-amr-does-not-back
   depends_on: [the-lower-levels]
   # acr says aal3, amr says password: the level is aal1 — a misconfigured flow cannot talk a login up
   command: >-
-    aoex idnt show assurance --token-file "${WORK}/acr-only.jwt" | tee "${WORK}/acr-only.txt";
+    aoex idpr show assurance --token-file "${WORK}/acr-only.jwt" | tee "${WORK}/acr-only.txt";
     grep -q '^assurance aal1' "${WORK}/acr-only.txt" && grep -q 'acr urn:ao:acr:aal3 → aal3; amr pwd → aal1' "${WORK}/acr-only.txt"
 - name: as-json
   depends_on: [an-acr-that-amr-does-not-back]
   command: >-
-    aoex idnt show assurance --token-file "${TOKEN_FILE}" --json true | tee "${WORK}/aal3.json"; grep -q '"level": "aal3"' "${WORK}/aal3.json"
+    aoex idpr show assurance --token-file "${TOKEN_FILE}" --json true | tee "${WORK}/aal3.json"; grep -q '"level": "aal3"' "${WORK}/aal3.json"
 - name: stop-the-stand-in
   depends_on: [as-json]
   command: >-

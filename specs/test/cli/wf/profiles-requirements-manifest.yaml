@@ -1,8 +1,8 @@
 # AO workflow — scenario: profiles-requirements-manifest
 #
-# WHAT IDNT KNOWS WITHOUT A PROVIDER, in a scratch estate (AO_HOME and AO_DATA
+# WHAT IDPR KNOWS WITHOUT A PROVIDER, in a scratch estate (AO_HOME and AO_DATA
 # under the case's own directory — never the operator's): the driver profiles
-# (all six built: keycloak, iris, entra, zitadel, generic-oidc, saml), the
+# (all six built: keycloak, idra, entra, zitadel, generic-oidc, saml), the
 # per-action requirements (built-in, raised by the estate's configuration; a
 # lowering one refused), the Keycloak and ZITADEL profiles, the manifest of AO's
 # footprint per kind (yaml; Terraform for Keycloak and ZITADEL, Entra's not
@@ -20,7 +20,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
@@ -28,51 +28,51 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: profiles
   depends_on: [a-scratch-estate]
   command: >-
     set -e;
-    aoex idnt list profiles > "${WORK}/profiles.txt";
+    aoex idpr list profiles > "${WORK}/profiles.txt";
     grep -Eq '^keycloak +yes +manifest \(yaml, terraform\), diff, apply' "${WORK}/profiles.txt";
     grep -Eq '^entra +yes' "${WORK}/profiles.txt"; grep -Eq '^saml +yes' "${WORK}/profiles.txt";
     test "$(grep -Ec ' +no +' "${WORK}/profiles.txt")" -eq 0;
-    aoex idnt show profile zitadel > "${WORK}/zt.txt";
+    aoex idpr show profile zitadel > "${WORK}/zt.txt";
     grep -q 'urn:zitadel:iam:org:project:roles' "${WORK}/zt.txt"; grep -q 'PromptLogin' "${WORK}/zt.txt";
-    aoex idnt show profile keycloak > "${WORK}/kc.txt";
+    aoex idpr show profile keycloak > "${WORK}/kc.txt";
     grep -q 'realm_access.roles' "${WORK}/kc.txt";
     grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt";
-    rc=0; aoex idnt show profile okta 2> "${WORK}/okta.err" || rc=$?; test "$rc" -eq 1
+    rc=0; aoex idpr show profile okta 2> "${WORK}/okta.err" || rc=$?; test "$rc" -eq 1
 - name: requirements-raised-never-lowered
   depends_on: [profiles]
   command: >-
     set -e;
-    aoex idnt list requirements > "${WORK}/req.txt";
+    aoex idpr list requirements > "${WORK}/req.txt";
     grep -Eq '^prot.keys.rotate +aal3 +5m' "${WORK}/req.txt";
     grep -Eq '^default +aal2' "${WORK}/req.txt";
-    printf '%s\n' 'actions:' '  actions: { "proj.read": { min: aal2 } }' '  default: { min: aal2 }' > "${AO_HOME}/config/idnt/idnt.yaml";
-    aoex idnt list requirements > "${WORK}/raised.txt";
+    printf '%s\n' 'actions:' '  actions: { "proj.read": { min: aal2 } }' '  default: { min: aal2 }' > "${AO_HOME}/config/idpr/idpr.yaml";
+    aoex idpr list requirements > "${WORK}/raised.txt";
     grep -Eq '^proj.read +aal2' "${WORK}/raised.txt";
-    printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idnt/idnt.yaml";
-    rc=0; aoex idnt list requirements 2> "${WORK}/lowered.err" || rc=$?;
+    printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idpr/idpr.yaml";
+    rc=0; aoex idpr list requirements 2> "${WORK}/lowered.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'only raise' "${WORK}/lowered.err" || exit 1;
-    rm -f "${AO_HOME}/config/idnt/idnt.yaml"
+    rm -f "${AO_HOME}/config/idpr/idpr.yaml"
 - name: the-manifest
   depends_on: [requirements-raised-never-lowered]
   command: >-
     set -e;
-    aoex idnt render manifest --redirect 'https://ao.example.org/*' --out "${WORK}/manifest.yaml";
+    aoex idpr render manifest --redirect 'https://ao.example.org/*' --out "${WORK}/manifest.yaml";
     grep -q '^realm: ao' "${WORK}/manifest.yaml";
     grep -q 'included.client.audience: ao-fleet' "${WORK}/manifest.yaml";
     grep -q 'https://ao.example.org/\*' "${WORK}/manifest.yaml";
     grep -q '^- ao-platform-admin$' "${WORK}/manifest.yaml";
     grep -q 'the group ao-platform-admin holds the platform' "${WORK}/manifest.yaml";
-    aoex idnt render manifest --format terraform --cli-client ao-cli --redirect 'https://ao.example.org/*' --out "${WORK}/ao.tf";
+    aoex idpr render manifest --format terraform --cli-client ao-cli --redirect 'https://ao.example.org/*' --out "${WORK}/ao.tf";
     grep -q 'source  = "keycloak/keycloak"' "${WORK}/ao.tf"; grep -q 'resource "keycloak_openid_client" "client_ao_cli"' "${WORK}/ao.tf";
     grep -q 'oauth2_device_authorization_grant_enabled = true' "${WORK}/ao.tf";
-    aoex idnt render manifest --profile zitadel --format terraform --cli-client ao-cli > "${WORK}/zt.tf";
+    aoex idpr render manifest --profile zitadel --format terraform --cli-client ao-cli > "${WORK}/zt.tf";
     grep -q 'resource "zitadel_application_oidc" "app_ao_cli"' "${WORK}/zt.tf";
-    for p in iris entra generic-oidc saml; do aoex idnt render manifest --profile "$p" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; done;
-    rc=0; aoex idnt render manifest --profile entra --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
-    rc=0; aoex idnt diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1; grep -q 'no provider in the identity file' "${WORK}/diff.err";
-    rc=0; aoex idnt apply manifest 2> "${WORK}/apply.err" || rc=$?; test "$rc" -eq 1
+    for p in idra entra generic-oidc saml; do aoex idpr render manifest --profile "$p" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; done;
+    rc=0; aoex idpr render manifest --profile entra --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
+    rc=0; aoex idpr diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1; grep -q 'no provider in the identity file' "${WORK}/diff.err";
+    rc=0; aoex idpr apply manifest 2> "${WORK}/apply.err" || rc=$?; test "$rc" -eq 1

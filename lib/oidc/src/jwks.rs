@@ -14,7 +14,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use idnt_core::{IdntError, Result};
+use idpr_core::{IdprError, Result};
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
@@ -57,12 +57,12 @@ pub(crate) fn max_age(cc: &str) -> Option<Duration> {
 impl JwksSource for HttpJwks {
     async fn fetch(&self) -> Result<KeySet> {
         crate::discovery::check_url(&self.uri)?;
-        let r = self.client.get(&self.uri).send().await.map_err(|e| IdntError::Provider(format!("{}: {e}", self.uri)))?;
+        let r = self.client.get(&self.uri).send().await.map_err(|e| IdprError::Provider(format!("{}: {e}", self.uri)))?;
         if !r.status().is_success() {
-            return Err(IdntError::Provider(format!("{} answered {}", self.uri, r.status())));
+            return Err(IdprError::Provider(format!("{} answered {}", self.uri, r.status())));
         }
         let max_age = r.headers().get(reqwest::header::CACHE_CONTROL).and_then(|v| v.to_str().ok()).and_then(max_age);
-        let keys: JwkSet = r.json().await.map_err(|e| IdntError::Provider(format!("{}: the published keys: {e}", self.uri)))?;
+        let keys: JwkSet = r.json().await.map_err(|e| IdprError::Provider(format!("{}: the published keys: {e}", self.uri)))?;
         Ok(KeySet { keys, max_age })
     }
 }
@@ -127,7 +127,7 @@ impl JwksCache {
                 // the stale keys keep serving while the provider is away
             }
         }
-        let unknown = || IdntError::UnknownKey(kid.unwrap_or("(none named)").to_string());
+        let unknown = || IdprError::UnknownKey(kid.unwrap_or("(none named)").to_string());
         if let Some(k) = st.keys.as_ref().and_then(|ks| Self::find(ks, kid)) {
             return Ok(k);
         }

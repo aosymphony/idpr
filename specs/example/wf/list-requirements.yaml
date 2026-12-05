@@ -1,10 +1,10 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example list-requirements
+# Run it with: scripts/aoex.sh idpr example list-requirements
 #
-# WHAT EACH ACTION NEEDS: `aoex idnt list requirements` prints the per-action
+# WHAT EACH ACTION NEEDS: `aoex idpr list requirements` prints the per-action
 # requirements in force — the least assurance level and the longest
 # authentication age of each action or pattern, and the default for everything
-# else. The built-in table comes first. The scratch estate's idnt.yaml then
+# else. The built-in table comes first. The scratch estate's idpr.yaml then
 # RAISES two (reading projects needs aal2; every safe.keys.* action aal3 within
 # 10 minutes). An estate may only raise: a file that lowers the default to aal1
 # is refused, and the built-in table stays in force.
@@ -14,7 +14,7 @@ kind: atomic
 group: execute
 card: list requirements
 description: |-
-  The per-action requirements: the built-in table, an estate idnt.yaml that raises two of them, and one that tries to lower the default — refused.
+  The per-action requirements: the built-in table, an estate idpr.yaml that raises two of them, and one that tries to lower the default — refused.
 runner: shell
 variables:
   JSON: 'false'  # --json: the table; a later step shows the JSON
@@ -32,30 +32,30 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-built-in-table
   depends_on: [a-scratch-estate]
   # a key rotation: aal3 within 5 minutes; anything not listed: aal2
   command: >-
-    aoex idnt list requirements --json "${JSON}" | tee "${WORK}/builtin.txt";
+    aoex idpr list requirements --json "${JSON}" | tee "${WORK}/builtin.txt";
     grep -Eq '^prot.keys.rotate +aal3 +5m' "${WORK}/builtin.txt" && grep -Eq '^default +aal2' "${WORK}/builtin.txt"
 - name: the-estate-raises
   depends_on: [the-built-in-table]
-  # idnt.yaml `actions:` — a pattern covers a whole object's actions
+  # idpr.yaml `actions:` — a pattern covers a whole object's actions
   command: >-
     set -e; printf '%s\n' 'actions:' '  actions: { "proj.read": { min: aal2 }, "safe.keys.*": { min: aal3, max_age: 10m } }' '  default: { min: aal2 }'
-    > "${AO_HOME}/config/idnt/idnt.yaml"; cat "${AO_HOME}/config/idnt/idnt.yaml";
-    aoex idnt list requirements | tee "${WORK}/raised.txt";
+    > "${AO_HOME}/config/idpr/idpr.yaml"; cat "${AO_HOME}/config/idpr/idpr.yaml";
+    aoex idpr list requirements | tee "${WORK}/raised.txt";
     grep -Eq '^proj.read +aal2' "${WORK}/raised.txt"; grep -Eq '^safe.keys.\* +aal3 +10m' "${WORK}/raised.txt"
 - name: as-json
   depends_on: [the-estate-raises]
   command: >-
-    aoex idnt list requirements --json true > "${WORK}/raised.json";
+    aoex idpr list requirements --json true > "${WORK}/raised.json";
     python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); [print(a, r) for a, r in sorted(d["actions"].items())]; print("default", d["default"])' "${WORK}/raised.json"
 - name: lowering-is-refused
   depends_on: [as-json]
   # the default down to aal1: the whole file is refused (exit 1) — an estate cannot weaken AO
   command: >-
-    printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idnt/idnt.yaml";
-    rc=0; aoex idnt list requirements 2> "${WORK}/lowered.err" || rc=$?; cat "${WORK}/lowered.err";
+    printf '%s\n' 'actions:' '  actions: {}' '  default: { min: aal1 }' > "${AO_HOME}/config/idpr/idpr.yaml";
+    rc=0; aoex idpr list requirements 2> "${WORK}/lowered.err" || rc=$?; cat "${WORK}/lowered.err";
     test "$rc" -eq 1 && grep -q 'only raise' "${WORK}/lowered.err"

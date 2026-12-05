@@ -1,0 +1,68 @@
+# AO workflow — scenario: live-idra
+#
+# idpr against idra (op/idra, AO's fork of Rauthy 0.37.2) RUNNING: the
+# `rauthy` binary built from op/idra (fixtures/live/idra-up.sh — RAUTHY_BIN,
+# else on PATH, else the checkout's target), one node with its embedded Hiqlite
+# store, bootstrapped with AO's command-line client ao-cli (public: the device
+# grant and the code with PKCE), AO's roles and groups, and anna. The device
+# login — the person approving through idra's own JSON API, its proof of work
+# solved (fixtures/live/idra-browser.py) — and the code login with PKCE give
+# anna's principal by the idra profile: her group, her role, aal1 from
+# Rauthy's amr pwd; the manifest of AO's footprint in idra. SKIP (77) without
+# the binary. The scenario stops what it starts: every task after the
+# provisioning stops idra on its failure path (fixtures/live/idra-down.sh, by
+# PID), the last task always; idra-up.sh's watchdog stops it when the case's
+# scratch is gone.
+name: live-idra
+description: |-
+  Scenario: login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1); the idra manifest.
+runner: shell
+variables:
+  WORK: ''   # the node's scratch, the captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+tier: single
+tasks:
+- name: provision-idra
+  command: >-
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
+    IDRA_CLI_REDIRECT="http://127.0.0.1:$port/callback" bash "${FIXTURES}/live/idra-up.sh" "${WORK}/idra" > "${WORK}/idra-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/idra-up.out"; exit 77; fi; test "$rc" -eq 0 || { tail -20 "${WORK}/idra-up.out"; exit 1; };
+    url=$(sed -n 's/^IDRA_URL=//p' "${WORK}/idra/env");
+    printf 'providers:\n  - name: idra\n    kind: oidc\n    issuer: %s/\n    client_id: ao-cli\n' "$url" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: idra\nprofile: idra\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\n  scopes: [openid, profile, email, groups]\n' "$port" > "${AO_HOME}/config/idpr/idpr.yaml"
+- name: the-device-login
+  depends_on: [provision-idra]
+  command: >-
+    { aoex idpr login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/device.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/idra-browser.py" device "$(cat "${WORK}/device.url")" --email anna@example.org --password-file "${WORK}/idra/anna.pw" > "${WORK}/walk.out" 2>&1
+    && wait "$(cat "${WORK}/device.pid")"
+    && grep -q '^account *anna (first login' "${WORK}/device.out" && grep -q '^groups *ao-users' "${WORK}/device.out"
+    && grep -q '^roles *ao-viewer' "${WORK}/device.out" && grep -q '^assurance aal1' "${WORK}/device.out"
+    && grep -q 'amr pwd' "${WORK}/device.out";
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"
+- name: the-code-login
+  depends_on: [the-device-login]
+  command: >-
+    { aoex idpr login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/idra-browser.py" code "$(cat "${WORK}/code.url")" --email anna@example.org --password-file "${WORK}/idra/anna.pw" --deliver > "${WORK}/walk2.out" 2>&1
+    && wait "$(cat "${WORK}/code.pid")"
+    && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
+    && aoex idpr check token --cached > "${WORK}/token.txt" && grep -q 'audience ao-cli' "${WORK}/token.txt";
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"
+- name: the-idra-manifest
+  depends_on: [the-code-login]
+  command: >-
+    aoex idpr render manifest --profile idra --cli-client ao-cli > "${WORK}/idra.yaml"
+    && grep -q '^idp: idra' "${WORK}/idra.yaml" && grep -q 'device_code' "${WORK}/idra.yaml";
+    rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"

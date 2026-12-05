@@ -2,7 +2,7 @@
 //! the clients (with their flows and redirect addresses), the roles, the
 //! groups, the claim mappers or token settings the mapping needs, the
 //! step-up levels — in the provider's own terms. Nothing here talks to a
-//! provider: idnt-mgmt reads the provider into the same model (diff) and
+//! provider: idpr-mgmt reads the provider into the same model (diff) and
 //! changes it (apply); the Terraform rendering starts from it too.
 
 use std::collections::BTreeMap;
@@ -94,7 +94,7 @@ pub fn keycloak_manifest(app: &AoAppSpec) -> Manifest {
         "the browser flow gets one Condition - Level of Authentication per level (max age as required), each with its authenticators".to_string(),
         "the AMR mapper reports nothing until each authenticator execution names its reference value (pwd, otp, hwk, sc) — without amr an aal3 level is held at aal2".into(),
         "auth_time comes from the default scope basic in a browser login; a token of the password grant has none, and fails every maximum authentication age".into(),
-        "mode manifest: nothing is changed in the realm by AO; `aoex idnt diff manifest` reports the drift, `aoex idnt apply manifest` changes only what the manifest names".into(),
+        "mode manifest: nothing is changed in the realm by AO; `aoex idpr diff manifest` reports the drift, `aoex idpr apply manifest` changes only what the manifest names".into(),
     ];
     notes.extend(platform_note(app));
     Manifest {
@@ -116,7 +116,7 @@ pub fn keycloak_manifest(app: &AoAppSpec) -> Manifest {
 /// THE ZITADEL MANIFEST: the project (named by `realm`) with role
 /// assertion on, an OIDC app per client (the app's NAME is the manifest's
 /// client id — ZITADEL generates the client id itself), JWT access tokens
-/// (idnt checks them by the published keys), the project roles. ZITADEL
+/// (idpr checks them by the published keys), the project roles. ZITADEL
 /// has no groups: people reach AO by project role grants.
 pub fn zitadel_manifest(app: &AoAppSpec) -> Manifest {
     let clients = app
@@ -156,7 +156,7 @@ pub fn zitadel_manifest(app: &AoAppSpec) -> Manifest {
             StepUpLevel { level: AssuranceLevel::Aal2, acr: AssuranceLevel::Aal2.urn(), loa: None, methods: vec!["password + otp (amr pwd otp mfa)".into(), "passkey (amr user mfa)".into()] },
         ],
         notes: vec![
-            "ZITADEL generates each app's client id: the manifest names apps by name; `aoex idnt apply manifest` reports the ids it got".into(),
+            "ZITADEL generates each app's client id: the manifest names apps by name; `aoex idpr apply manifest` reports the ids it got".into(),
             "access tokens are JWTs (access_token_type) so AO's services check them by the published keys; their audience holds the project id and the project's client ids".into(),
             "ZITADEL has no groups: people reach AO by a project role grant (ao-admin, ao-operator …), which the role claim carries".into(),
             "ZITADEL answers no acr_values: a step-up asks prompt=login + max_age and checks amr again; no amr word of ZITADEL proves a hardware key, so its logins reach aal2 at most".into(),
@@ -196,17 +196,17 @@ pub fn entra_manifest(app: &AoAppSpec) -> Manifest {
             StepUpLevel { level: AssuranceLevel::Aal3, acr: "c1".into(), loa: None, methods: vec!["an authentication context bound to the phishing-resistant MFA strength (FIDO2, certificate-based, Windows Hello for Business)".into()] },
         ],
         notes: vec![
-            "the tenant creates the authentication contexts (c1, c2) and binds them to authentication strengths in Conditional Access; idnt's assurance table names them (assurance.acr: { c1: aal3, c2: aal2 })".into(),
-            "groups arrive as object ids: idnt names them by mapping.group_names, or reads them from Microsoft Graph (an app permission GroupMember.Read.All); a token with more than 200 groups carries only the overage pointer and idnt asks Graph".into(),
+            "the tenant creates the authentication contexts (c1, c2) and binds them to authentication strengths in Conditional Access; idpr's assurance table names them (assurance.acr: { c1: aal3, c2: aal2 })".into(),
+            "groups arrive as object ids: idpr names them by mapping.group_names, or reads them from Microsoft Graph (an app permission GroupMember.Read.All); a token with more than 200 groups carries only the overage pointer and idpr asks Graph".into(),
             "mode manifest: nothing is changed in the tenant by AO (no apply for Entra ID: AO's app registrations stay the tenant's)".into(),
         ],
     }
 }
 
-/// THE IRIS MANIFEST (Rauthy's clients, roles and groups): the GUI client
+/// THE IDRA MANIFEST (Rauthy's clients, roles and groups): the GUI client
 /// confidential with code + PKCE (S256), the command line public with the
 /// device grant, the scope `groups` (Rauthy puts `roles` in every token), EdDSA tokens.
-pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
+pub fn idra_manifest(app: &AoAppSpec) -> Manifest {
     let clients = app
         .clients
         .iter()
@@ -229,7 +229,7 @@ pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
         })
         .collect();
     Manifest {
-        idp: IdpKind::Iris,
+        idp: IdpKind::Idra,
         realm: app.realm.clone(),
         realm_attributes: BTreeMap::new(),
         clients,
@@ -238,11 +238,11 @@ pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
         step_up: vec![
             StepUpLevel { level: AssuranceLevel::Aal1, acr: AssuranceLevel::Aal1.urn(), loa: None, methods: vec!["password".into()] },
             StepUpLevel { level: AssuranceLevel::Aal2, acr: AssuranceLevel::Aal2.urn(), loa: None, methods: vec!["passkey (Rauthy: amr mfa)".into(), "password + otp".into()] },
-            StepUpLevel { level: AssuranceLevel::Aal3, acr: AssuranceLevel::Aal3.urn(), loa: None, methods: vec!["an approved hardware key (iris: amr hwk)".into(), "a smart card through FreeIPA (iris: amr kerberos hwk)".into()] },
+            StepUpLevel { level: AssuranceLevel::Aal3, acr: AssuranceLevel::Aal3.urn(), loa: None, methods: vec!["an approved hardware key (idra: amr hwk)".into(), "a smart card through FreeIPA (idra: amr kerberos hwk)".into()] },
         ],
         notes: vec![
-            "Rauthy upstream reports amr from the account's setup (pwd, otp, mfa) and no acr; iris reports AO's URNs".into(),
-            "mode manifest: nothing is changed in iris by AO".into(),
+            "Rauthy upstream reports amr from the account's setup (pwd, otp, mfa) and no acr; idra reports AO's URNs".into(),
+            "mode manifest: nothing is changed in idra by AO".into(),
         ],
     }
 }
@@ -250,7 +250,7 @@ pub fn iris_manifest(app: &AoAppSpec) -> Manifest {
 /// THE SAML SERVICE PROVIDER ENTRY for the provider's team: AO's entity id
 /// (the client id of the GUI client), its assertion consumer address (the
 /// GUI client's first redirect), what it needs (signed assertions, a
-/// persistent NameID, the attributes). The SP metadata XML is idnt-saml's.
+/// persistent NameID, the attributes). The SP metadata XML is idpr-saml's.
 pub fn saml_manifest(app: &AoAppSpec) -> Manifest {
     let clients = app
         .clients
@@ -290,9 +290,9 @@ pub fn saml_manifest(app: &AoAppSpec) -> Manifest {
             .map(|(c, l)| StepUpLevel { level: *l, acr: c.to_string(), loa: None, methods: vec![c.rsplit(':').next().unwrap_or_default().to_string()] })
             .collect(),
         notes: vec![
-            "the assertion is signed by the provider's key (the response may be too); idnt refuses an unsigned assertion and one signed by a key not in its configuration".into(),
+            "the assertion is signed by the provider's key (the response may be too); idpr refuses an unsigned assertion and one signed by a key not in its configuration".into(),
             "a step-up is a new AuthnRequest with RequestedAuthnContext (comparison minimum) naming the classes of the level".into(),
-            "`aoex idnt render manifest --profile saml --format metadata` writes the SP metadata the provider imports".into(),
+            "`aoex idpr render manifest --profile saml --format metadata` writes the SP metadata the provider imports".into(),
         ],
     }
 }
@@ -303,10 +303,10 @@ pub fn manifest_for(kind: IdpKind, app: &AoAppSpec) -> Manifest {
         IdpKind::Keycloak => keycloak_manifest(app),
         IdpKind::Zitadel => zitadel_manifest(app),
         IdpKind::Entra => entra_manifest(app),
-        IdpKind::Iris => iris_manifest(app),
+        IdpKind::Idra => idra_manifest(app),
         IdpKind::Saml => saml_manifest(app),
         IdpKind::GenericOidc => {
-            let mut m = iris_manifest(app);
+            let mut m = idra_manifest(app);
             m.idp = IdpKind::GenericOidc;
             m.notes = vec!["a generic provider: register these clients by the provider's own means (RFC 7591 where it offers dynamic registration)".into(), "mode manifest: nothing is changed in the provider by AO".into()];
             m
@@ -384,7 +384,7 @@ mod tests {
         assert_eq!(zc.settings["auth_method"], "OIDC_AUTH_METHOD_TYPE_NONE");
         assert_eq!(zc.settings["dev_mode"], "true");
         assert!(z.groups.is_empty() && z.notes.iter().any(|n| n.contains("no groups")));
-        let i = iris_manifest(&a);
+        let i = idra_manifest(&a);
         assert!(i.clients[1].settings["flows_enabled"].contains("device_code"));
     }
 

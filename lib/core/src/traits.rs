@@ -12,11 +12,11 @@ use crate::manifest::{AoAppSpec, ApplyReport, Drift, Manifest};
 use crate::mapping::MappingProfile;
 use crate::model::{AoPrincipal, Assurance, AssuranceLevel, MappedIdentity, RawIdentity};
 
-/// The kinds of identity provider idnt knows.
+/// The kinds of identity provider idpr knows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum IdpKind {
-    Iris,
+    Idra,
     Keycloak,
     Zitadel,
     Entra,
@@ -25,11 +25,11 @@ pub enum IdpKind {
 }
 
 impl IdpKind {
-    pub const ALL: [IdpKind; 6] = [IdpKind::Keycloak, IdpKind::Iris, IdpKind::Entra, IdpKind::Zitadel, IdpKind::GenericOidc, IdpKind::Saml];
+    pub const ALL: [IdpKind; 6] = [IdpKind::Keycloak, IdpKind::Idra, IdpKind::Entra, IdpKind::Zitadel, IdpKind::GenericOidc, IdpKind::Saml];
 
     pub fn as_str(self) -> &'static str {
         match self {
-            IdpKind::Iris => "iris",
+            IdpKind::Idra => "idra",
             IdpKind::Keycloak => "keycloak",
             IdpKind::Zitadel => "zitadel",
             IdpKind::Entra => "entra",
@@ -38,9 +38,16 @@ impl IdpKind {
         }
     }
 
+    /// A kind by its name. `iris`, the name of idra until v1.1.47, is read
+    /// as `idra` for one release (an estate's configuration and its
+    /// identity file may still say it).
     pub fn parse(s: &str) -> Option<Self> {
+        let s = if s == Self::IDRA_OLD_NAME { "idra" } else { s };
         Self::ALL.into_iter().find(|k| k.as_str() == s)
     }
+
+    /// The name idra had until v1.1.47.
+    pub const IDRA_OLD_NAME: &'static str = "iris";
 }
 
 /// How a provider is asked for a stronger login.
@@ -131,7 +138,7 @@ pub trait IdpManager: Send + Sync {
 }
 
 /// A bearer value → the principal (an AO session, a provider's token).
-/// [`crate::IdntError::NoCredential`] means "not mine": a chain tries the
+/// [`crate::IdprError::NoCredential`] means "not mine": a chain tries the
 /// next resolver.
 #[async_trait]
 pub trait PrincipalResolver: Send + Sync {
@@ -146,10 +153,10 @@ impl PrincipalResolver for ChainResolver {
     async fn resolve(&self, bearer: &str) -> Result<AoPrincipal> {
         for r in &self.0 {
             match r.resolve(bearer).await {
-                Err(crate::IdntError::NoCredential) => continue,
+                Err(crate::IdprError::NoCredential) => continue,
                 other => return other,
             }
         }
-        Err(crate::IdntError::NoCredential)
+        Err(crate::IdprError::NoCredential)
     }
 }

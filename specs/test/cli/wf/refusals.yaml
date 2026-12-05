@@ -1,6 +1,6 @@
 # AO workflow — scenario: refusals
 #
-# WHAT IDNT REFUSES, in a scratch estate with no AO session and no identity
+# WHAT IDPR REFUSES, in a scratch estate with no AO session and no identity
 # file: the caller without a session or a token, a token check without a
 # token, a token named twice, an unreachable provider, a provider the identity
 # file does not have. Every refusal exits 1 with its reason; nothing is written.
@@ -16,7 +16,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
@@ -29,22 +29,22 @@ tasks:
 - name: no-session-no-token
   depends_on: [a-scratch-estate]
   command: >-
-    rc=0; aoex idnt show principal 2> "${WORK}/p.err" || rc=$?;
+    rc=0; aoex idpr show principal 2> "${WORK}/p.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'no AO session' "${WORK}/p.err" &&
-    rc=0 && { aoex idnt check token 2> "${WORK}/t.err" || rc=$?; } &&
+    rc=0 && { aoex idpr check token 2> "${WORK}/t.err" || rc=$?; } &&
     test "$rc" -eq 1 && grep -q 'no token' "${WORK}/t.err"
 - name: a-token-named-twice
   depends_on: [no-session-no-token]
   command: >-
-    rc=0; T=x aoex idnt check token --token-file "${WORK}/none.jwt" --token-env T 2> "${WORK}/twice.err" || rc=$?;
+    rc=0; T=x aoex idpr check token --token-file "${WORK}/none.jwt" --token-env T 2> "${WORK}/twice.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'name the token once' "${WORK}/twice.err"
 - name: an-unreachable-provider
   depends_on: [a-token-named-twice]
   command: >-
-    rc=0; aoex idnt check token --token-file "${WORK}/none.jwt" --issuer http://127.0.0.1:9/realms/none --audience ao-fleet 2> "${WORK}/down.err" || rc=$?;
+    rc=0; aoex idpr check token --token-file "${WORK}/none.jwt" --issuer http://127.0.0.1:9/realms/none --audience ao-fleet 2> "${WORK}/down.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'identity provider' "${WORK}/down.err"
 - name: no-provider-in-the-identity-file
   depends_on: [an-unreachable-provider]
   command: >-
-    rc=0; aoex idnt check token --token-file "${WORK}/none.jwt" 2> "${WORK}/nofile.err" || rc=$?;
+    rc=0; aoex idpr check token --token-file "${WORK}/none.jwt" 2> "${WORK}/nofile.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'identity file' "${WORK}/nofile.err"

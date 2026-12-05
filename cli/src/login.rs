@@ -1,12 +1,12 @@
 //! THE COMMAND LINE'S LOGINS at the estate's provider:
 //!
 //! - `login code` — the authorization code with PKCE to a loopback redirect
-//!   (RFC 8252): idnt listens on the redirect's port, the person opens the
+//!   (RFC 8252): idpr listens on the redirect's port, the person opens the
 //!   address it prints, the provider sends the browser back with the code;
-//! - `login device` — the device authorization grant (RFC 8628): idnt prints
-//!   the code and the address, the person approves on any device, idnt
+//! - `login device` — the device authorization grant (RFC 8628): idpr prints
+//!   the code and the address, the person approves on any device, idpr
 //!   polls;
-//! - `login saml` — SP-initiated SAML: idnt listens on the loopback
+//! - `login saml` — SP-initiated SAML: idpr listens on the loopback
 //!   assertion consumer address, the browser posts the response there;
 //! - `check assertion` — a SAML response captured elsewhere;
 //! - `logout` — the kept token dropped.
@@ -14,8 +14,8 @@
 //! A login's step-up (`--min`, `--max-age`) rides on the start in the
 //! provider's words; a login that comes back short is refused (never a
 //! second loop). The provider's access token is kept for the person in
-//! `$HOME/.ao/idnt/<provider>.json` (0600 in a 0700 directory;
-//! `AO_IDNT_TOKEN_DIR` names another) — `--cached` hands it to the reads.
+//! `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory;
+//! `AO_IDPR_TOKEN_DIR` names another) — `--cached` hands it to the reads.
 //! A token is never printed.
 
 use std::collections::BTreeMap;
@@ -24,8 +24,8 @@ use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use idnt_core::{AoPrincipal, AssuranceLevel, AssuranceMapper, ClaimMapper, ClaimPathMapper, ExternalSubject, LinkOutcome, PrincipalKind, RawIdentity, Requirement, SessionRef, SessionSource, TenantId};
-use idnt_oidc::verify_id_token;
+use idpr_core::{AoPrincipal, AssuranceLevel, AssuranceMapper, ClaimMapper, ClaimPathMapper, ExternalSubject, LinkOutcome, PrincipalKind, RawIdentity, Requirement, SessionRef, SessionSource, TenantId};
+use idpr_oidc::verify_id_token;
 use serde_json::{json, Value};
 
 use crate::provider::{self, Estate};
@@ -33,11 +33,14 @@ use crate::Fail;
 
 /// Where the person's provider tokens are kept.
 pub fn token_dir() -> PathBuf {
-    match std::env::var("AO_IDNT_TOKEN_DIR").ok().filter(|d| !d.is_empty()) {
+    match idpr_core::env_renamed("TOKEN_DIR") {
         Some(d) => PathBuf::from(d),
         None => match std::env::var_os("HOME").filter(|h| !h.is_empty()) {
-            Some(h) => PathBuf::from(h).join(".ao").join(idnt_core::FAMILY),
-            None => idnt_core::config::ao_home().join("config").join(idnt_core::FAMILY).join("tokens"),
+            Some(h) => {
+                let at = |fam: &str| PathBuf::from(&h).join(".ao").join(fam);
+                idpr_core::path_renamed(at(idpr_core::FAMILY), at(idpr_core::FAMILY_OLD_NAME))
+            }
+            None => idpr_core::config::ao_home().join("config").join(idpr_core::FAMILY).join("tokens"),
         },
     }
 }
@@ -66,7 +69,7 @@ fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
 pub fn cached_token(provider: &str) -> Result<String, Fail> {
     let f = token_file(provider);
     if !f.exists() {
-        return Err(Fail(1, format!("no kept token of '{provider}' — `aoex idnt login code` or `login device` first")));
+        return Err(Fail(1, format!("no kept token of '{provider}' — `aoex idpr login code` or `login device` first")));
     }
     let text = fndn_prim::secret::secret_text(&f).map_err(|e| Fail(1, format!("{e} — refused (remove it and log in again)")))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
@@ -83,7 +86,7 @@ pub fn requirement(min: Option<&str>, max_age: Option<&str>) -> Result<Option<Re
         None => None,
     };
     let max_age = match max_age.filter(|m| !m.is_empty()) {
-        Some(a) => Some(idnt_core::policy::parse_duration(a)?),
+        Some(a) => Some(idpr_core::policy::parse_duration(a)?),
         None => None,
     };
     Ok(match (min, max_age) {
@@ -101,7 +104,7 @@ fn meets(p: &AoPrincipal, req: &Option<Requirement>) -> Result<(), Fail> {
     if let Some(max) = r.max_age {
         let ok = p.assurance.auth_time.is_some_and(|t| (time::OffsetDateTime::now_utc() - t).unsigned_abs() <= max + Duration::from_secs(60));
         if !ok {
-            return Err(Fail(1, format!("the login came back without a fresh authentication (max age {}) — refused", idnt_core::policy::format_duration(max))));
+            return Err(Fail(1, format!("the login came back without a fresh authentication (max age {}) — refused", idpr_core::policy::format_duration(max))));
         }
     }
     Ok(())
@@ -111,14 +114,14 @@ fn meets(p: &AoPrincipal, req: &Option<Requirement>) -> Result<(), Fail> {
 /// login is asked with a maximum age).
 fn extra(e: &Estate, req: &Option<Requirement>) -> Vec<(String, String)> {
     match req {
-        Some(r) => idnt_core::profile::step_up_params(&e.profile, r),
+        Some(r) => idpr_core::profile::step_up_params(&e.profile, r),
         None => Vec::new(),
     }
 }
 
 /// The principal of a login's tokens: the access token when it is a JWT
 /// for AO's audience, else the ID token's verified claims.
-async fn principal_of_tokens(e: &Estate, disc: &idnt_oidc::Discovery, client_id: &str, tokens: &idnt_oidc::TokenSet, nonce: Option<&str>) -> Result<(AoPrincipal, &'static str, &'static str), Fail> {
+async fn principal_of_tokens(e: &Estate, disc: &idpr_oidc::Discovery, client_id: &str, tokens: &idpr_oidc::TokenSet, nonce: Option<&str>) -> Result<(AoPrincipal, &'static str, &'static str), Fail> {
     let idv = e.validator(disc, &[client_id]).await?;
     let id_raw = match &tokens.id_token {
         Some(t) => Some(verify_id_token(&idv, t, client_id, nonce).await?),
@@ -140,7 +143,7 @@ async fn principal_of_tokens(e: &Estate, disc: &idnt_oidc::Discovery, client_id:
     let p = match (auth.principal_of(&raw).await, &id_raw, from) {
         (Ok(p), _, _) => p,
         // an access token without the name (Rauthy's carries no preferred_username): the ID token's claims
-        (Err(idnt_core::IdntError::Claim(m)), Some(r), "access token") => {
+        (Err(idpr_core::IdprError::Claim(m)), Some(r), "access token") => {
             eprintln!("note: the access token lacks a claim ({m}) — the principal is the ID token's");
             return finish(e, auth.principal_of(r).await?, "ID token").await;
         }
@@ -157,7 +160,7 @@ async fn finish(e: &Estate, p: AoPrincipal, from: &'static str) -> Result<(AoPri
     Ok((p, link, from))
 }
 
-fn keep(e: &Estate, tokens: &idnt_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
+fn keep(e: &Estate, tokens: &idpr_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let body = json!({
         "provider": e.provider.name, "issuer": e.provider.issuer, "flow": flow, "obtained_at": now,
@@ -290,7 +293,7 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
             answer(s, false, "not the login's address");
             continue;
         }
-        let q: BTreeMap<String, String> = idnt_oidc::callback_query(&format!("http://x{p}")).unwrap_or_default();
+        let q: BTreeMap<String, String> = idpr_oidc::callback_query(&format!("http://x{p}")).unwrap_or_default();
         if q.get("state") != start.pending.get("state") {
             answer(s, false, "not this login's answer");
             continue;
@@ -344,24 +347,24 @@ pub fn logout(provider_name: Option<&str>) -> Result<(), Fail> {
 
 // ── SAML ───────────────────────────────────────────────────────────────
 
-/// idnt's `saml:` section as the service provider's configuration.
-pub fn saml_config(cfg: &idnt_core::config::IdntConfig) -> Result<idnt_saml::SpConfig, Fail> {
-    let s = cfg.saml.as_ref().ok_or_else(|| Fail(1, format!("no SAML provider configured (`saml:` in {})", idnt_core::config::config_path().display())))?;
+/// idpr's `saml:` section as the service provider's configuration.
+pub fn saml_config(cfg: &idpr_core::config::IdprConfig) -> Result<idpr_saml::SpConfig, Fail> {
+    let s = cfg.saml.as_ref().ok_or_else(|| Fail(1, format!("no SAML provider configured (`saml:` in {})", idpr_core::config::config_path().display())))?;
     let (mut entity, mut sso, mut pems) = (s.idp_entity_id.clone(), s.idp_sso_url.clone(), Vec::new());
     if let Some(m) = &s.idp_metadata_file {
         let x = std::fs::read_to_string(m).map_err(|e| Fail(1, format!("saml: {}: {e}", m.display())))?;
-        let (e2, s2, c) = idnt_saml::read_idp_metadata(&x)?;
+        let (e2, s2, c) = idpr_saml::read_idp_metadata(&x)?;
         entity = entity.or(Some(e2));
         sso = sso.or(Some(s2));
         pems = c;
     }
-    let c = idnt_saml::SpConfig {
+    let c = idpr_saml::SpConfig {
         sp_entity_id: s.sp_entity_id.clone(),
         acs_url: s.acs_url.clone(),
         idp_entity_id: entity.unwrap_or_default(),
         idp_sso_url: sso.unwrap_or_default(),
         idp_cert_files: s.idp_cert_files.clone(),
-        name_id_format: s.name_id_format.clone().unwrap_or_else(idnt_saml::default_name_id_format),
+        name_id_format: s.name_id_format.clone().unwrap_or_else(idpr_saml::default_name_id_format),
         idp_cert_pems: pems,
     };
     c.validate()?;
@@ -371,8 +374,8 @@ pub fn saml_config(cfg: &idnt_core::config::IdntConfig) -> Result<idnt_saml::SpC
 /// A verified SAML identity → the principal (the SAML profile, the
 /// estate's overrides). op/user's identity file has no SAML provider: the
 /// account is the mapped name; a link is reported when op/user holds one.
-fn saml_principal(cfg: &idnt_core::config::IdntConfig, id: &idnt_saml::SamlIdentity) -> Result<AoPrincipal, Fail> {
-    let mut prof = idnt_core::profile::saml();
+fn saml_principal(cfg: &idpr_core::config::IdprConfig, id: &idpr_saml::SamlIdentity) -> Result<AoPrincipal, Fail> {
+    let mut prof = idpr_core::profile::saml();
     if cfg.profile.as_deref() == Some("saml") {
         if let Some(m) = cfg.mapping.clone() {
             prof.mapping = m;
@@ -383,10 +386,10 @@ fn saml_principal(cfg: &idnt_core::config::IdntConfig, id: &idnt_saml::SamlIdent
     }
     let raw: RawIdentity = id.raw();
     let mapped = ClaimPathMapper.map(&raw, &prof.mapping)?;
-    let mut assurance = idnt_core::TableAssuranceMapper.assess(&raw, &prof.assurance);
+    let mut assurance = idpr_core::TableAssuranceMapper.assess(&raw, &prof.assurance);
     assurance.raw.authn_context = id.class.clone();
     Ok(AoPrincipal {
-        id: idnt_core::AoUserId(mapped.username.clone()),
+        id: idpr_core::AoUserId(mapped.username.clone()),
         tenant: TenantId::default(),
         kind: PrincipalKind::Person,
         subject: ExternalSubject { issuer: raw.issuer.clone(), sub: raw.subject.clone() },
@@ -401,14 +404,14 @@ fn saml_principal(cfg: &idnt_core::config::IdntConfig, id: &idnt_saml::SamlIdent
 }
 
 fn seen_file() -> PathBuf {
-    fndn_prim::place::Roots::now().data().to_path_buf().join(idnt_core::FAMILY).join("saml-seen")
+    fndn_prim::place::Roots::now().data().to_path_buf().join(idpr_core::FAMILY).join("saml-seen")
 }
 
-fn consume(cfg: &idnt_core::config::IdntConfig, sp: &idnt_saml::SpConfig, response: &str, request_id: Option<&str>, unsolicited: bool) -> Result<(AoPrincipal, idnt_saml::SamlIdentity), Fail> {
+fn consume(cfg: &idpr_core::config::IdprConfig, sp: &idpr_saml::SpConfig, response: &str, request_id: Option<&str>, unsolicited: bool) -> Result<(AoPrincipal, idpr_saml::SamlIdentity), Fail> {
     let now = time::OffsetDateTime::now_utc();
     let r = response.trim();
     let id = if r.starts_with('<') { sp.consume_xml(r, request_id, unsolicited, now)? } else { sp.consume(r, request_id, unsolicited, now)? };
-    idnt_saml::consume_once(&seen_file(), &id.assertion_id, 24 * 3600)?;
+    idpr_saml::consume_once(&seen_file(), &id.assertion_id, 24 * 3600)?;
     let p = saml_principal(cfg, &id)?;
     Ok((p, id))
 }
@@ -418,10 +421,10 @@ pub fn saml(o: &LoginOpts, force: bool) -> Result<(), Fail> {
     let cfg = provider::config()?;
     let sp = saml_config(&cfg)?;
     let req = requirement(o.min, o.max_age)?;
-    let classes = req.as_ref().map(|r| idnt_saml::classes_for(&idnt_core::profile::saml().assurance.acr, r.min)).unwrap_or_default();
+    let classes = req.as_ref().map(|r| idpr_saml::classes_for(&idpr_core::profile::saml().assurance.acr, r.min)).unwrap_or_default();
     let (bind, path) = loopback(&sp.acs_url, "the assertion consumer address")?;
     let l = TcpListener::bind(&bind).map_err(|err| Fail(1, format!("{bind}: {err}")))?;
-    let start = sp.authn_request(&idnt_saml::Requested { classes, force_authn: force || req.as_ref().is_some_and(|r| r.max_age.is_some()) }, None)?;
+    let start = sp.authn_request(&idpr_saml::Requested { classes, force_authn: force || req.as_ref().is_some_and(|r| r.max_age.is_some()) }, None)?;
     say_where(o.url_file, &start.url)?;
     eprintln!("open this address in a browser to log in at {}:\n{}", sp.idp_entity_id, start.url);
     let deadline = Instant::now() + Duration::from_secs(o.timeout.max(10));

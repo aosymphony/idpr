@@ -6,10 +6,10 @@
 # approved at the second poll; the token kept 0600 for the caller and handed to
 # `show principal --cached` and `check assurance --cached`; `logout` drops it;
 # the code login with PKCE to a loopback redirect (curl is the browser: it
-# follows the address idnt wrote to its url file back to idnt's listener); a
+# follows the address idpr wrote to its url file back to idpr's listener); a
 # step-up the provider does not meet (`--min aal3` against a password+otp
 # login) refused with the reason. The live counterparts: live-keycloak-logins,
-# live-zitadel, live-iris.
+# live-zitadel, live-idra.
 name: logins-stand-in
 description: |-
   Scenario: login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused.
@@ -22,7 +22,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
@@ -30,64 +30,64 @@ tier: single-fake
 tasks:
 - name: a-stand-in-provider
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
     python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
     printf '%s' '{"sub":"0b6e-anna","preferred_username":"anna","email":"anna@example.org","groups":["ao-users"],"acr":"urn:ao:acr:aal2","amr":["pwd","otp"],"aud":"ao-fleet"}' > "${WORK}/op/person.json";
     { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
     for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
     port=$(aoex util acquire port);
     printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(cat "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
-    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\n' "$port" > "${AO_HOME}/config/idnt/idnt.yaml"
+    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\n' "$port" > "${AO_HOME}/config/idpr/idpr.yaml"
 - name: a-refused-device-login
   depends_on: [a-stand-in-provider]
   command: >-
-    cp "${AO_HOME}/config/idnt/idnt.yaml" "${WORK}/idnt.yaml.keep";
-    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  scopes: [openid, deny]\n' > "${AO_HOME}/config/idnt/idnt.yaml";
-    rc=0; aoex idnt login device --timeout 20 > "${WORK}/deny.out" 2> "${WORK}/deny.err" || rc=$?;
-    cp "${WORK}/idnt.yaml.keep" "${AO_HOME}/config/idnt/idnt.yaml";
-    test "$rc" -eq 1 && grep -q 'refused at the provider (access_denied)' "${WORK}/deny.err" && test ! -e "${AO_IDNT_TOKEN_DIR}/op.json"
+    cp "${AO_HOME}/config/idpr/idpr.yaml" "${WORK}/idpr.yaml.keep";
+    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  scopes: [openid, deny]\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    rc=0; aoex idpr login device --timeout 20 > "${WORK}/deny.out" 2> "${WORK}/deny.err" || rc=$?;
+    cp "${WORK}/idpr.yaml.keep" "${AO_HOME}/config/idpr/idpr.yaml";
+    test "$rc" -eq 1 && grep -q 'refused at the provider (access_denied)' "${WORK}/deny.err" && test ! -e "${AO_IDPR_TOKEN_DIR}/op.json"
 - name: the-device-login
   depends_on: [a-refused-device-login]
   command: >-
-    aoex idnt login device --timeout 30 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err"
+    aoex idpr login device --timeout 30 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err"
     && grep -q 'WDJB-MJHT' "${WORK}/device.err" && grep -q 'user_code=WDJB-MJHT' "${WORK}/device.url"
     && grep -q '^account *anna (first login' "${WORK}/device.out" && grep -q '^groups *ao-users' "${WORK}/device.out"
     && grep -q '^assurance aal2' "${WORK}/device.out" && grep -q '^flow *device authorization (RFC 8628)' "${WORK}/device.out"
-    && test "$(stat -c %a "${AO_IDNT_TOKEN_DIR}/op.json")" = 600 && test "$(stat -c %a "${AO_IDNT_TOKEN_DIR}")" = 700
+    && test "$(stat -c %a "${AO_IDPR_TOKEN_DIR}/op.json")" = 600 && test "$(stat -c %a "${AO_IDPR_TOKEN_DIR}")" = 700
     && ! grep -q 'eyJ' "${WORK}/device.out" "${WORK}/device.err"
 - name: the-kept-token-is-the-caller
   depends_on: [the-device-login]
   command: >-
-    aoex idnt show principal --cached --json > "${WORK}/cached.json"
+    aoex idpr show principal --cached --json > "${WORK}/cached.json"
     && grep -q '"username": "anna"' "${WORK}/cached.json"
-    && aoex idnt check assurance --action proj.read --cached > "${WORK}/allowed.out"
+    && aoex idpr check assurance --action proj.read --cached > "${WORK}/allowed.out"
     && grep -q '^allowed: proj.read needs aal1' "${WORK}/allowed.out"
-    && { rc=0; aoex idnt check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'insufficient_user_authentication' "${WORK}/stepup.err"
-    && { rc=0; aoex idnt show principal --cached --token-env X 2> "${WORK}/twice.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr show principal --cached --token-env X 2> "${WORK}/twice.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'name the token once' "${WORK}/twice.err"
 - name: logout-drops-it
   depends_on: [the-kept-token-is-the-caller]
   command: >-
-    aoex idnt logout > "${WORK}/logout.out" && grep -q '^logged out of op' "${WORK}/logout.out"
-    && test ! -e "${AO_IDNT_TOKEN_DIR}/op.json"
-    && { rc=0; aoex idnt show principal --cached 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; }
+    aoex idpr logout > "${WORK}/logout.out" && grep -q '^logged out of op' "${WORK}/logout.out"
+    && test ! -e "${AO_IDPR_TOKEN_DIR}/op.json"
+    && { rc=0; aoex idpr show principal --cached 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'no kept token of .op.' "${WORK}/gone.err"
 - name: the-code-login
   depends_on: [logout-drops-it]
   command: >-
-    { aoex idnt login code --timeout 30 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
+    { aoex idpr login code --timeout 30 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
     for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
     curl -sS -L -o "${WORK}/browser.html" "$(cat "${WORK}/code.url")"
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q 'the login is complete' "${WORK}/browser.html"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
     && grep -q 'code_challenge_method=S256' "${WORK}/code.url" && grep -q '"nonce"' "${WORK}/op/last-authorize.json"
-    && test -e "${AO_IDNT_TOKEN_DIR}/op.json"
+    && test -e "${AO_IDPR_TOKEN_DIR}/op.json"
 - name: a-step-up-the-provider-does-not-meet
   depends_on: [the-code-login]
   command: >-
-    { aoex idnt login code --min aal3 --max-age 5m --timeout 30 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
+    { aoex idpr login code --min aal3 --max-age 5m --timeout 30 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
     for i in $(seq 100); do test -s "${WORK}/up.url" && break; sleep 0.1; done;
     curl -sS -L -o /dev/null "$(cat "${WORK}/up.url")";
     rc=0; wait "$(cat "${WORK}/up.pid")" || rc=$?;

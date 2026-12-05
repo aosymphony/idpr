@@ -1,29 +1,29 @@
 [package]
-name = "aoex-idnt"
+name = "aoex-idpr"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "aoex idnt — identity: show principal | assurance | profile | config, check token | assurance, list requirements | profiles, render | diff manifest"
+description = "aoex idpr — identity: show principal | assurance | profile | config, check token | assurance, list requirements | profiles, render | diff manifest"
 publish = false
 
 [[bin]]
-name = "aoex-idnt"
+name = "aoex-idpr"
 path = "src/main.rs"
 
 [dependencies]
 # the fleet's roots (fndn_prim::place)
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.45" }
-idnt-core.workspace = true
-idnt-oidc.workspace = true
-idnt-user.workspace = true
-idnt-entra.workspace = true
-idnt-saml.workspace = true
-idnt-mgmt.workspace = true
+idpr-core.workspace = true
+idpr-oidc.workspace = true
+idpr-user.workspace = true
+idpr-entra.workspace = true
+idpr-saml.workspace = true
+idpr-mgmt.workspace = true
 reqwest.workspace = true
-# THE FLEET POLICY (set | get policy, --policy P) and the REST API (`aoex idnt serve`)
+# THE FLEET POLICY (set | get policy, --policy P) and the REST API (`aoex idpr serve`)
 command-spec = { workspace = true, features = ["rest"] }
 user-lib.workspace = true
 clap.workspace = true

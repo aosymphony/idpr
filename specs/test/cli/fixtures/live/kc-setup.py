@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The live Keycloak's realm `ao` for idnt's scenarios (kc-up.sh): the users
+"""The live Keycloak's realm `ao` for idpr's scenarios (kc-up.sh): the users
 anna (ao-users, ao-viewer) and bob (ao-users, ao-platform-admin), the groups;
-the management client `ao-idnt-manage` (a service account with the
+the management client `ao-idpr-manage` (a service account with the
 client scope kc-admin-api and the realm-management roles it needs to read and change AO's clients, roles,
-groups and the realm's attribute — what idnt's manifest names); the SAML
+groups and the realm's attribute — what idpr's manifest names); the SAML
 client of AO's service provider (signed documents and assertions); the
 realm's SAML signing certificate written to DIR/saml-idp.pem. AO's OIDC
 clients (ao-fleet, ao-cli) are NOT made here: the scenarios apply the
@@ -42,11 +42,11 @@ for user, groups, first in (("anna", ["/ao-users"], "Anna"), ("bob", ["/ao-users
 uid = call("GET", "/ao/users?username=anna&exact=true")[0]["id"]
 call("POST", f"/ao/users/{uid}/role-mappings/realm", [call("GET", "/ao/roles/ao-viewer")])
 
-# the management client: a service account limited to the realm-management roles idnt needs
-if not call("GET", "/ao/clients?clientId=ao-idnt-manage"):
-    call("POST", "/ao/clients", {"clientId": "ao-idnt-manage", "enabled": True, "publicClient": False, "secret": pw("manage"), "serviceAccountsEnabled": True,
+# the management client: a service account limited to the realm-management roles idpr needs
+if not call("GET", "/ao/clients?clientId=ao-idpr-manage"):
+    call("POST", "/ao/clients", {"clientId": "ao-idpr-manage", "enabled": True, "publicClient": False, "secret": pw("manage"), "serviceAccountsEnabled": True,
                                  "standardFlowEnabled": False, "directAccessGrantsEnabled": False})
-mid = call("GET", "/ao/clients?clientId=ao-idnt-manage")[0]["id"]
+mid = call("GET", "/ao/clients?clientId=ao-idpr-manage")[0]["id"]
 sa = call("GET", f"/ao/clients/{mid}/service-account-user")["id"]
 rm = call("GET", "/ao/clients?clientId=realm-management")[0]["id"]
 want = ["view-clients", "manage-clients", "view-realm", "manage-realm", "query-groups", "view-users", "manage-users"]
@@ -73,4 +73,4 @@ if not call("GET", "/ao/clients?clientId=" + urllib.parse.quote(sp, safe="")):
 with urllib.request.urlopen(base + "/realms/ao/protocol/saml/descriptor") as r:
     md = r.read().decode()
 open(f"{d}/saml-idp-metadata.xml", "w").write(md)
-print("realm ao: users anna bob, groups, ao-idnt-manage, SAML client " + sp)
+print("realm ao: users anna bob, groups, ao-idpr-manage, SAML client " + sp)

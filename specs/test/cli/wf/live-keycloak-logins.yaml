@@ -8,7 +8,7 @@
 # her group from the full path, aal1 from Keycloak's acr for a password login);
 # the kept token checked by the token rules, allowed for proj.read and given
 # the step-up answer for prot.backup.delete; the code login with PKCE to the
-# loopback redirect (the walker delivers the redirect to idnt's listener); a
+# loopback redirect (the walker delivers the redirect to idpr's listener); a
 # login asking aal3 refused as short (Keycloak's realm has no level-3 flow);
 # logout. SKIP (77) without podman or the image.
 name: live-keycloak-logins
@@ -23,7 +23,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/appl/config/roles.yaml
@@ -31,20 +31,20 @@ tier: single
 tasks:
 - name: provision-keycloak-and-ao-clients
   command: >-
-    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
     KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
     if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
     url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
     port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
-    printf 'provider: kc\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idnt-manage\n  client_secret_file: %s\n' "$port" "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idnt/idnt.yaml";
+    printf 'provider: kc\ncli:\n  client_id: ao-cli\n  redirect_uri: http://127.0.0.1:%s/callback\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idpr-manage\n  client_secret_file: %s\n' "$port" "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idpr/idpr.yaml";
     printf 'production: false\n' > "${AO_HOME}/config/requirements.yaml";
-    aoex idnt apply manifest --dry-run false > "${WORK}/apply.txt"
+    aoex idpr apply manifest --dry-run false > "${WORK}/apply.txt"
     && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" set-redirects ao-cli "http://127.0.0.1:$port/callback"
 - name: the-device-login
   depends_on: [provision-keycloak-and-ao-clients]
   command: >-
-    { aoex idnt login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
+    { aoex idpr login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
     for i in $(seq 100); do test -s "${WORK}/device.url" && break; sleep 0.1; done;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/device.url")" --user anna --password-file "${WORK}/kc/anna.pw" > "${WORK}/walk.out"
     && wait "$(cat "${WORK}/device.pid")"
@@ -54,14 +54,14 @@ tasks:
 - name: the-kept-token
   depends_on: [the-device-login]
   command: >-
-    aoex idnt check token --cached > "${WORK}/token.txt" && grep -q '^valid: issuer .*/realms/ao subject .* audience ao-fleet' "${WORK}/token.txt"
-    && aoex idnt check assurance --action proj.read --cached > /dev/null
-    && { rc=0; aoex idnt check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
+    aoex idpr check token --cached > "${WORK}/token.txt" && grep -q '^valid: issuer .*/realms/ao subject .* audience ao-fleet' "${WORK}/token.txt"
+    && aoex idpr check assurance --action proj.read --cached > /dev/null
+    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'acr_values="urn:ao:acr:aal3"' "${WORK}/stepup.err" && grep -q 'max_age=900' "${WORK}/stepup.err"
 - name: the-code-login
   depends_on: [the-kept-token]
   command: >-
-    { aoex idnt login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
+    { aoex idpr login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
     for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/code.url")" --user anna --password-file "${WORK}/kc/anna.pw" --stop-at "http://127.0.0.1:$(cat "${WORK}/port")/callback" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
@@ -69,7 +69,7 @@ tasks:
 - name: a-login-asking-aal3-is-refused-as-short
   depends_on: [the-code-login]
   command: >-
-    { aoex idnt login code --min aal3 --timeout 60 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
+    { aoex idpr login code --min aal3 --timeout 60 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
     for i in $(seq 100); do test -s "${WORK}/up.url" && break; sleep 0.1; done;
     grep -q 'acr_values=urn%3Aao%3Aacr%3Aaal3' "${WORK}/up.url" || exit 1;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/up.url")" --user anna --password-file "${WORK}/kc/anna.pw" --stop-at "http://127.0.0.1:$(cat "${WORK}/port")/callback" --deliver > "${WORK}/walk3.out" 2>&1;
@@ -78,5 +78,5 @@ tasks:
 - name: logout
   depends_on: [a-login-asking-aal3-is-refused-as-short]
   command: >-
-    aoex idnt logout > "${WORK}/logout.out" && grep -q '^logged out of kc' "${WORK}/logout.out"
+    aoex idpr logout > "${WORK}/logout.out" && grep -q '^logged out of kc' "${WORK}/logout.out"
     && bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"

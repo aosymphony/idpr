@@ -2,7 +2,7 @@
 //!
 //! The durable link lives in op/user's account store (`users.toml`, its
 //! `external` table: account name → provider + subject), written by
-//! op/user at a login or a directory sync. idnt reads it through this
+//! op/user at a login or a directory sync. idpr reads it through this
 //! trait (lib/user implements it over user-lib); a test uses
 //! [`MemoryLinkStore`].
 
@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use async_trait::async_trait;
 
-use crate::error::{IdntError, Result};
+use crate::error::{IdprError, Result};
 use crate::model::{AoUserId, ExternalSubject, TenantId};
 
 /// What a lookup found.
@@ -73,10 +73,10 @@ impl LinkStore for MemoryLinkStore {
             return Ok(LinkOutcome::Linked(id.clone()));
         }
         if self.local.iter().any(|l| l == username) {
-            return Err(IdntError::Link(format!("a local account '{username}' exists — a provider's subject cannot act as it")));
+            return Err(IdprError::Link(format!("a local account '{username}' exists — a provider's subject cannot act as it")));
         }
         if links.iter().any(|(k, v)| v.0 == username && k.0 == tenant.0) {
-            return Err(IdntError::Link(format!("'{username}' is bound to another subject")));
+            return Err(IdprError::Link(format!("'{username}' is bound to another subject")));
         }
         let id = AoUserId(username.to_string());
         links.insert(key, id.clone());
@@ -100,7 +100,7 @@ mod tests {
         // the provider renames the person: the link keeps the account
         assert_eq!(s.resolve(&t, &subj("1"), "anna.b").await.unwrap(), LinkOutcome::Linked(AoUserId("anna".into())));
         // another subject with the same name is refused
-        assert!(matches!(s.resolve(&t, &subj("2"), "anna").await, Err(IdntError::Link(_))));
+        assert!(matches!(s.resolve(&t, &subj("2"), "anna").await, Err(IdprError::Link(_))));
     }
 
     #[tokio::test]

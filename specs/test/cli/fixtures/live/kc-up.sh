@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# kc-up.sh DIR — a throw-away Keycloak for idnt's live scenarios: rootless podman
+# kc-up.sh DIR — a throw-away Keycloak for idpr's live scenarios: rootless podman
 # under the caller, host network on an acquired loopback port, `start-dev`; the realm
 # `ao` made by kc-setup.py (users, the management client, a SAML client — NOT
 # AO's footprint: the scenarios render, diff and apply that). Writes DIR/env
@@ -20,7 +20,7 @@ for f in admin anna bob manage; do secret > "$dir/$f.pw"; done; chmod 600 "$dir"
 # ports for programs that take no port 0: acquired (free, below the kernel's ephemeral range, claimed)
 ports=$(aoex util acquire port --count 2) || exit 1
 read -r port mport <<<"$ports"
-ctr="idnt-live-kc-$(printf %s "$dir" | md5sum | cut -c1-10)"
+ctr="idpr-live-kc-$(printf %s "$dir" | md5sum | cut -c1-10)"
 podman rm -f -v "$ctr" > /dev/null 2>&1 || true
 podman run -d --rm --name "$ctr" --network host --timeout "${KC_TTL:-1800}" \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat "$dir/admin.pw")" \

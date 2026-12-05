@@ -5,20 +5,20 @@
 //! exactly this command: four eyes).
 //!
 //! The app spec (realm, the GUI's client, its redirects, the command line's
-//! client) comes from the flags, else idnt's `app:` section, else the
+//! client) comes from the flags, else idpr's `app:` section, else the
 //! provider (Keycloak's realm and client), else `ao` / `ao-fleet`. The
-//! management account is idnt's `manage:` section. Every diff and apply is
-//! written to the audit (`$AO_DATA/idnt/audit.jsonl`, chained).
+//! management account is idpr's `manage:` section. Every diff and apply is
+//! written to the audit (`$AO_DATA/idpr/audit.jsonl`, chained).
 
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use idnt_core::manifest::{Drift, Manifest};
-use idnt_core::profile;
-use idnt_core::IdpKind;
-use idnt_mgmt::keycloak::{Credentials, Keycloak};
-use idnt_mgmt::zitadel::Zitadel;
-use idnt_mgmt::Manager;
+use idpr_core::manifest::{Drift, Manifest};
+use idpr_core::profile;
+use idpr_core::IdpKind;
+use idpr_mgmt::keycloak::{Credentials, Keycloak};
+use idpr_mgmt::zitadel::Zitadel;
+use idpr_mgmt::Manager;
 use serde_json::json;
 
 use crate::provider::{self, Estate};
@@ -28,30 +28,30 @@ use crate::Fail;
 #[derive(clap::Args, Clone, Default)]
 pub struct AppFlags {
     /// The driver profile (default: the estate provider's kind, else keycloak):
-    /// keycloak, zitadel, entra, iris, generic-oidc, saml.
+    /// keycloak, zitadel, entra, idra, generic-oidc, saml.
     #[arg(long, value_name = "PROFILE")]
     pub profile: Option<String>,
     /// The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default:
-    /// idnt's `app.realm`, else the provider's realm, else ao).
+    /// idpr's `app.realm`, else the provider's realm, else ao).
     #[arg(long, value_name = "REALM")]
     pub realm: Option<String>,
-    /// The GUIs' login client (default: idnt's `app.client`, else the
+    /// The GUIs' login client (default: idpr's `app.client`, else the
     /// provider's client id, else ao-fleet).
     #[arg(long, value_name = "CLIENT")]
     pub client: Option<String>,
-    /// A redirect address of the login client (repeatable; none given: idnt's
+    /// A redirect address of the login client (repeatable; none given: idpr's
     /// `app.redirects`).
     #[arg(long = "redirect", value_name = "REDIRECT")]
     pub redirects: Vec<String>,
     /// The command line's client — public, the device grant and a loopback
-    /// redirect (default: idnt's `app.cli_client`; empty = none).
+    /// redirect (default: idpr's `app.cli_client`; empty = none).
     #[arg(long, value_name = "CLI_CLIENT")]
     pub cli_client: Option<String>,
     /// A loopback redirect of the command line's client (repeatable; none
-    /// given: idnt's `app.cli_redirects`, else http://127.0.0.1:8975/callback).
+    /// given: idpr's `app.cli_redirects`, else http://127.0.0.1:8975/callback).
     #[arg(long = "cli-redirect", value_name = "CLI_REDIRECT")]
     pub cli_redirects: Vec<String>,
-    /// The identity file's provider (default: idnt's configured provider,
+    /// The identity file's provider (default: idpr's configured provider,
     /// else the only one).
     #[arg(long, value_name = "PROVIDER")]
     pub provider: Option<String>,
@@ -101,7 +101,7 @@ fn resolve(f: &AppFlags) -> Result<Resolved, Fail> {
         Err(_) => None,
     };
     let kind = match f.profile.as_deref().filter(|p| !p.is_empty()) {
-        Some(p) => profile::by_name(p).ok_or_else(|| Fail(1, format!("no profile '{p}' — `aoex idnt list profiles`")))?.kind,
+        Some(p) => profile::by_name(p).ok_or_else(|| Fail(1, format!("no profile '{p}' — `aoex idpr list profiles`")))?.kind,
         None => estate.as_ref().map(|e| e.profile.kind).unwrap_or(IdpKind::Keycloak),
     };
     let kc = estate.as_ref().and_then(|e| e.provider.keycloak.clone());
@@ -112,7 +112,7 @@ fn resolve(f: &AppFlags) -> Result<Resolved, Fail> {
     let mut app = profile::ao_estate_app(&realm, &client, redirects, &cli);
     let cli_redirects = if f.cli_redirects.is_empty() { cfg.app.cli_redirects.clone() } else { f.cli_redirects.clone() };
     if !cli_redirects.is_empty() {
-        for c in app.clients.iter_mut().filter(|c| c.kind == idnt_core::manifest::ClientKind::Cli) {
+        for c in app.clients.iter_mut().filter(|c| c.kind == idpr_core::manifest::ClientKind::Cli) {
             c.redirect_uris = cli_redirects.clone();
         }
     }
@@ -130,7 +130,7 @@ pub fn render(f: &AppFlags, format: &str, out: Option<&PathBuf>) -> Result<(), F
     let r = resolve(f)?;
     let text = match format {
         "yaml" => format!("# AO's footprint in {} realm {} — manifest {}\n{}", r.kind.as_str(), r.manifest.realm, r.manifest.hash()?, r.manifest.to_yaml()?),
-        "terraform" => idnt_mgmt::terraform::render(&r.manifest)?,
+        "terraform" => idpr_mgmt::terraform::render(&r.manifest)?,
         "metadata" => {
             if r.kind != IdpKind::Saml {
                 return Err(Fail(1, "--format metadata is the SAML service provider's metadata: --profile saml".into()));
@@ -155,7 +155,7 @@ fn read_ref(file: &Option<PathBuf>, env: &Option<String>, what: &str) -> Result<
 
 /// The management client of the estate's provider.
 fn manager(e: &Estate, kind: IdpKind) -> Result<(Box<dyn Manager>, String), Fail> {
-    let m = e.cfg.manage.clone().ok_or_else(|| Fail(1, format!("no management account configured (`manage:` in {}) — `render manifest` needs none", idnt_core::config::config_path().display())))?;
+    let m = e.cfg.manage.clone().ok_or_else(|| Fail(1, format!("no management account configured (`manage:` in {}) — `render manifest` needs none", idpr_core::config::config_path().display())))?;
     let http = e.http()?;
     match kind {
         IdpKind::Keycloak => {
@@ -171,22 +171,22 @@ fn manager(e: &Estate, kind: IdpKind) -> Result<(Box<dyn Manager>, String), Fail
         IdpKind::Zitadel => {
             let base = m.url.clone().unwrap_or_else(|| e.provider.issuer.clone());
             let token = read_ref(&m.token_file, &m.token_env, "token")?.ok_or_else(|| Fail(1, "manage: a ZITADEL management account needs a token_file (or token_env): a machine user's personal access token".into()))?;
-            let secrets = fndn_prim::place::Roots::now().data_named().map(|d| PathBuf::from(d).join(idnt_core::FAMILY).join("secrets"));
+            let secrets = fndn_prim::place::Roots::now().data_named().map(|d| PathBuf::from(d).join(idpr_core::FAMILY).join("secrets"));
             Ok((Box::new(Zitadel { http, base_url: base.clone(), token, org_id: m.org_id.clone(), secrets_dir: secrets }), base))
         }
-        k => Err(Fail(2, format!("{}1001E diff and apply for {} are not built (Keycloak and ZITADEL are; the {} manifest is rendered for the provider's team)", idnt_core::FAMILY.to_uppercase(), k.as_str(), k.as_str()))),
+        k => Err(Fail(2, format!("{}1001E diff and apply for {} are not built (Keycloak and ZITADEL are; the {} manifest is rendered for the provider's team)", idpr_core::FAMILY.to_uppercase(), k.as_str(), k.as_str()))),
     }
 }
 
 fn caller() -> String {
-    user_lib::current_session().and_then(|t| idnt_user::AoSessionResolver::from_env().auth.session(&t)).map(|i| i.user).unwrap_or_else(|| std::env::var("USER").map(|u| format!("{u} (no AO session)")).unwrap_or_else(|_| "(unknown)".into()))
+    user_lib::current_session().and_then(|t| idpr_user::AoSessionResolver::from_env().auth.session(&t)).map(|i| i.user).unwrap_or_else(|| std::env::var("USER").map(|u| format!("{u} (no AO session)")).unwrap_or_else(|_| "(unknown)".into()))
 }
 
 fn audit(e: &Estate, action: &str, hash: &str, drift: &Drift, applied: &[String], approval: Option<&str>, note: &str) {
     let ao_data = fndn_prim::place::Roots::now().data().to_path_buf();
     let who = caller();
-    let rec = idnt_mgmt::audit::Record { action, caller: &who, provider: &e.provider.name, manifest_hash: hash, drift: drift.items.iter().map(|i| i.path.clone()).collect(), applied: applied.to_vec(), approval, note };
-    if let Err(err) = idnt_mgmt::audit::append(&idnt_mgmt::audit::path(&ao_data), &rec) {
+    let rec = idpr_mgmt::audit::Record { action, caller: &who, provider: &e.provider.name, manifest_hash: hash, drift: drift.items.iter().map(|i| i.path.clone()).collect(), applied: applied.to_vec(), approval, note };
+    if let Err(err) = idpr_mgmt::audit::append(&idpr_mgmt::audit::path(&ao_data), &rec) {
         eprintln!("warning: the audit could not be written: {err}");
     }
 }
@@ -213,7 +213,7 @@ pub fn diff(f: &AppFlags, json_out: bool, fail_on_drift: bool) -> Result<(), Fai
     let e = r.estate.as_ref().ok_or_else(|| Fail(1, "no provider in the identity file to compare with — `render manifest` needs none".into()))?;
     let (m, place) = manager(e, r.kind)?;
     let rt = crate::runtime()?;
-    let (d, have) = rt.block_on(idnt_mgmt::diff(m.as_ref(), &r.manifest))?;
+    let (d, have) = rt.block_on(idpr_mgmt::diff(m.as_ref(), &r.manifest))?;
     let hash = r.manifest.hash()?;
     audit(e, "diff manifest", &hash, &d, &[], None, "");
     if json_out {
@@ -238,7 +238,7 @@ pub fn diff(f: &AppFlags, json_out: bool, fail_on_drift: bool) -> Result<(), Fai
 
 /// Is the estate a production one (op/user's requirements.yaml; default yes)?
 fn production() -> Result<bool, Fail> {
-    let auth = idnt_user::AoSessionResolver::from_env().auth;
+    let auth = idpr_user::AoSessionResolver::from_env().auth;
     auth.requirements().map(|r| r.production).map_err(|e| Fail(1, format!("the estate's requirements: {e}")))
 }
 
@@ -253,7 +253,7 @@ fn four_eyes() -> Result<(String, String), Fail> {
 /// [`four_eyes`] for a call's words and the approval it names.
 pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(String, String), Fail> {
     let (verbs, params) = user_lib::approvals::split_call(words);
-    let canonical = user_lib::approvals::canonical_command(idnt_core::FAMILY, &verbs, &params);
+    let canonical = user_lib::approvals::canonical_command(idpr_core::FAMILY, &verbs, &params);
     let Some(id) = approval else {
         return Err(Fail(1, format!(
             "four eyes: on a production estate `apply manifest` changes the provider only with a second person's approval of exactly this command —\n  aoex user request approval --for '{canonical}'\nthen, granted by another account (`aoex user grant approval <id>`), run it again with --approval <id> (requirements.yaml `production: false` marks a laboratory estate)"
@@ -266,7 +266,7 @@ pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(Strin
         return Ok((canonical, id));
     }
     let token = user_lib::current_session().ok_or_else(|| Fail(1, "four eyes: an approval is used by the AO account that asked for it — `aoex user login` first".into()))?;
-    let auth = idnt_user::AoSessionResolver::from_env().auth;
+    let auth = idpr_user::AoSessionResolver::from_env().auth;
     let who = auth.session(&token).ok_or_else(|| Fail(1, "four eyes: the AO session is not valid — `aoex user login`".into()))?;
     auth.approval_consume(&who.user, &id, &canonical).map_err(|e| Fail(1, format!("four eyes: {e}")))?;
     Ok((canonical, id))
@@ -280,9 +280,9 @@ pub fn apply(f: &AppFlags, dry_run: bool, json_out: bool) -> Result<(), Fail> {
     let rt = crate::runtime()?;
     let hash = r.manifest.hash()?;
     if dry_run {
-        let (d, have) = rt.block_on(idnt_mgmt::diff(m.as_ref(), &r.manifest))?;
+        let (d, have) = rt.block_on(idpr_mgmt::diff(m.as_ref(), &r.manifest))?;
         audit(e, "apply manifest (dry run)", &hash, &d, &[], None, "");
-        let objs = idnt_mgmt::touched(&d);
+        let objs = idpr_mgmt::touched(&d);
         if json_out {
             crate::print_json(&json!({"dry_run": true, "provider": e.provider.name, "at": place, "manifest": hash, "would_change": objs.iter().map(|(k, n)| format!("{k} {n}").trim().to_string()).collect::<Vec<_>>(), "drift": d.items, "info": have.info}));
         } else if d.is_empty() {
@@ -308,7 +308,7 @@ pub fn apply(f: &AppFlags, dry_run: bool, json_out: bool) -> Result<(), Fail> {
     } else {
         None
     };
-    let (report, left) = rt.block_on(idnt_mgmt::apply(m.as_ref(), &r.manifest))?;
+    let (report, left) = rt.block_on(idpr_mgmt::apply(m.as_ref(), &r.manifest))?;
     audit(e, "apply manifest", &hash, &left, &report.applied, approval.as_deref(), if left.is_empty() { "no drift left" } else { "drift left" });
     if json_out {
         crate::print_json(&json!({"dry_run": false, "provider": e.provider.name, "at": place, "manifest": hash, "applied": report.applied, "drift_left": left.items, "approval": approval}));
@@ -358,9 +358,9 @@ mod tests {
         let words: Vec<String> = ["apply", "manifest", "--dry-run", "false", "--profile", "keycloak"].iter().map(|s| s.to_string()).collect();
         // without an approval: refused, naming the canonical command
         let Err(Fail(1, m)) = four_eyes_of(&words, None) else { panic!("no approval must be refused") };
-        assert!(m.contains("aoex idnt apply manifest --profile=\"keycloak\""), "{m}");
+        assert!(m.contains("aoex idpr apply manifest --profile=\"keycloak\""), "{m}");
         let (verbs, params) = user_lib::approvals::split_call(&words);
-        let canonical = user_lib::approvals::canonical_command("idnt", &verbs, &params);
+        let canonical = user_lib::approvals::canonical_command("idpr", &verbs, &params);
         let a = auth.approval_request(&anna, &canonical, "manifest apply", None).unwrap();
         // anna's session runs it; bob has not granted yet
         std::env::set_var("AO_SESSION", &anna);

@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example check-assurance-step-up
+# Run it with: scripts/aoex.sh idpr example check-assurance-step-up
 #
-# MAY THE CALLER DO THIS NOW? `aoex idnt check assurance --action A` compares
+# MAY THE CALLER DO THIS NOW? `aoex idpr check assurance --action A` compares
 # the caller's assurance with the action's requirement — a least level and,
 # for the sensitive ones, a longest age of the authentication. Allowed is exit
 # 0. Otherwise exit 1 with the STEP-UP answer a service returns (RFC 9470): the
@@ -37,7 +37,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
@@ -64,32 +64,32 @@ tasks:
   depends_on: [three-logins]
   # aal3, authenticated seconds ago: the rotation may go on
   command: >-
-    aoex idnt check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/allowed.txt";
+    aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/allowed.txt";
     grep -q '^allowed: prot.keys.rotate needs aal3 within 5m' "${WORK}/allowed.txt"
 - name: the-level-is-too-low
   depends_on: [allowed]
   # aal2 is enough for a backup (the default), not for a key rotation: exit 1 and how to step up
   command: >-
-    set -e; aoex idnt check assurance --action prot.backup.run --token-file "${WORK}/aal2.jwt";
-    rc=0; aoex idnt check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" 2> "${WORK}/level.err" || rc=$?; cat "${WORK}/level.err";
+    set -e; aoex idpr check assurance --action prot.backup.run --token-file "${WORK}/aal2.jwt";
+    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" 2> "${WORK}/level.err" || rc=$?; cat "${WORK}/level.err";
     test "$rc" -eq 1; grep -q 'the level is aal2' "${WORK}/level.err"; grep -q 'acr_values="urn:ao:acr:aal3", max_age=300' "${WORK}/level.err"
 - name: the-login-is-too-old
   depends_on: [the-level-is-too-low]
   # the right level, but twenty minutes ago: a fresh login is asked for (max_age=300)
   command: >-
-    rc=0; aoex idnt check assurance --action "${ACTION}" --token-file "${WORK}/aal3-old.jwt" 2> "${WORK}/old.err" || rc=$?; cat "${WORK}/old.err";
+    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${WORK}/aal3-old.jwt" 2> "${WORK}/old.err" || rc=$?; cat "${WORK}/old.err";
     test "$rc" -eq 1 && grep -q 'the authentication is too old' "${WORK}/old.err" && grep -q 'insufficient_user_authentication' "${WORK}/old.err"
 - name: as-json
   depends_on: [the-login-is-too-old]
   # for a service: the decision, what is had, what is required, what it is short by
   command: >-
-    rc=0; aoex idnt check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" --json true > "${WORK}/level.json" 2>/dev/null || rc=$?;
+    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" --json true > "${WORK}/level.json" 2>/dev/null || rc=$?;
     cat "${WORK}/level.json"; test "$rc" -eq 1 && grep -q '"short_by": "level"' "${WORK}/level.json"
 - name: no-session-no-token
   depends_on: [as-json]
   # without a token the caller is the AO session — and there is none in this sandbox
   command: >-
-    rc=0; aoex idnt check assurance --action "${ACTION}" 2> "${WORK}/nobody.err" || rc=$?; cat "${WORK}/nobody.err";
+    rc=0; aoex idpr check assurance --action "${ACTION}" 2> "${WORK}/nobody.err" || rc=$?; cat "${WORK}/nobody.err";
     test "$rc" -eq 1 && grep -q 'no AO session' "${WORK}/nobody.err"
 - name: stop-the-stand-in
   depends_on: [no-session-no-token]

@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use base64::Engine;
-use idnt_core::{IdntError, RawIdentity, Result};
+use idpr_core::{IdprError, RawIdentity, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -106,19 +106,19 @@ pub struct DeviceAuthorization {
 /// `n` random bytes, base64url without padding.
 pub fn random_token(n: usize) -> Result<String> {
     let mut b = vec![0u8; n];
-    getrandom::getrandom(&mut b).map_err(|e| IdntError::Provider(format!("no randomness: {e}")))?;
+    getrandom::getrandom(&mut b).map_err(|e| IdprError::Provider(format!("no randomness: {e}")))?;
     Ok(base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(b))
 }
 
 pub use crate::rules::pkce_challenge;
 
-fn provider_error(v: &Value, status: reqwest::StatusCode) -> IdntError {
+fn provider_error(v: &Value, status: reqwest::StatusCode) -> IdprError {
     let code = v.get("error").and_then(Value::as_str).unwrap_or("");
     let desc = v.get("error_description").and_then(Value::as_str).unwrap_or("");
     if code.is_empty() {
-        IdntError::Provider(format!("the token endpoint answered {status}"))
+        IdprError::Provider(format!("the token endpoint answered {status}"))
     } else {
-        IdntError::Provider(format!("{code}{}{desc}", if desc.is_empty() { "" } else { ": " }))
+        IdprError::Provider(format!("{code}{}{desc}", if desc.is_empty() { "" } else { ": " }))
     }
 }
 
@@ -126,13 +126,13 @@ impl OidcClient {
     /// A client from the discovery document.
     pub fn new(http: reqwest::Client, disc: Discovery, client_id: &str, client_secret: Option<String>, token_auth: TokenAuth) -> Result<Self> {
         if client_id.trim().is_empty() {
-            return Err(IdntError::Config("no client id".into()));
+            return Err(IdprError::Config("no client id".into()));
         }
         Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth })
     }
 
     fn endpoint(&self, which: &str, v: &Option<String>) -> Result<String> {
-        let e = v.clone().ok_or_else(|| IdntError::Provider(format!("the provider's discovery document names no {which}")))?;
+        let e = v.clone().ok_or_else(|| IdprError::Provider(format!("the provider's discovery document names no {which}")))?;
         check_url(&e)?;
         Ok(e)
     }
@@ -144,7 +144,7 @@ impl OidcClient {
         let state = random_token(24)?;
         let nonce = random_token(24)?;
         let verifier = random_token(48)?;
-        let mut u = reqwest::Url::parse(&auth).map_err(|e| IdntError::Provider(format!("{auth}: {e}")))?;
+        let mut u = reqwest::Url::parse(&auth).map_err(|e| IdprError::Provider(format!("{auth}: {e}")))?;
         {
             let mut q = u.query_pairs_mut();
             q.append_pair("response_type", "code");
@@ -168,13 +168,13 @@ impl OidcClient {
     /// kept one exactly.
     pub async fn code_finish(&self, query: &BTreeMap<String, String>, pending: &BTreeMap<String, String>) -> Result<TokenSet> {
         if let Some(e) = query.get("error") {
-            return Err(IdntError::Provider(format!("the login ended: {e}{}", query.get("error_description").map(|d| format!(": {d}")).unwrap_or_default())));
+            return Err(IdprError::Provider(format!("the login ended: {e}{}", query.get("error_description").map(|d| format!(": {d}")).unwrap_or_default())));
         }
-        let want = pending.get("state").filter(|s| !s.is_empty()).ok_or_else(|| IdntError::Config("no login is pending".into()))?;
+        let want = pending.get("state").filter(|s| !s.is_empty()).ok_or_else(|| IdprError::Config("no login is pending".into()))?;
         if query.get("state") != Some(want) {
-            return Err(IdntError::Claim("state: the callback's state is not this login's".into()));
+            return Err(IdprError::Claim("state: the callback's state is not this login's".into()));
         }
-        let code = query.get("code").filter(|c| !c.is_empty()).ok_or_else(|| IdntError::Provider("the callback carries no code".into()))?;
+        let code = query.get("code").filter(|c| !c.is_empty()).ok_or_else(|| IdprError::Provider("the callback carries no code".into()))?;
         let mut form = vec![
             ("grant_type".to_string(), "authorization_code".to_string()),
             ("code".to_string(), code.clone()),
@@ -182,7 +182,7 @@ impl OidcClient {
             ("code_verifier".to_string(), pending.get("verifier").cloned().unwrap_or_default()),
         ];
         self.token_request(&mut form).await.map_err(|e| match e {
-            IdntError::Provider(m) => IdntError::Provider(format!("the code exchange: {m}")),
+            IdprError::Provider(m) => IdprError::Provider(format!("the code exchange: {m}")),
             e => e,
         })
     }
@@ -195,13 +195,13 @@ impl OidcClient {
         let verifier = random_token(48)?;
         let mut form = vec![("scope".to_string(), scope_line(scopes)), ("code_challenge".to_string(), pkce_challenge(&verifier)), ("code_challenge_method".to_string(), "S256".to_string())];
         form.extend(extra.iter().cloned());
-        let r = self.authed(self.http.post(&ep), &mut form).form(&form).send().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let r = self.authed(self.http.post(&ep), &mut form).form(&form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
         let status = r.status();
-        let v: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
         if !status.is_success() {
             return Err(provider_error(&v, status));
         }
-        let mut da: DeviceAuthorization = serde_json::from_value(v).map_err(|e| IdntError::Provider(format!("{ep}: the device authorization: {e}")))?;
+        let mut da: DeviceAuthorization = serde_json::from_value(v).map_err(|e| IdprError::Provider(format!("{ep}: the device authorization: {e}")))?;
         da.verifier = verifier;
         // ZITADEL and some others send the address of the code entry relative
         if da.verification_uri.starts_with('/') {
@@ -222,7 +222,7 @@ impl OidcClient {
         let mut left = Duration::from_secs(da.expires_in.max(1));
         loop {
             if left.is_zero() {
-                return Err(IdntError::Time("the device code expired before the login was approved — start again".into()));
+                return Err(IdprError::Time("the device code expired before the login was approved — start again".into()));
             }
             wait(interval).await;
             left = left.saturating_sub(interval);
@@ -232,10 +232,10 @@ impl OidcClient {
             }
             match self.token_request(&mut form).await {
                 Ok(t) => return Ok(t),
-                Err(IdntError::Provider(m)) if m.starts_with("authorization_pending") => continue,
-                Err(IdntError::Provider(m)) if m.starts_with("slow_down") => interval += Duration::from_secs(5),
-                Err(IdntError::Provider(m)) if m.starts_with("access_denied") => return Err(IdntError::Provider("the login was refused at the provider (access_denied)".into())),
-                Err(IdntError::Provider(m)) if m.starts_with("expired_token") => return Err(IdntError::Time("the device code expired (expired_token) — start again".into())),
+                Err(IdprError::Provider(m)) if m.starts_with("authorization_pending") => continue,
+                Err(IdprError::Provider(m)) if m.starts_with("slow_down") => interval += Duration::from_secs(5),
+                Err(IdprError::Provider(m)) if m.starts_with("access_denied") => return Err(IdprError::Provider("the login was refused at the provider (access_denied)".into())),
+                Err(IdprError::Provider(m)) if m.starts_with("expired_token") => return Err(IdprError::Time("the device code expired (expired_token) — start again".into())),
                 Err(e) => return Err(e),
             }
         }
@@ -263,15 +263,15 @@ impl OidcClient {
     async fn token_request(&self, form: &mut Vec<(String, String)>) -> Result<TokenSet> {
         let ep = self.endpoint("token_endpoint", &self.disc.token_endpoint)?;
         let rb = self.authed(self.http.post(&ep), form);
-        let r = rb.form(&*form).send().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let r = rb.form(&*form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
         let status = r.status();
-        let v: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{ep}: {e}")))?;
+        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
         if !status.is_success() {
             return Err(provider_error(&v, status));
         }
-        let t: TokenSet = serde_json::from_value(v).map_err(|e| IdntError::Provider(format!("{ep}: the tokens: {e}")))?;
+        let t: TokenSet = serde_json::from_value(v).map_err(|e| IdprError::Provider(format!("{ep}: the tokens: {e}")))?;
         if t.access_token.is_empty() {
-            return Err(IdntError::Provider("the token endpoint gave no access token".into()));
+            return Err(IdprError::Provider("the token endpoint gave no access token".into()));
         }
         Ok(t)
     }
@@ -302,7 +302,7 @@ pub async fn verify_id_token(validator: &TokenValidator, id_token: &str, client_
 
 /// The callback's query of a redirect address (`http://127.0.0.1:8975/callback?code=…&state=…`).
 pub fn callback_query(url: &str) -> Result<BTreeMap<String, String>> {
-    let u = reqwest::Url::parse(url).map_err(|e| IdntError::Malformed(format!("the callback address: {e}")))?;
+    let u = reqwest::Url::parse(url).map_err(|e| IdprError::Malformed(format!("the callback address: {e}")))?;
     Ok(u.query_pairs().map(|(k, v)| (k.into_owned(), v.into_owned())).collect())
 }
 

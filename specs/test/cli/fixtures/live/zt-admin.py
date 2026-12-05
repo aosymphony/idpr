@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """The live ZITADEL's own Management API, as the scenarios' independent check
-and the person's side (never idnt's code): zt-admin.py DIR VERB …
-  ids DIFF_JSON            print `PROJECT CLI_CLIENT_ID GUI_CLIENT_ID` from `aoex idnt diff manifest --json`
+and the person's side (never idpr's code): zt-admin.py DIR VERB …
+  ids DIFF_JSON            print `PROJECT CLI_CLIENT_ID GUI_CLIENT_ID` from `aoex idpr diff manifest --json`
   grant PROJECT ROLE       give anna a role of the project (a user grant)
   app PROJECT NAME FIELD   print an app's OIDC field (redirectUris, grantTypes, …)
-  set-redirects PROJECT NAME URI   change an app's redirects behind idnt's back
+  set-redirects PROJECT NAME URI   change an app's redirects behind idpr's back
 Reads DIR/env, DIR/manage.pat, DIR/anna.id; prints no secret."""
 import json, re, sys, urllib.request
 

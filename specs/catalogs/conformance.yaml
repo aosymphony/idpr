@@ -1,7 +1,7 @@
-# The idnt family's conformance catalogue (ao-stnd docs/md/conformance.md):
+# The idpr family's conformance catalogue (ao-stnd docs/md/conformance.md):
 # which requirements of the standards catalogue its features serve, with
 # the code that does it and the tests that prove it, and the gaps.
-family: idnt
+family: idpr
 features:
 - id: assurance-profiles
   what: 'Identity assurance: profiles name the assurance a session must have (factors, freshness), sessions and tokens are checked against them, and the requirements of each profile are listed.'
@@ -14,8 +14,8 @@ features:
   - {ref: iso-27001:a.5.16, note: "partial — identities of the identity provider mapped to AO principals"}
   - {ref: iso-27001:a.5.17, note: "partial — the assurance of the authenticators used"}
   tests:
-  - "scenario:idnt:ao-session-assurance"
-  - "scenario:idnt:profiles-requirements-manifest"
+  - "scenario:idpr:ao-session-assurance"
+  - "scenario:idpr:profiles-requirements-manifest"
 - id: identity-manifest
   what: 'The identity provider''s configuration as a manifest: rendered, compared with the live provider and applied.'
   commands: [render manifest, diff manifest, apply manifest]
@@ -25,4 +25,4 @@ features:
   - {ref: iso-27001:a.5.15, note: "partial — the access configuration of the identity provider kept as reviewed code"}
   - {ref: iso-27001:a.8.9, note: "partial — the identity provider's configuration compared with its manifest"}
   tests:
-  - "scenario:idnt:profiles-requirements-manifest"
+  - "scenario:idpr:profiles-requirements-manifest"

@@ -1,7 +1,7 @@
 # AO workflow — scenario: ao-session-assurance
 #
 # AN AO SESSION'S ASSURANCE IS WHAT ITS LOGIN PROVED (op/user keeps the
-# methods, the class and the moment in the session's record; idnt reads
+# methods, the class and the moment in the session's record; idpr reads
 # them): on a scratch account store, never a provider — a one-factor login
 # is aal1 for `show principal` and `show assurance`, an action that needs
 # aal2 gets the step-up answer; after `aoex user login --step-up` the same
@@ -19,7 +19,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/work/session
     AO_USERS_FILE: $CASE_TMP/work/users.toml
     AO_ROLES_FILE: $CASE_TMP/work/roles.yaml
@@ -39,12 +39,12 @@ tasks:
   depends_on: [a-scratch-estate]
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
-    aoex idnt show principal > "${WORK}/p1.txt";
+    aoex idpr show principal > "${WORK}/p1.txt";
     grep -q '^assurance aal1 — methods password; authenticated 20' "${WORK}/p1.txt";
-    aoex idnt show assurance > "${WORK}/a1.txt";
+    aoex idpr show assurance > "${WORK}/a1.txt";
     grep -q 'aal1' "${WORK}/a1.txt";
-    aoex idnt check assurance --action proj.read | grep -q '^allowed: proj.read needs aal1';
-    rc=0; aoex idnt check assurance --action wfen.queue.change 2> "${WORK}/short.err" || rc=$?;
+    aoex idpr check assurance --action proj.read | grep -q '^allowed: proj.read needs aal1';
+    rc=0; aoex idpr check assurance --action wfen.queue.change 2> "${WORK}/short.err" || rc=$?;
     test "$rc" -eq 1;
     grep -q 'step-up needed: wfen.queue.change needs aal2 (default) — the level is aal1' "${WORK}/short.err";
     grep -q 'insufficient_user_authentication' "${WORK}/short.err"
@@ -53,9 +53,9 @@ tasks:
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
     python3 "${WORK}/totp.py" "${WORK}/root.otpauth" | aoex user login --step-up --password-stdin 2> /dev/null;
-    aoex idnt show principal > "${WORK}/p2.txt";
+    aoex idpr show principal > "${WORK}/p2.txt";
     grep -q '^assurance aal2 — methods password otp; authenticated 20' "${WORK}/p2.txt";
-    aoex idnt check assurance --action wfen.queue.change | grep -q '^allowed: wfen.queue.change needs aal2'
+    aoex idpr check assurance --action wfen.queue.change | grep -q '^allowed: wfen.queue.change needs aal2'
 - name: a-two-factor-login-is-aal2
   depends_on: [the-step-up-makes-the-same-session-aal2]
   command: >-
@@ -63,6 +63,6 @@ tasks:
     aoex user define login-policy --factors 2 > /dev/null;
     { printf 'Root-pass-1\n'; python3 "${WORK}/totp.py" "${WORK}/root.otpauth"; } | env -u AO_SESSION AO_SESSION_FILE="${WORK}/session2" aoex user login --user root --password-stdin --print-token > "${WORK}/tok2.txt" 2> /dev/null;
     eval "$(cat "${WORK}/tok2.txt")";
-    aoex idnt show principal > "${WORK}/p3.txt";
+    aoex idpr show principal > "${WORK}/p3.txt";
     grep -q '^assurance aal2 — methods password otp' "${WORK}/p3.txt";
     grep -q "the AO session's record: amr pwd otp → aal2" "${WORK}/p3.txt"

@@ -1,6 +1,6 @@
-//! One AO service authenticating through idnt: a router whose handlers
+//! One AO service authenticating through idpr: a router whose handlers
 //! take `Principal` and `RequireAssurance<…>`, called with real signed
-//! tokens (the provider's keys from idnt-oidc's test fixtures).
+//! tokens (the provider's keys from idpr-oidc's test fixtures).
 
 use std::sync::Arc;
 
@@ -9,9 +9,9 @@ use axum::body::Body;
 use axum::http::{header, Request, StatusCode};
 use axum::routing::{delete, get};
 use axum::{Json, Router};
-use idnt_axum::{action, Idnt, Principal, RequireAssurance};
-use idnt_core::{ActionPolicy, AoPrincipal, ChainResolver, IdntError, MemoryLinkStore, PrincipalResolver, Result};
-use idnt_oidc::{JwksCache, JwksSource, KeySet, OidcAuthenticator, TokenValidator, ValidatorConfig};
+use idpr_axum::{action, Idpr, Principal, RequireAssurance};
+use idpr_core::{ActionPolicy, AoPrincipal, ChainResolver, IdprError, MemoryLinkStore, PrincipalResolver, Result};
+use idpr_oidc::{JwksCache, JwksSource, KeySet, OidcAuthenticator, TokenValidator, ValidatorConfig};
 use jsonwebtoken::jwk::JwkSet;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
@@ -41,19 +41,19 @@ struct NotMine;
 #[async_trait]
 impl PrincipalResolver for NotMine {
     async fn resolve(&self, _: &str) -> Result<AoPrincipal> {
-        Err(IdntError::NoCredential)
+        Err(IdprError::NoCredential)
     }
 }
 
 fn app() -> Router {
     let v = Arc::new(TokenValidator::new(ValidatorConfig::new(ISS, &["ao-fleet"]).unwrap(), Arc::new(JwksCache::with_defaults(Box::new(Keys)))));
-    let oidc = OidcAuthenticator::from_profile(v, &idnt_core::profile::keycloak(), "ao-fleet", Arc::new(MemoryLinkStore::default()), Some("kc".into()));
+    let oidc = OidcAuthenticator::from_profile(v, &idpr_core::profile::keycloak(), "ao-fleet", Arc::new(MemoryLinkStore::default()), Some("kc".into()));
     let chain = ChainResolver(vec![Arc::new(NotMine), Arc::new(oidc)]);
     Router::new()
         .route("/whoami", get(|p: Principal| async move { Json(json!({"id": p.id, "level": p.assurance.level})) }))
         .route("/project", get(|_: RequireAssurance<ReadProject>| async { "read" }))
         .route("/backup", delete(|p: RequireAssurance<DeleteBackup>| async move { format!("deleted by {}", p.id) }))
-        .with_state(Idnt::new(Arc::new(chain), ActionPolicy::default()))
+        .with_state(Idpr::new(Arc::new(chain), ActionPolicy::default()))
 }
 
 fn token(extra: Value) -> String {

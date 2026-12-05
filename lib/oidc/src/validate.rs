@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use idnt_core::{IdntError, RawIdentity, Result};
+use idpr_core::{IdprError, RawIdentity, Result};
 use jsonwebtoken::Algorithm;
 use serde_json::Value;
 
@@ -36,16 +36,16 @@ impl ValidatorConfig {
     /// and an HMAC check keyed with a public key is the classic forgery).
     pub fn with_algorithms(issuer: &str, audiences: &[&str], algorithms: &[Algorithm]) -> Result<Self> {
         if issuer.trim().is_empty() {
-            return Err(IdntError::Config("the issuer is empty".into()));
+            return Err(IdprError::Config("the issuer is empty".into()));
         }
         if audiences.iter().all(|a| a.trim().is_empty()) {
-            return Err(IdntError::Config("no audience: a service names the audience its tokens must carry".into()));
+            return Err(IdprError::Config("no audience: a service names the audience its tokens must carry".into()));
         }
         if let Some(a) = algorithms.iter().find(|a| matches!(a, Algorithm::HS256 | Algorithm::HS384 | Algorithm::HS512)) {
-            return Err(IdntError::Config(format!("{a:?} is an HMAC algorithm — only asymmetric signatures are accepted from a provider")));
+            return Err(IdprError::Config(format!("{a:?} is an HMAC algorithm — only asymmetric signatures are accepted from a provider")));
         }
         if algorithms.is_empty() {
-            return Err(IdntError::Config("the algorithm allowlist is empty".into()));
+            return Err(IdprError::Config("the algorithm allowlist is empty".into()));
         }
         Ok(ValidatorConfig { issuer: issuer.to_string(), audiences: audiences.iter().map(|a| a.to_string()).collect(), algorithms: algorithms.to_vec(), skew: DEFAULT_SKEW })
     }
@@ -80,13 +80,13 @@ impl TokenValidator {
         let (alg, kid, _) = header(token)?;
         // the algorithm before any fetch: a token of a refused algorithm costs nothing
         if !self.config.algorithms.iter().any(|a| format!("{a:?}") == alg) {
-            return Err(IdntError::AlgorithmRefused(alg));
+            return Err(IdprError::AlgorithmRefused(alg));
         }
         // the key: one the provider published (a `jwk`/`jku`/`x5u` in the header is never used)
         let jwk = self.keys.key(kid.as_deref()).await?;
         let c = check_with_key(token, &jwk, &self.rules())?;
         let iss = c.get("iss").and_then(Value::as_str).unwrap_or_default().to_string();
-        let sub = c.get("sub").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| IdntError::Claim("sub: empty".into()))?.to_string();
+        let sub = c.get("sub").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| IdprError::Claim("sub: empty".into()))?.to_string();
         Ok(RawIdentity { issuer: iss, subject: sub, claims: c })
     }
 }

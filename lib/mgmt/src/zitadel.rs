@@ -17,9 +17,9 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 use async_trait::async_trait;
-use idnt_core::manifest::{ClientSpec, Drift, Manifest, RoleSpec};
-use idnt_core::traits::IdpKind;
-use idnt_core::{IdntError, Result};
+use idpr_core::manifest::{ClientSpec, Drift, Manifest, RoleSpec};
+use idpr_core::traits::IdpKind;
+use idpr_core::{IdprError, Result};
 use serde_json::{json, Value};
 
 use crate::{json_of, touched, Manager, Observed};
@@ -128,7 +128,7 @@ impl Zitadel {
     }
 
     async fn call(&self, method: reqwest::Method, path: &str, body: &Value) -> Result<Value> {
-        let r = self.req(method.clone(), path).json(body).send().await.map_err(|e| IdntError::Provider(format!("{path}: {e}")))?;
+        let r = self.req(method.clone(), path).json(body).send().await.map_err(|e| IdprError::Provider(format!("{path}: {e}")))?;
         json_of(r, &format!("{method} {path}")).await
     }
 
@@ -144,12 +144,12 @@ impl Zitadel {
 
     fn keep_secret(&self, app: &str, secret: &str) -> Result<Option<PathBuf>> {
         let Some(d) = &self.secrets_dir else { return Ok(None) };
-        std::fs::create_dir_all(d).map_err(|e| IdntError::Config(format!("{}: {e}", d.display())))?;
+        std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
         let f = d.join(format!("zitadel-{app}.secret"));
         use std::io::Write;
         use std::os::unix::fs::OpenOptionsExt;
-        let mut h = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&f).map_err(|e| IdntError::Config(format!("{}: {e}", f.display())))?;
-        h.write_all(format!("{secret}\n").as_bytes()).map_err(|e| IdntError::Config(e.to_string()))?;
+        let mut h = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))?;
+        h.write_all(format!("{secret}\n").as_bytes()).map_err(|e| IdprError::Config(e.to_string()))?;
         Ok(Some(f))
     }
 }
@@ -158,7 +158,7 @@ impl Zitadel {
 impl Manager for Zitadel {
     async fn read(&self, want: &Manifest) -> Result<Observed> {
         if want.idp != IdpKind::Zitadel {
-            return Err(IdntError::Config(format!("a {} manifest given to the ZITADEL driver", want.idp.as_str())));
+            return Err(IdprError::Config(format!("a {} manifest given to the ZITADEL driver", want.idp.as_str())));
         }
         let empty = Manifest { idp: IdpKind::Zitadel, realm: want.realm.clone(), realm_attributes: BTreeMap::new(), clients: Vec::new(), roles: Vec::new(), groups: Vec::new(), step_up: want.step_up.clone(), notes: Vec::new() };
         let Some(p) = self.project(&want.realm).await? else {
@@ -256,7 +256,7 @@ impl Manager for Zitadel {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use idnt_core::profile::{ao_estate_app, zitadel_manifest};
+    use idpr_core::profile::{ao_estate_app, zitadel_manifest};
 
     #[test]
     fn zitadels_left_out_zero_values_are_the_defaults() {

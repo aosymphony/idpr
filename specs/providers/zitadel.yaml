@@ -1,5 +1,5 @@
-# idnt's manifest part for this provider (ao-ao/docs/md/provider-concept.md
-# §2.3): what idnt does with the outside system for ITS purpose (one AO
+# idpr's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idpr does with the outside system for ITS purpose (one AO
 # principal and one assurance level, whatever identity provider the estate
 # runs).
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
@@ -18,17 +18,17 @@ state: live
 licence: Proprietary
 docs: [docs/md/providers.md]
 contributes:
-  - point: idnt.profile@1
+  - point: idpr.profile@1
     name: zitadel
     load: builtin
-    crate: idnt-core
+    crate: idpr-core
     operations: [map, assess, step-up]
     state: live
     note: "lib/core/src/profile.rs zitadel(): roles from urn:zitadel:iam:org:project:roles (and the project-specific claim), no groups, amr pwd/password otp user mfa, step-up by prompt=login + max_age. Live: ZITADEL v4.20.6 + PostgreSQL 17 in containers — device and code logins, the principal with the granted project role (scenario live-zitadel)"
-  - point: idnt.manifest@1
+  - point: idpr.manifest@1
     name: zitadel
     load: builtin
-    crate: idnt-mgmt
+    crate: idpr-mgmt
     operations: [render, diff, apply]
     state: live
-    note: "the project (role assertion), its roles, the OIDC apps (web: JWT access tokens; native: the device grant and a loopback redirect) — YAML and Terraform (zitadel/zitadel); diff and apply over the Management API with a machine user's PAT; the generated client ids reported; live in scenario live-zitadel (no drift after the apply, a change behind idnt's back restored)"
+    note: "the project (role assertion), its roles, the OIDC apps (web: JWT access tokens; native: the device grant and a loopback redirect) — YAML and Terraform (zitadel/zitadel); diff and apply over the Management API with a machine user's PAT; the generated client ids reported; live in scenario live-zitadel (no drift after the apply, a change behind idpr's back restored)"

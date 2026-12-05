@@ -8,7 +8,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::error::{IdntError, Result};
+use crate::error::{IdprError, Result};
 use crate::model::{claim_path, MappedIdentity, RawIdentity};
 use crate::traits::ClaimMapper;
 
@@ -59,17 +59,17 @@ impl MappingProfile {
     /// Check the profile (the filter compiles, a username path is given).
     pub fn validate(&self) -> Result<()> {
         if self.username_path.trim().is_empty() {
-            return Err(IdntError::Config("mapping: username_path is empty".into()));
+            return Err(IdprError::Config("mapping: username_path is empty".into()));
         }
         if let Some(f) = &self.group_filter {
-            Regex::new(f).map_err(|e| IdntError::Config(format!("mapping: group_filter {f:?}: {e}")))?;
+            Regex::new(f).map_err(|e| IdprError::Config(format!("mapping: group_filter {f:?}: {e}")))?;
         }
         Ok(())
     }
 }
 
 /// The mapper that reads the profile's paths — enough for every OIDC
-/// provider whose claims are plain JSON (Keycloak, iris, ZITADEL's role
+/// provider whose claims are plain JSON (Keycloak, idra, ZITADEL's role
 /// object keys, a generic provider).
 #[derive(Debug, Default, Clone)]
 pub struct ClaimPathMapper;
@@ -92,8 +92,8 @@ impl ClaimMapper for ClaimPathMapper {
     fn map(&self, raw: &RawIdentity, profile: &MappingProfile) -> Result<MappedIdentity> {
         profile.validate()?;
         let c = &raw.claims;
-        let username = text(c, Some(&profile.username_path)).ok_or_else(|| IdntError::Claim(format!("{}: missing (the account name)", profile.username_path)))?;
-        let filter = profile.group_filter.as_deref().map(Regex::new).transpose().map_err(|e| IdntError::Config(e.to_string()))?;
+        let username = text(c, Some(&profile.username_path)).ok_or_else(|| IdprError::Claim(format!("{}: missing (the account name)", profile.username_path)))?;
+        let filter = profile.group_filter.as_deref().map(Regex::new).transpose().map_err(|e| IdprError::Config(e.to_string()))?;
         let mut groups: Vec<String> = names(profile.groups_path.as_deref().and_then(|p| claim_path(c, p)))
             .into_iter()
             .map(|g| profile.group_names.get(&g).cloned().unwrap_or(g))
@@ -151,13 +151,13 @@ mod tests {
 
     #[test]
     fn a_missing_name_is_refused() {
-        assert!(matches!(ClaimPathMapper.map(&raw(json!({"sub": "1"})), &MappingProfile::default()), Err(IdntError::Claim(_))));
+        assert!(matches!(ClaimPathMapper.map(&raw(json!({"sub": "1"})), &MappingProfile::default()), Err(IdprError::Claim(_))));
     }
 
     #[test]
     fn a_bad_filter_is_a_config_error() {
         let p = MappingProfile { group_filter: Some("(".into()), ..Default::default() };
-        assert!(matches!(p.validate(), Err(IdntError::Config(_))));
+        assert!(matches!(p.validate(), Err(IdprError::Config(_))));
     }
 
     #[test]

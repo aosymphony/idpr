@@ -14,9 +14,9 @@
 use std::collections::BTreeMap;
 
 use async_trait::async_trait;
-use idnt_core::manifest::{ClientKind, ClientSpec, Drift, Manifest, MapperSpec, RoleSpec};
-use idnt_core::traits::IdpKind;
-use idnt_core::{IdntError, Result};
+use idpr_core::manifest::{ClientKind, ClientSpec, Drift, Manifest, MapperSpec, RoleSpec};
+use idpr_core::traits::IdpKind;
+use idpr_core::{IdprError, Result};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
@@ -131,19 +131,19 @@ impl Keycloak {
     }
 
     async fn token(&self) -> Result<String> {
-        if let Some(t) = self.token.lock().map_err(|_| IdntError::Provider("a poisoned lock".into()))?.clone() {
+        if let Some(t) = self.token.lock().map_err(|_| IdprError::Provider("a poisoned lock".into()))?.clone() {
             return Ok(t);
         }
         let t = match &self.credentials {
             Credentials::Token(t) => t.clone(),
             Credentials::Client { client_id, secret } => {
                 let url = format!("{}/realms/{}/protocol/openid-connect/token", self.base_url, self.realm);
-                let r = self.http.post(&url).form(&[("grant_type", "client_credentials"), ("client_id", client_id.as_str()), ("client_secret", secret.as_str())]).send().await.map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+                let r = self.http.post(&url).form(&[("grant_type", "client_credentials"), ("client_id", client_id.as_str()), ("client_secret", secret.as_str())]).send().await.map_err(|e| IdprError::Provider(format!("{url}: {e}")))?;
                 let v = json_of(r, "the management token").await?;
-                v.get("access_token").and_then(Value::as_str).ok_or_else(|| IdntError::Provider("the management token answer has no access_token".into()))?.to_string()
+                v.get("access_token").and_then(Value::as_str).ok_or_else(|| IdprError::Provider("the management token answer has no access_token".into()))?.to_string()
             }
         };
-        *self.token.lock().map_err(|_| IdntError::Provider("a poisoned lock".into()))? = Some(t.clone());
+        *self.token.lock().map_err(|_| IdprError::Provider("a poisoned lock".into()))? = Some(t.clone());
         Ok(t)
     }
 
@@ -152,12 +152,12 @@ impl Keycloak {
     }
 
     async fn get(&self, path: &str) -> Result<Value> {
-        let r = self.http.get(self.url(path)).bearer_auth(self.token().await?).send().await.map_err(|e| IdntError::Provider(format!("{path}: {e}")))?;
+        let r = self.http.get(self.url(path)).bearer_auth(self.token().await?).send().await.map_err(|e| IdprError::Provider(format!("{path}: {e}")))?;
         json_of(r, &format!("GET {path}")).await
     }
 
     async fn send(&self, method: reqwest::Method, path: &str, body: &Value) -> Result<Value> {
-        let r = self.http.request(method.clone(), self.url(path)).bearer_auth(self.token().await?).json(body).send().await.map_err(|e| IdntError::Provider(format!("{path}: {e}")))?;
+        let r = self.http.request(method.clone(), self.url(path)).bearer_auth(self.token().await?).json(body).send().await.map_err(|e| IdprError::Provider(format!("{path}: {e}")))?;
         json_of(r, &format!("{method} {path}")).await
     }
 
@@ -175,7 +175,7 @@ fn enc(s: &str) -> String {
 impl Manager for Keycloak {
     async fn read(&self, want: &Manifest) -> Result<Observed> {
         if want.idp != IdpKind::Keycloak {
-            return Err(IdntError::Config(format!("a {} manifest given to the Keycloak driver", want.idp.as_str())));
+            return Err(IdprError::Config(format!("a {} manifest given to the Keycloak driver", want.idp.as_str())));
         }
         let realm = self.get("").await?;
         let attrs = realm.get("attributes").cloned().unwrap_or(Value::Null);
@@ -289,7 +289,7 @@ impl Manager for Keycloak {
                                 let all = self.get("/client-scopes").await?;
                                 for m in missing {
                                     let Some(sid) = all.as_array().and_then(|a| a.iter().find(|x| s(x, "name") == *m)).map(|x| s(x, "id")) else {
-                                        return Err(IdntError::Provider(format!("the realm has no client scope '{m}' the manifest names")));
+                                        return Err(IdprError::Provider(format!("the realm has no client scope '{m}' the manifest names")));
                                     };
                                     self.send(reqwest::Method::PUT, &format!("/clients/{id}/default-client-scopes/{sid}"), &json!({})).await?;
                                     what.push(format!("default scope {m} added"));
@@ -309,7 +309,7 @@ impl Manager for Keycloak {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use idnt_core::profile::{ao_estate_app, keycloak_manifest};
+    use idpr_core::profile::{ao_estate_app, keycloak_manifest};
 
     #[test]
     fn a_client_round_trips_through_keycloaks_representation() {

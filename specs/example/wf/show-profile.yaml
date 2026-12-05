@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example show-profile
+# Run it with: scripts/aoex.sh idpr example show-profile
 #
-# ONE DRIVER PROFILE IN FULL: `aoex idnt show profile keycloak` prints where
+# ONE DRIVER PROFILE IN FULL: `aoex idpr show profile keycloak` prints where
 # the profile finds the username, the groups (Keycloak's full paths, the
 # leading `/` cut) and the roles (realm roles and the client's), how `acr`
 # values read as aal1–3, that aal3 needs a phishing-resistant hardware method
@@ -32,23 +32,23 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: show-profile
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idnt show profile "${NAME}" --json "${JSON}" | tee "${WORK}/kc.txt";
+    aoex idpr show profile "${NAME}" --json "${JSON}" | tee "${WORK}/kc.txt";
     grep -q 'realm_access.roles' "${WORK}/kc.txt" && grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt"
 - name: as-json
   depends_on: [show-profile]
   command: >-
-    aoex idnt show profile "${NAME}" --json true | tee "${WORK}/kc.json" | head -20; grep -q keycloak "${WORK}/kc.json"
+    aoex idpr show profile "${NAME}" --json true | tee "${WORK}/kc.json" | head -20; grep -q keycloak "${WORK}/kc.json"
 - name: a-profile-not-built-yet
   depends_on: [as-json]
   # entra: groups as object ids, strength from the authentication contexts
   command: >-
-    aoex idnt show profile entra | tee "${WORK}/entra.txt"; grep -q 'entra (built)' "${WORK}/entra.txt" && grep -q 'ClaimsRequest' "${WORK}/entra.txt"
+    aoex idpr show profile entra | tee "${WORK}/entra.txt"; grep -q 'entra (built)' "${WORK}/entra.txt" && grep -q 'ClaimsRequest' "${WORK}/entra.txt"
 - name: an-unknown-profile
   depends_on: [a-profile-not-built-yet]
   command: >-
-    rc=0; aoex idnt show profile okta 2> "${WORK}/okta.err" || rc=$?; cat "${WORK}/okta.err";
+    rc=0; aoex idpr show profile okta 2> "${WORK}/okta.err" || rc=$?; cat "${WORK}/okta.err";
     test "$rc" -eq 1 && grep -q "no profile 'okta'" "${WORK}/okta.err"

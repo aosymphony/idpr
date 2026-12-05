@@ -1,18 +1,18 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example list-profiles
+# Run it with: scripts/aoex.sh idpr example list-profiles
 #
-# THE DRIVER PROFILES: a profile is what idnt knows about one kind of identity
+# THE DRIVER PROFILES: a profile is what idpr knows about one kind of identity
 # provider — where its claims are, how its assurance words read, how it is
-# asked for a step-up. `aoex idnt list profiles` says which are built in this
-# hold (keycloak, iris, entra, zitadel, generic-oidc, saml — every one built)
-# and how far idnt manages AO's footprint in each. Needs no provider and no network.
+# asked for a step-up. `aoex idpr list profiles` says which are built in this
+# hold (keycloak, idra, entra, zitadel, generic-oidc, saml — every one built)
+# and how far idpr manages AO's footprint in each. Needs no provider and no network.
 
 name: list-profiles
 kind: atomic
 group: execute
 card: list profiles
 description: |-
-  The driver profiles per identity-provider kind — keycloak, iris, entra, zitadel, generic-oidc and saml, each built, with its footprint — as a table and as JSON.
+  The driver profiles per identity-provider kind — keycloak, idra, entra, zitadel, generic-oidc and saml, each built, with its footprint — as a table and as JSON.
 runner: shell
 variables:
   JSON: 'false'  # --json: the table; the second step shows the JSON
@@ -30,15 +30,15 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: list-profiles
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idnt list profiles --json "${JSON}" | tee "${WORK}/profiles.txt";
+    aoex idpr list profiles --json "${JSON}" | tee "${WORK}/profiles.txt";
     grep -Eq '^keycloak +yes' "${WORK}/profiles.txt" && grep -Eq '^entra +yes' "${WORK}/profiles.txt"
 - name: as-json
   depends_on: [list-profiles]
   # each with its step-up method: acr-values, a claims request, or prompt=login
   command: >-
-    aoex idnt list profiles --json true > "${WORK}/profiles.json";
+    aoex idpr list profiles --json true > "${WORK}/profiles.json";
     python3 -c 'import json,sys; [print(p["profile"], p["built"], p["step_up"]) for p in json.load(open(sys.argv[1]))]' "${WORK}/profiles.json"

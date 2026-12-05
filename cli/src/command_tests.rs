@@ -103,26 +103,26 @@ fn sandbox() -> (MutexGuard<'static, ()>, tempfile::TempDir) {
     let g = LOCK.lock().unwrap_or_else(|p| p.into_inner());
     let d = tempfile::tempdir().unwrap();
     let home = d.path().join("home");
-    std::fs::create_dir_all(home.join("config/idnt")).unwrap();
+    std::fs::create_dir_all(home.join("config/idpr")).unwrap();
     std::fs::create_dir_all(d.path().join("data/ao")).unwrap();
     let ident = home.join("config/identity.yaml");
     std::fs::write(&ident, format!("providers:\n  - name: sso\n    kind: oidc\n    issuer: {}\n    client_id: ao-fleet\n", issuer())).unwrap();
-    std::fs::write(home.join("config/idnt/idnt.yaml"), "provider: sso\nprofile: keycloak\n").unwrap();
+    std::fs::write(home.join("config/idpr/idpr.yaml"), "provider: sso\nprofile: keycloak\n").unwrap();
     std::env::set_var("AO_HOME", &home);
     std::env::set_var("AO_DATA", d.path().join("data"));
     std::env::set_var("AO_IDENTITY_FILE", &ident);
     std::env::set_var("AO_USERS_FILE", d.path().join("data/ao/users.toml"));
-    for v in ["AO_SESSION", "AO_IDNT_CONFIG", "AO_SESSION_FILE"] {
+    for v in ["AO_SESSION", "AO_IDPR_CONFIG", "AO_SESSION_FILE"] {
         std::env::remove_var(v);
     }
-    std::env::set_var("AO_IDNT_TOKEN_DIR", d.path().join("tokens"));
+    std::env::set_var("AO_IDPR_TOKEN_DIR", d.path().join("tokens"));
     std::env::set_var("HOME", d.path().join("person"));
     std::env::set_var("AO_SESSION_FILE", d.path().join("no-session"));
     (g, d)
 }
 
-fn idnt(args: &[&str]) -> Result<(), Fail> {
-    let cli = Cli::try_parse_from(std::iter::once("aoex-idnt").chain(args.iter().copied())).unwrap_or_else(|e| panic!("{args:?}: {e}"));
+fn idpr(args: &[&str]) -> Result<(), Fail> {
+    let cli = Cli::try_parse_from(std::iter::once("aoex-idpr").chain(args.iter().copied())).unwrap_or_else(|e| panic!("{args:?}: {e}"));
     run(cli)
 }
 
@@ -137,69 +137,69 @@ fn code(r: Result<(), Fail>) -> u8 {
 #[test]
 fn check_token_validates_against_the_providers_published_keys() {
     let (_g, d) = sandbox();
-    std::env::set_var("IDNT_UNIT_T", format!("Bearer {}", token("aal2", 10)));
-    assert_eq!(code(idnt(&["check", "token", "--token-env", "IDNT_UNIT_T", "--json"])), 0, "issuer and audience from the identity file");
-    assert_eq!(code(idnt(&["check", "token", "--token-env", "IDNT_UNIT_T", "--issuer", issuer(), "--audience", "ao-fleet"])), 0);
-    assert_eq!(code(idnt(&["check", "token", "--token-env", "IDNT_UNIT_T", "--issuer", issuer(), "--audience", "another-client"])), 1, "another audience");
+    std::env::set_var("IDPR_UNIT_T", format!("Bearer {}", token("aal2", 10)));
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--json"])), 0, "issuer and audience from the identity file");
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--issuer", issuer(), "--audience", "ao-fleet"])), 0);
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--issuer", issuer(), "--audience", "another-client"])), 1, "another audience");
     // a token signed by another key, a token file, and none at all
     let f = d.path().join("t.jwt");
     let mut forged = token("aal2", 10);
     forged.truncate(forged.len() - 4);
     forged.push_str("AAAA");
     std::fs::write(&f, &forged).unwrap();
-    assert_eq!(code(idnt(&["check", "token", "--token-file", f.to_str().unwrap()])), 1, "a bad signature");
-    assert_eq!(code(idnt(&["check", "token"])), 1, "no token");
-    std::env::remove_var("IDNT_UNIT_T");
+    assert_eq!(code(idpr(&["check", "token", "--token-file", f.to_str().unwrap()])), 1, "a bad signature");
+    assert_eq!(code(idpr(&["check", "token"])), 1, "no token");
+    std::env::remove_var("IDPR_UNIT_T");
 }
 
 // tests: show principal, show assurance
 #[test]
 fn a_providers_token_becomes_the_principal_with_its_assurance_and_link() {
     let (_g, _d) = sandbox();
-    std::env::set_var("IDNT_UNIT_T", token("aal3", 10));
-    assert_eq!(code(idnt(&["show", "principal", "--token-env", "IDNT_UNIT_T", "--json"])), 0);
-    assert_eq!(code(idnt(&["show", "assurance", "--token-env", "IDNT_UNIT_T"])), 0);
-    let src = TokenSource { token_file: None, token_env: Some("IDNT_UNIT_T".into()), provider: None, cached: false };
+    std::env::set_var("IDPR_UNIT_T", token("aal3", 10));
+    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T", "--json"])), 0);
+    assert_eq!(code(idpr(&["show", "assurance", "--token-env", "IDPR_UNIT_T"])), 0);
+    let src = TokenSource { token_file: None, token_env: Some("IDPR_UNIT_T".into()), provider: None, cached: false };
     let (p, link) = runtime().unwrap_or_else(|Fail(_, m)| panic!("{m}")).block_on(principal(&src)).unwrap_or_else(|Fail(_, m)| panic!("{m}"));
     assert_eq!(p.id.0, "anna");
     assert_eq!(p.assurance.level.as_str(), "aal3");
-    assert_eq!(link, "first login", "no account holds anna's subject yet — idnt reads the links, op/user's login writes them");
-    assert_eq!(code(idnt(&["show", "principal", "--token-env", "IDNT_UNIT_T", "--provider", "nope"])), 1, "an unknown provider");
-    std::env::remove_var("IDNT_UNIT_T");
-    assert_eq!(code(idnt(&["show", "principal"])), 1, "no token and no AO session");
+    assert_eq!(link, "first login", "no account holds anna's subject yet — idpr reads the links, op/user's login writes them");
+    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T", "--provider", "nope"])), 1, "an unknown provider");
+    std::env::remove_var("IDPR_UNIT_T");
+    assert_eq!(code(idpr(&["show", "principal"])), 1, "no token and no AO session");
 }
 
 // tests: check assurance, list requirements
 #[test]
 fn check_assurance_allows_or_asks_for_a_step_up_by_the_requirements() {
     let (_g, d) = sandbox();
-    assert_eq!(code(idnt(&["list", "requirements", "--json"])), 0);
-    std::env::set_var("IDNT_UNIT_T", token("aal2", 10));
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "proj.read", "--token-env", "IDNT_UNIT_T"])), 0, "aal1 needed, aal2 held");
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "prot.backup.delete", "--token-env", "IDNT_UNIT_T"])), 1, "aal3 needed: a step-up");
-    std::env::set_var("IDNT_UNIT_T", token("aal3", 3600));
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDNT_UNIT_T", "--json"])), 1, "aal3 an hour ago: too old for 5 minutes");
-    std::env::set_var("IDNT_UNIT_T", token("aal3", 30));
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDNT_UNIT_T"])), 0);
+    assert_eq!(code(idpr(&["list", "requirements", "--json"])), 0);
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--token-env", "IDPR_UNIT_T"])), 0, "aal1 needed, aal2 held");
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.backup.delete", "--token-env", "IDPR_UNIT_T"])), 1, "aal3 needed: a step-up");
+    std::env::set_var("IDPR_UNIT_T", token("aal3", 3600));
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDPR_UNIT_T", "--json"])), 1, "aal3 an hour ago: too old for 5 minutes");
+    std::env::set_var("IDPR_UNIT_T", token("aal3", 30));
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDPR_UNIT_T"])), 0);
     // the estate raises a requirement: the file decides
-    std::fs::write(d.path().join("home/config/idnt/idnt.yaml"), "provider: sso\nprofile: keycloak\nactions:\n  actions:\n    proj.read: { min: aal3 }\n  default: { min: aal2 }\n").unwrap();
-    assert_eq!(code(idnt(&["list", "requirements"])), 0);
-    std::env::set_var("IDNT_UNIT_T", token("aal2", 10));
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "proj.read", "--token-env", "IDNT_UNIT_T"])), 1, "raised to aal3");
-    std::env::remove_var("IDNT_UNIT_T");
+    std::fs::write(d.path().join("home/config/idpr/idpr.yaml"), "provider: sso\nprofile: keycloak\nactions:\n  actions:\n    proj.read: { min: aal3 }\n  default: { min: aal2 }\n").unwrap();
+    assert_eq!(code(idpr(&["list", "requirements"])), 0);
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--token-env", "IDPR_UNIT_T"])), 1, "raised to aal3");
+    std::env::remove_var("IDPR_UNIT_T");
 }
 
 // tests: show profile, list profiles, show config
 #[test]
 fn profiles_and_the_configuration_in_force_show() {
     let (_g, _d) = sandbox();
-    assert_eq!(code(idnt(&["list", "profiles", "--json"])), 0);
-    assert_eq!(code(idnt(&["show", "profile", "keycloak"])), 0);
-    assert_eq!(code(idnt(&["show", "profile", "no-such-profile"])), 1);
+    assert_eq!(code(idpr(&["list", "profiles", "--json"])), 0);
+    assert_eq!(code(idpr(&["show", "profile", "keycloak"])), 0);
+    assert_eq!(code(idpr(&["show", "profile", "no-such-profile"])), 1);
     assert!(profile::by_name("keycloak").unwrap().built);
-    assert_eq!(code(idnt(&["show", "config", "--json"])), 0);
+    assert_eq!(code(idpr(&["show", "config", "--json"])), 0);
     std::fs::write(config_path(), "jwks: [broken\n").unwrap();
-    assert_eq!(code(idnt(&["show", "config"])), 1, "a broken configuration is refused");
+    assert_eq!(code(idpr(&["show", "config"])), 1, "a broken configuration is refused");
 }
 
 // tests: render manifest
@@ -207,35 +207,35 @@ fn profiles_and_the_configuration_in_force_show() {
 fn render_manifest_writes_aos_footprint_in_every_form() {
     let (_g, d) = sandbox();
     let out = d.path().join("manifest.yaml");
-    assert_eq!(code(idnt(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out.to_str().unwrap()])), 0);
+    assert_eq!(code(idpr(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out.to_str().unwrap()])), 0);
     let text = std::fs::read_to_string(&out).unwrap();
     // the estate's provider is an oidc provider with the keycloak profile: a keycloak manifest
     assert!(text.starts_with("# AO's footprint in keycloak realm ao — manifest "), "{text}");
     assert!(text.contains("https://ao.example.org/*"));
     // the same inputs render the same manifest (its hash in the head)
     let out2 = d.path().join("again.yaml");
-    idnt(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out2.to_str().unwrap()]).ok();
+    idpr(&["render", "manifest", "--redirect", "https://ao.example.org/*", "--out", out2.to_str().unwrap()]).ok();
     assert_eq!(std::fs::read_to_string(&out2).unwrap(), text);
     let tf = d.path().join("ao.tf");
-    assert_eq!(code(idnt(&["render", "manifest", "--format", "terraform", "--cli-client", "ao-cli", "--out", tf.to_str().unwrap()])), 0);
+    assert_eq!(code(idpr(&["render", "manifest", "--format", "terraform", "--cli-client", "ao-cli", "--out", tf.to_str().unwrap()])), 0);
     assert!(std::fs::read_to_string(&tf).unwrap().contains("resource \"keycloak_openid_client\" \"client_ao_cli\""));
-    assert_eq!(code(idnt(&["render", "manifest", "--profile", "zitadel", "--format", "terraform"])), 0);
-    for p in ["entra", "iris", "generic-oidc", "saml"] {
-        assert_eq!(code(idnt(&["render", "manifest", "--profile", p])), 0, "{p}");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "zitadel", "--format", "terraform"])), 0);
+    for p in ["entra", "idra", "generic-oidc", "saml"] {
+        assert_eq!(code(idpr(&["render", "manifest", "--profile", p])), 0, "{p}");
     }
-    assert_eq!(code(idnt(&["render", "manifest", "--profile", "entra", "--format", "terraform"])), 2, "Entra: YAML only");
-    assert_eq!(code(idnt(&["render", "manifest", "--profile", "keycloak", "--format", "metadata"])), 1, "metadata is the SAML SP's");
-    assert_eq!(code(idnt(&["render", "manifest", "--profile", "okta"])), 1);
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "entra", "--format", "terraform"])), 2, "Entra: YAML only");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "keycloak", "--format", "metadata"])), 1, "metadata is the SAML SP's");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "okta"])), 1);
 }
 
 // tests: diff manifest, apply manifest
 #[test]
 fn diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default() {
     let (_g, _d) = sandbox();
-    // no `manage:` in idnt's configuration: refused with the reason
-    assert_eq!(code(idnt(&["diff", "manifest"])), 1);
-    assert_eq!(code(idnt(&["apply", "manifest"])), 1);
-    assert_eq!(code(idnt(&["apply", "manifest", "--dry-run", "maybe"])), 1, "true or false");
+    // no `manage:` in idpr's configuration: refused with the reason
+    assert_eq!(code(idpr(&["diff", "manifest"])), 1);
+    assert_eq!(code(idpr(&["apply", "manifest"])), 1);
+    assert_eq!(code(idpr(&["apply", "manifest", "--dry-run", "maybe"])), 1, "true or false");
     // the drift and the apply against a provider: tests/manage.rs (a Keycloak and a ZITADEL stand-in), the live scenarios
 }
 
@@ -244,19 +244,19 @@ fn diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default() 
 fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
     let (_g, d) = sandbox();
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
-    std::fs::write(d.path().join("home/config/idnt/idnt.yaml"), format!("provider: sso\nprofile: keycloak\ncli: {{ client_id: ao-cli, redirect_uri: 'http://127.0.0.1:{port}/callback' }}\n")).unwrap();
+    std::fs::write(d.path().join("home/config/idpr/idpr.yaml"), format!("provider: sso\nprofile: keycloak\ncli: {{ client_id: ao-cli, redirect_uri: 'http://127.0.0.1:{port}/callback' }}\n")).unwrap();
     // the device grant: the stand-in approves at the first poll
-    assert_eq!(code(idnt(&["login", "device", "--timeout", "30", "--json"])), 0);
+    assert_eq!(code(idpr(&["login", "device", "--timeout", "30", "--json"])), 0);
     let kept = d.path().join("tokens/sso.json");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(&kept).unwrap().is_empty());
-    assert_eq!(code(idnt(&["show", "principal", "--cached"])), 0, "the kept token is the caller");
-    assert_eq!(code(idnt(&["check", "assurance", "--action", "proj.read", "--cached"])), 0);
-    assert_eq!(code(idnt(&["logout"])), 0);
+    assert_eq!(code(idpr(&["show", "principal", "--cached"])), 0, "the kept token is the caller");
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--cached"])), 0);
+    assert_eq!(code(idpr(&["logout"])), 0);
     assert!(!kept.exists());
-    assert_eq!(code(idnt(&["show", "principal", "--cached"])), 1, "logged out");
-    // the code login: idnt listens on the loopback; a browser follows the address it wrote
+    assert_eq!(code(idpr(&["show", "principal", "--cached"])), 1, "logged out");
+    // the code login: idpr listens on the loopback; a browser follows the address it wrote
     let url_file = d.path().join("url");
     let uf = url_file.clone();
     let browser = std::thread::spawn(move || {
@@ -264,7 +264,7 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
             if let Ok(u) = std::fs::read_to_string(&uf) {
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
                 return rt.block_on(async move {
-                    let c = idnt_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
+                    let c = idpr_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
                     let r = c.get(u.trim()).send().await.unwrap();
                     let back = r.headers()["location"].to_str().unwrap().to_string();
                     c.get(back).send().await.unwrap().status().as_u16()
@@ -274,7 +274,7 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
         }
         0
     });
-    assert_eq!(code(idnt(&["login", "code", "--timeout", "30", "--url-file", url_file.to_str().unwrap()])), 0);
+    assert_eq!(code(idpr(&["login", "code", "--timeout", "30", "--url-file", url_file.to_str().unwrap()])), 0);
     assert_eq!(browser.join().unwrap(), 200, "the loopback listener answered the browser");
     assert!(kept.exists());
     // a step-up the provider does not meet is refused (the stand-in proves aal2)
@@ -285,7 +285,7 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
             if let Ok(u) = std::fs::read_to_string(&uf2) {
                 let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
                 return rt.block_on(async move {
-                    let c = idnt_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
+                    let c = idpr_oidc::http_client(None, std::time::Duration::from_secs(5)).unwrap();
                     let r = c.get(u.trim()).send().await.unwrap();
                     assert!(u.contains("acr_values=urn%3Aao%3Aacr%3Aaal3"), "{u}");
                     let back = r.headers()["location"].to_str().unwrap().to_string();
@@ -296,7 +296,7 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
         }
         0
     });
-    assert_eq!(code(idnt(&["login", "code", "--min", "aal3", "--timeout", "30", "--url-file", url_file2.to_str().unwrap()])), 1);
+    assert_eq!(code(idpr(&["login", "code", "--min", "aal3", "--timeout", "30", "--url-file", url_file2.to_str().unwrap()])), 1);
     browser.join().unwrap();
 }
 
@@ -307,19 +307,19 @@ fn saml_needs_its_configuration_and_refuses_what_it_cannot_verify() {
     let resp = d.path().join("resp.b64");
     std::fs::write(&resp, "PHNhbWxwOlJlc3BvbnNlLz4=").unwrap();
     // no `saml:` section: refused
-    assert_eq!(code(idnt(&["check", "assertion", "--response-file", resp.to_str().unwrap()])), 1);
-    assert_eq!(code(idnt(&["login", "saml", "--timeout", "10"])), 1);
+    assert_eq!(code(idpr(&["check", "assertion", "--response-file", resp.to_str().unwrap()])), 1);
+    assert_eq!(code(idpr(&["login", "saml", "--timeout", "10"])), 1);
     // a configured provider (Keycloak 26.8.2's captured metadata): an old response is refused by its time window
     let fx = format!("{}/../lib/saml/tests/fixtures", env!("CARGO_MANIFEST_DIR"));
     std::fs::write(
-        d.path().join("home/config/idnt/idnt.yaml"),
+        d.path().join("home/config/idpr/idpr.yaml"),
         format!("saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: {fx}/keycloak-26.8.2-idp-metadata.xml\n"),
     )
     .unwrap();
     let xml = d.path().join("resp.xml");
     std::fs::copy(format!("{fx}/keycloak-26.8.2-response.xml"), &xml).unwrap();
-    assert_eq!(code(idnt(&["check", "assertion", "--response-file", xml.to_str().unwrap(), "--request-id", "_req1abc"])), 1, "expired");
-    assert_eq!(code(idnt(&["render", "manifest", "--profile", "saml", "--format", "metadata"])), 0);
+    assert_eq!(code(idpr(&["check", "assertion", "--response-file", xml.to_str().unwrap(), "--request-id", "_req1abc"])), 1, "expired");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "saml", "--format", "metadata"])), 0);
     // the happy path against a live Keycloak: the scenario live-keycloak-saml; the verification's own tests: lib/saml/tests
 }
 
@@ -327,8 +327,8 @@ fn saml_needs_its_configuration_and_refuses_what_it_cannot_verify() {
 #[test]
 fn info_and_docs_describe_the_family() {
     let (_g, _d) = sandbox();
-    assert_eq!(code(idnt(&["info", "--json"])), 0);
-    assert_eq!(code(idnt(&["docs"])), 0);
-    assert_eq!(code(idnt(&["docs", "--name", "commands"])), 0);
-    assert_eq!(code(idnt(&["docs", "--name", "no-such-document"])), 1);
+    assert_eq!(code(idpr(&["info", "--json"])), 0);
+    assert_eq!(code(idpr(&["docs"])), 0);
+    assert_eq!(code(idpr(&["docs", "--name", "commands"])), 0);
+    assert_eq!(code(idpr(&["docs", "--name", "no-such-document"])), 1);
 }

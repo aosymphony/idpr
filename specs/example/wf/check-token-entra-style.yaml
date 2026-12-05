@@ -1,12 +1,12 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example check-token-entra-style
+# Run it with: scripts/aoex.sh idpr example check-token-entra-style
 #
 # AN ENTRA-STYLE TOKEN: the issuer is `<host>/<tenant id>/v2.0`, the audience
 # is the application's client id (a GUID), the token carries the tenant (`tid`),
 # app roles in `roles` and group OBJECT IDS in `groups`. The provider is a
 # stand-in on 127.0.0.1 (fixtures/oidc-stand-in.py); the tenant and client ids
 # are made-up GUIDs. The token rules are the same for every provider, so
-# `check token` with the issuer and audience named accepts it. idnt's Entra
+# `check token` with the issuer and audience named accepts it. idpr's Entra
 # profile (group overage via Graph, authentication contexts) maps it then: a
 # principal through an identity-file provider of kind `entra` answers "not
 # built yet" with exit 2 — the honest answer, not a guess.
@@ -41,7 +41,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-tenant
   depends_on: [a-scratch-estate]
   command: >-
@@ -62,7 +62,7 @@ tasks:
   depends_on: [bobs-token]
   # the token rules hold for any provider: allowlisted RS256, the tenant's key, issuer and audience exact
   command: >-
-    aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(cat "${WORK}/entra/url")"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(cat "${WORK}/entra/url")"
     --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/check.txt";
     grep -q '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com' "${WORK}/check.txt"
 - name: the-entra-profile-maps-it
@@ -72,8 +72,8 @@ tasks:
     set -e;
     printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    issuer: %s\n    client_id: %s\n    groups_claim: roles\n    group_prefix: "entra:"\n'
     "${TENANT}" "$(cat "${WORK}/entra/url")" "${AUDIENCE}" > "${AO_HOME}/config/identity.yaml";
-    aoex idnt list profiles | grep -E '^(PROFILE|entra)';
-    aoex idnt show principal --provider entra --token-file "${TOKEN_FILE}" > "${WORK}/entra.txt";
+    aoex idpr list profiles | grep -E '^(PROFILE|entra)';
+    aoex idpr show principal --provider entra --token-file "${TOKEN_FILE}" > "${WORK}/entra.txt";
     cat "${WORK}/entra.txt"; grep -q '^roles *AO.Operator' "${WORK}/entra.txt"; grep -q '^assurance aal2' "${WORK}/entra.txt"
 - name: stop-the-stand-in
   depends_on: [the-entra-profile-maps-it]

@@ -1,12 +1,12 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example show-principal-keycloak
+# Run it with: scripts/aoex.sh idpr example show-principal-keycloak
 #
 # THE CALLER AS AO SERVICES SEE THEM, for a Keycloak estate: the identity file
 # names a Keycloak provider (realm `ao`, client `ao-fleet`) — here a stand-in
 # on 127.0.0.1 (fixtures/oidc-stand-in.py) with a test key made by this run.
 # Alice's access token carries Keycloak's claims: full-path groups (`/ao-users`
 # — the profile cuts the `/`), realm roles, `acr` as AO's URN, `amr` (RFC 8176).
-# idnt shows her principal — account (first login: no subject link yet),
+# idpr shows her principal — account (first login: no subject link yet),
 # subject, groups, roles, assurance, session — as text and as JSON.
 
 name: show-principal-keycloak
@@ -35,7 +35,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   command: >-
@@ -45,7 +45,7 @@ tasks:
     for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url"
 - name: the-identity-file
   depends_on: [the-stand-in-keycloak]
-  # op/user's identity file: the estate's provider (idnt reads it, never writes it)
+  # op/user's identity file: the estate's provider (idpr reads it, never writes it)
   command: >-
     set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
@@ -63,7 +63,7 @@ tasks:
 - name: show-principal
   depends_on: [alices-token]
   command: >-
-    aoex idnt show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
     | tee "${WORK}/principal.txt";
     grep -q '^account *alice (first login' "${WORK}/principal.txt" && grep -q '^groups *ao-operators ao-users' "${WORK}/principal.txt"
     && grep -q '^assurance aal2' "${WORK}/principal.txt"
@@ -71,7 +71,7 @@ tasks:
   depends_on: [show-principal]
   # what a service or a script reads
   command: >-
-    aoex idnt show principal --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/principal.json";
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/principal.json";
     grep -q '"username": "alice"' "${WORK}/principal.json"
 - name: stop-the-stand-in
   depends_on: [show-principal-as-json]

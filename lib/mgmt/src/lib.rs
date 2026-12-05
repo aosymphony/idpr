@@ -1,12 +1,12 @@
-//! # idnt-mgmt — AO's footprint in the identity provider
+//! # idpr-mgmt — AO's footprint in the identity provider
 //!
-//! The manifest (idnt-core) says what AO needs in the provider. This crate:
+//! The manifest (idpr-core) says what AO needs in the provider. This crate:
 //!
 //! - **reads** the provider into the same model — only what the manifest
 //!   names (AO's clients by id or name, AO's roles, AO's groups, the realm
 //!   settings AO needs): [`keycloak::Keycloak`] over the Admin REST API,
 //!   [`zitadel::Zitadel`] over the Management API;
-//! - reports the **drift** ([`idnt_core::manifest::drift`]) — `diff
+//! - reports the **drift** ([`idpr_core::manifest::drift`]) — `diff
 //!   manifest`, assisted mode, a read-only account is enough;
 //! - **applies** what drifted — creates what is missing, changes what
 //!   differs, never deletes and never touches anything outside AO's
@@ -20,7 +20,7 @@
 //!
 //! The management credentials (a Keycloak service-account client limited
 //! to realm-management's client, realm and group roles; a ZITADEL machine
-//! user's token with the project-owner role) are referenced by idnt's
+//! user's token with the project-owner role) are referenced by idpr's
 //! configuration, read when used, never printed.
 
 pub mod audit;
@@ -29,8 +29,8 @@ pub mod terraform;
 pub mod zitadel;
 
 use async_trait::async_trait;
-use idnt_core::manifest::{drift, ApplyReport, Drift, Manifest};
-use idnt_core::{IdntError, Result};
+use idpr_core::manifest::{drift, ApplyReport, Drift, Manifest};
+use idpr_core::{IdprError, Result};
 use serde_json::Value;
 
 /// The provider's state as read: the manifest's model, and what the
@@ -98,7 +98,7 @@ pub(crate) async fn json_of(r: reqwest::Response, what: &str) -> Result<Value> {
             403 => " — the management account may not do this (its rights are limited to AO's footprint; it needs the right named in the manual)",
             _ => "",
         };
-        return Err(IdntError::Provider(format!("{what}: {status}{}{msg}{hint}", if msg.is_empty() { "" } else { " " })));
+        return Err(IdprError::Provider(format!("{what}: {status}{}{msg}{hint}", if msg.is_empty() { "" } else { " " })));
     }
     Ok(v)
 }
@@ -106,7 +106,7 @@ pub(crate) async fn json_of(r: reqwest::Response, what: &str) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use idnt_core::manifest::DriftItem;
+    use idpr_core::manifest::DriftItem;
 
     #[test]
     fn the_objects_a_drift_touches() {

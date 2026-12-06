@@ -1,5 +1,5 @@
-# The extension points ao-idnt HOSTS (ao-ao/docs/md/provider-concept.md §2.3).
-# idnt turns a provider's token into one AO principal: a DRIVER PROFILE per
+# The extension points ao-idpr HOSTS (ao-ao/docs/md/provider-concept.md §2.3).
+# idpr turns a provider's token into one AO principal: a DRIVER PROFILE per
 # provider says where its claims are and how strong its login was. The
 # protocols generic-oidc and saml are profiles too, but protocols, not
 # products (concept §2.9) — they have no manifest part.
@@ -9,19 +9,19 @@
 # that does not match. The contract is an integer in data — never a version
 # label in code. external: true = the family has an adapter that runs a program
 # speaking the provider protocol (prvd-protocol). None here.
-family: idnt
+family: idpr
 points:
-  - id: idnt.profile
+  - id: idpr.profile
     contract: 1
     what: "a driver profile of one identity provider: where its tokens carry the name, the groups and the roles (the claim mapping), how its report of strength (acr, amr) becomes an AO assurance level AAL1 to AAL3, and how a step-up is asked of it"
-    rust: idnt_core::profile::Profile
+    rust: idpr_core::profile::Profile
     protocol: {operations: [map, assess, step-up]}
-    selection: "the provider's kind in the identity configuration, or its `profile:` override (`aoex idnt show config`); `aoex idnt list profiles` lists the profiles, `aoex idnt show profile <name>` shows one"
+    selection: "the provider's kind in the identity configuration, or its `profile:` override (`aoex idpr show config`); `aoex idpr list profiles` lists the profiles, `aoex idpr show profile <name>` shows one"
     external: false
-  - id: idnt.manifest
+  - id: idpr.manifest
     contract: 1
     what: "AO's footprint in the provider — the clients, their scopes, the claim mappers, the roles, the groups, the step-up levels — rendered for the provider's team, compared with the provider (diff) and applied"
-    rust: idnt_mgmt::Manager
+    rust: idpr_mgmt::Manager
     protocol: {operations: [render, diff, apply]}
-    selection: "`aoex idnt render | diff | apply manifest [--profile P]` — render for every profile; diff and apply for keycloak and zitadel"
+    selection: "`aoex idpr render | diff | apply manifest [--profile P]` — render for every profile; diff and apply for keycloak and zitadel"
     external: false

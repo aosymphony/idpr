@@ -1,23 +1,23 @@
 [package]
-name = "idnt-axum"
+name = "idpr-axum"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "idnt — the axum extractors of AO's services: Principal (the caller, from an AO session or a provider's token) and RequireAssurance<Action> (the action's level and authentication age, else the RFC 9470 step-up answer)"
+description = "idpr — the axum extractors of AO's services: Principal (the caller, from an AO session or a provider's token) and RequireAssurance<Action> (the action's level and authentication age, else the RFC 9470 step-up answer)"
 publish = false
 
 [dependencies]
-idnt-core.workspace = true
+idpr-core.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 serde_json.workspace = true
 time.workspace = true
 
 [dev-dependencies]
-idnt-oidc.workspace = true
+idpr-oidc.workspace = true
 jsonwebtoken.workspace = true
 tokio.workspace = true
 tower.workspace = true

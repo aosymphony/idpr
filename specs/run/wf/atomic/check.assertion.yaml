@@ -22,5 +22,5 @@ variables:
 tasks:
 - name: assertion
   command: >-
-    aoex idnt check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
+    aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

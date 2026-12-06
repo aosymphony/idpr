@@ -3,9 +3,9 @@ kind: reference
 topic: schedules
 ---
 
-# IDNT schedules
+# IDPR schedules
 
-*When the identity family idnt's commands run. idnt ships no schedule and nothing in it runs on its own: it checks a caller when a service or a person asks. The workflow engine's schedules, calendars and triggers can still run an idnt card at a set time ([`../../../wfen/docs/md/schedules.md`](../../../wfen/docs/md/schedules.md)).*
+*When the identity family idpr's commands run. idpr ships no schedule and nothing in it runs on its own: it checks a caller when a service or a person asks. The workflow engine's schedules, calendars and triggers can still run an idpr card at a set time ([`../../../wfen/docs/md/schedules.md`](../../../wfen/docs/md/schedules.md)).*
 
 ## A scheduled check
 

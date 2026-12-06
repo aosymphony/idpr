@@ -1,6 +1,6 @@
 //! UNDER THE DRY RUN'S LATCH (`AO_DRY_RUN=1`, ao-clap `command_spec::dry_run`)
-//! `aoex idnt` runs its reads whose verb is no read (the binary's declared
-//! READS, the dry-run registry's `class: read` records of idnt) and never
+//! `aoex idpr` runs its reads whose verb is no read (the binary's declared
+//! READS, the dry-run registry's `class: read` records of idpr) and never
 //! runs a change for real: `render manifest` (no dry run of its own) is reported and not run — even told `--dry-run false`. The
 //! call as the engine's step runs it (`AO_WF_STEP`: the leaf parses it); a
 //! scratch AO_DATA, never the live estate.
@@ -10,7 +10,7 @@ use std::process::{Command, Output, Stdio};
 
 /// The declared reads, each with what its own run says (stdout or stderr).
 const READS: &[(&[&str], &str)] = &[
-    (&["docs"], "IDNT commands"),
+    (&["docs"], "IDPR commands"),
 ];
 
 /// Changes, each with what its dry run says.
@@ -19,14 +19,14 @@ const CHANGES: &[(&[&str], &str)] = &[
 ];
 
 fn scratch() -> PathBuf {
-    let d = std::env::temp_dir().join(format!("idnt-dry-run-latch-{}", std::process::id()));
+    let d = std::env::temp_dir().join(format!("idpr-dry-run-latch-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(d.join("data")).unwrap();
     d
 }
 
 fn fam(t: &Path, latched: bool, args: &[&str]) -> Output {
-    let mut c = Command::new(env!("CARGO_BIN_EXE_aoex-idnt"));
+    let mut c = Command::new(env!("CARGO_BIN_EXE_aoex-idpr"));
     c.args(args).current_dir(t).env("AO_DATA", t.join("data")).env("AO_MODE", "human").env("AO_WF_STEP", "1").stdin(Stdio::null());
     for v in ["AO_HOME", "AO_OUTPUT", "AO_DRY_RUN", "AO_ICAS_STORE"] {
         c.env_remove(v);

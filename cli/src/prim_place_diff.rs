@@ -136,6 +136,6 @@ fn check_bin<O: PartialEq + std::fmt::Debug>(copy: &str, family: &str, old: impl
 #[test]
 fn about_binary_is_the_family_command() {
     // cli/src/about.rs info: "binary" was format!("aoex-{family}")
-    let fams: Vec<String> = ["idnt", "prot", "wfen"].map(String::from).to_vec();
-    assert_divergences("roots", "op/idnt cli about.rs info", &fams, |f| format!("aoex-{f}"), |f| fndn_prim::place::Family::new(f).map(|f| f.command()).unwrap_or_default(), &[]);
+    let fams: Vec<String> = ["idpr", "prot", "wfen"].map(String::from).to_vec();
+    assert_divergences("roots", "op/idpr cli about.rs info", &fams, |f| format!("aoex-{f}"), |f| fndn_prim::place::Family::new(f).map(|f| f.command()).unwrap_or_default(), &[]);
 }

@@ -1,31 +1,31 @@
 //! THE ESTATE'S PROVIDER as the commands need it: op/user's identity file
-//! names it (issuer, client, secrets), idnt's configuration picks it and
+//! names it (issuer, client, secrets), idpr's configuration picks it and
 //! its profile; from them the token validator, the authenticator (with
 //! Entra ID's Graph for the group overage), the login client.
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use idnt_core::config::{config_path, IdntConfig};
-use idnt_core::profile::{self, Profile};
-use idnt_core::{IdpKind, LinkStore};
-use idnt_entra::{Graph, GraphConfig};
-use idnt_oidc::{discover, http_client, Discovery, HttpJwks, JwksCache, OidcAuthenticator, OidcClient, TokenAuth, TokenValidator, ValidatorConfig};
-use idnt_user::{estate_provider, users_file, EstateProvider, UserLinkStore};
+use idpr_core::config::{config_path, IdprConfig};
+use idpr_core::profile::{self, Profile};
+use idpr_core::{IdpKind, LinkStore};
+use idpr_entra::{Graph, GraphConfig};
+use idpr_oidc::{discover, http_client, Discovery, HttpJwks, JwksCache, OidcAuthenticator, OidcClient, TokenAuth, TokenValidator, ValidatorConfig};
+use idpr_user::{estate_provider, users_file, EstateProvider, UserLinkStore};
 
 use crate::Fail;
 
-/// The estate's provider, idnt's configuration and the identity file.
+/// The estate's provider, idpr's configuration and the identity file.
 pub struct Estate {
-    pub cfg: IdntConfig,
+    pub cfg: IdprConfig,
     pub file: user_lib::IdentityFile,
     pub provider: EstateProvider,
     pub profile: Profile,
 }
 
 /// The configuration alone (a missing file: the defaults).
-pub fn config() -> Result<IdntConfig, Fail> {
-    Ok(IdntConfig::load(&config_path())?)
+pub fn config() -> Result<IdprConfig, Fail> {
+    Ok(IdprConfig::load(&config_path())?)
 }
 
 /// The identity file.
@@ -34,15 +34,15 @@ pub fn identity_file() -> Result<user_lib::IdentityFile, Fail> {
     user_lib::IdentityFile::load(&path).map_err(|e| Fail(1, format!("the identity file {}: {e}", path.display())))
 }
 
-/// The provider named (`--provider`), else idnt's configured one, else the
-/// identity file's only one — with its profile (idnt's `profile:`, else
+/// The provider named (`--provider`), else idpr's configured one, else the
+/// identity file's only one — with its profile (idpr's `profile:`, else
 /// the provider's kind) and the estate's overrides.
 pub fn estate(name: Option<&str>) -> Result<Estate, Fail> {
     let cfg = config()?;
     let file = identity_file()?;
     let provider = estate_provider(&file, name.or(cfg.provider.as_deref()))?;
     let mut prof = match cfg.profile.as_deref() {
-        Some(p) => profile::by_name(p).ok_or_else(|| Fail(1, format!("idnt's configuration names the profile '{p}' — `aoex idnt list profiles`")))?,
+        Some(p) => profile::by_name(p).ok_or_else(|| Fail(1, format!("idpr's configuration names the profile '{p}' — `aoex idpr list profiles`")))?,
         None => profile::of(provider.kind),
     };
     if let Some(m) = cfg.mapping.clone() {
@@ -55,7 +55,7 @@ pub fn estate(name: Option<&str>) -> Result<Estate, Fail> {
 }
 
 impl Estate {
-    /// The audience AO's services check (idnt's `audience:`, else the provider's).
+    /// The audience AO's services check (idpr's `audience:`, else the provider's).
     pub fn audience(&self) -> String {
         self.cfg.audience.clone().unwrap_or_else(|| self.provider.audience.clone())
     }
@@ -110,7 +110,7 @@ impl Estate {
         Ok(a)
     }
 
-    /// The command line's login client: idnt's `cli.client_id` (public),
+    /// The command line's login client: idpr's `cli.client_id` (public),
     /// else the provider's login client with its secret.
     pub fn cli_client(&self, disc: Discovery) -> Result<OidcClient, Fail> {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());

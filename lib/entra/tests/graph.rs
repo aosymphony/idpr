@@ -15,9 +15,9 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
-use idnt_core::{profile, AssuranceLevel, MemoryLinkStore};
-use idnt_entra::{Graph, GraphConfig};
-use idnt_oidc::{discover, http_client, HttpJwks, JwksCache, OidcAuthenticator, TokenValidator, ValidatorConfig};
+use idpr_core::{profile, AssuranceLevel, MemoryLinkStore};
+use idpr_entra::{Graph, GraphConfig};
+use idpr_oidc::{discover, http_client, HttpJwks, JwksCache, OidcAuthenticator, TokenValidator, ValidatorConfig};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
 
@@ -72,7 +72,7 @@ async fn by_ids(State(s): State<St>, h: HeaderMap) -> Response {
 async fn stand_in(forbid: bool) -> (String, St) {
     let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", l.local_addr().unwrap());
-    let iss = idnt_entra::issuer(&base, TENANT);
+    let iss = idpr_entra::issuer(&base, TENANT);
     let jwk: Value = serde_json::from_str(&oidc_fixture("rsa1.jwk.json")).unwrap();
     let disc = json!({"issuer": iss, "jwks_uri": format!("{base}/{TENANT}/discovery/v2.0/keys"), "authorization_endpoint": format!("{base}/{TENANT}/oauth2/v2.0/authorize"),
         "token_endpoint": format!("{base}/{TENANT}/oauth2/v2.0/token"), "device_authorization_endpoint": format!("{base}/{TENANT}/oauth2/v2.0/devicecode")});
@@ -102,7 +102,7 @@ fn mint(claims_file: &str, iss: &str, edit: impl FnOnce(&mut Value)) -> String {
 }
 
 async fn authenticator(base: &str, resolve_names: bool, secret: &str) -> (OidcAuthenticator, Arc<Graph>) {
-    let iss = idnt_entra::issuer(base, TENANT);
+    let iss = idpr_entra::issuer(base, TENANT);
     let http = http_client(None, Duration::from_secs(5)).unwrap();
     let d = discover(&http, &iss).await.unwrap();
     let cache = Arc::new(JwksCache::with_defaults(Box::new(HttpJwks { client: http.clone(), uri: d.jwks_uri })));
@@ -124,7 +124,7 @@ async fn authenticator(base: &str, resolve_names: bool, secret: &str) -> (OidcAu
 async fn a_documented_v2_token_is_the_principal() {
     let (base, st) = stand_in(false).await;
     let (a, _) = authenticator(&base, false, "app-secret").await;
-    let t = mint("id-token-v2.json", &idnt_entra::issuer(&base, TENANT), |_| {});
+    let t = mint("id-token-v2.json", &idpr_entra::issuer(&base, TENANT), |_| {});
     let p = a.principal(&t).await.unwrap();
     assert_eq!(p.username, "abeli@microsoft.com");
     // the estate's map names one id; the other stays an id
@@ -140,7 +140,7 @@ async fn a_documented_v2_token_is_the_principal() {
 async fn the_overage_goes_to_graph_and_names_the_groups() {
     let (base, st) = stand_in(false).await;
     let (a, _) = authenticator(&base, true, "app-secret").await;
-    let t = mint("id-token-v2-overage.json", &idnt_entra::issuer(&base, TENANT), |_| {});
+    let t = mint("id-token-v2-overage.json", &idpr_entra::issuer(&base, TENANT), |_| {});
     let p = a.principal(&t).await.unwrap();
     assert_eq!(p.groups, vec!["ao-platform-admin", "ao-users", "finance"]);
     // fido with the phishing-resistant context c1 → aal3
@@ -155,7 +155,7 @@ async fn the_overage_goes_to_graph_and_names_the_groups() {
 async fn graph_refusing_fails_the_login() {
     let (base, _) = stand_in(true).await;
     let (a, _) = authenticator(&base, false, "app-secret").await;
-    let t = mint("id-token-v2-overage.json", &idnt_entra::issuer(&base, TENANT), |_| {});
+    let t = mint("id-token-v2-overage.json", &idpr_entra::issuer(&base, TENANT), |_| {});
     let e = a.principal(&t).await.unwrap_err().to_string();
     assert!(e.contains("Microsoft Graph refused") && e.contains("GroupMember.Read.All"), "{e}");
 }
@@ -164,7 +164,7 @@ async fn graph_refusing_fails_the_login() {
 async fn a_wrong_app_secret_is_named() {
     let (base, _) = stand_in(false).await;
     let (a, _) = authenticator(&base, false, "wrong").await;
-    let t = mint("id-token-v2-overage.json", &idnt_entra::issuer(&base, TENANT), |_| {});
+    let t = mint("id-token-v2-overage.json", &idpr_entra::issuer(&base, TENANT), |_| {});
     let e = a.principal(&t).await.unwrap_err().to_string();
     assert!(e.contains("invalid_client"), "{e}");
     assert!(!e.contains("wrong"), "the secret is never in a message: {e}");
@@ -174,7 +174,7 @@ async fn a_wrong_app_secret_is_named() {
 async fn another_tenants_token_is_refused() {
     let (base, _) = stand_in(false).await;
     let (a, _) = authenticator(&base, false, "app-secret").await;
-    let t = mint("id-token-v2.json", &idnt_entra::issuer(&base, TENANT), |c| c["tid"] = json!("72f988bf-86f1-41af-91ab-2d7cd011db47"));
+    let t = mint("id-token-v2.json", &idpr_entra::issuer(&base, TENANT), |c| c["tid"] = json!("72f988bf-86f1-41af-91ab-2d7cd011db47"));
     let e = a.principal(&t).await.unwrap_err().to_string();
     assert!(e.contains("tid"), "{e}");
 }

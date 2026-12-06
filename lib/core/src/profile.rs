@@ -1,14 +1,14 @@
 //! THE DRIVER PROFILES: per provider kind, where the claims are, what its
-//! acr/amr words mean, how it is asked for more, and how far idnt manages
-//! AO's footprint in it. Every kind idnt knows has its profile; an estate
-//! overrides the mapping and the assurance table in idnt's configuration.
+//! acr/amr words mean, how it is asked for more, and how far idpr manages
+//! AO's footprint in it. Every kind idpr knows has its profile; an estate
+//! overrides the mapping and the assurance table in idpr's configuration.
 //!
 //! | kind | groups | roles | strength | step-up | footprint |
 //! |---|---|---|---|---|---|
 //! | keycloak | `groups` (full paths, `/` cut) | `realm_access.roles`, `resource_access.<client>.roles` | acr = level of authentication (`acr.loa.map` names AO's URNs), amr by the AMR mapper | `acr_values` + `max_age` | manifest, Terraform, diff, apply |
 //! | zitadel | — (ZITADEL has project roles, no groups) | `urn:zitadel:iam:org:project:roles` (the keys) | amr `pwd`/`password`, `otp`, `user` (a passkey or U2F: user presence), `mfa` | `prompt=login` + `max_age`, amr checked again | manifest, Terraform, diff, apply |
 //! | entra | `groups` (object ids → names by the estate's map, overage through Microsoft Graph) | `roles` (app roles) | `acrs` (authentication contexts the login satisfied) through the estate's table, amr `pwd` `mfa` `rsa` `fido` `wia` | a `claims` request for the context | manifest |
-//! | iris | `groups` | `roles` | acr `urn:ao:acr:aalN` (iris), amr RFC 8176; Rauthy upstream's `mfa` (a WebAuthn passkey) | `acr_values` + `max_age` | manifest |
+//! | idra | `groups` | `roles` | acr `urn:ao:acr:aalN` (idra), amr RFC 8176; Rauthy upstream's `mfa` (a WebAuthn passkey) | `acr_values` + `max_age` | manifest |
 //! | generic-oidc | `groups` | — | the AO URNs only, amr RFC 8176 | `prompt=login` + `max_age` | manifest |
 //! | saml | attribute `groups` | attribute `roles` | `AuthnContextClassRef` through the table | `RequestedAuthnContext` (minimum) | SP metadata |
 
@@ -22,7 +22,7 @@ use crate::model::{AssuranceLevel, AuthMethod};
 use crate::policy::Requirement;
 use crate::traits::{IdpKind, StepUpMethod};
 
-pub use crate::footprint::{ao_estate_app, entra_manifest, iris_manifest, keycloak_manifest, manifest_for, saml_manifest, zitadel_manifest};
+pub use crate::footprint::{ao_estate_app, entra_manifest, idra_manifest, keycloak_manifest, manifest_for, saml_manifest, zitadel_manifest};
 
 /// A driver profile.
 #[derive(Debug, Clone, Serialize)]
@@ -32,7 +32,7 @@ pub struct Profile {
     pub built: bool,
     /// what the profile holds
     pub status: &'static str,
-    /// how far idnt manages AO's footprint in the provider
+    /// how far idpr manages AO's footprint in the provider
     pub footprint: &'static str,
     pub mapping: MappingProfile,
     pub assurance: AssurancePolicy,
@@ -137,17 +137,17 @@ pub fn entra() -> Profile {
     }
 }
 
-/// IRIS (AO's identity provider, a fork of Rauthy): groups from `groups`,
-/// roles from `roles`; acr `urn:ao:acr:aalN` as iris reports it, amr by
-/// RFC 8176 (`hwk`, `user`, `kerberos` from iris); Rauthy upstream reports
+/// IDRA (AO's identity provider, a fork of Rauthy): groups from `groups`,
+/// roles from `roles`; acr `urn:ao:acr:aalN` as idra reports it, amr by
+/// RFC 8176 (`hwk`, `user`, `kerberos` from idra); Rauthy upstream reports
 /// `mfa` for an account with a WebAuthn passkey (counted AAL2: a passkey is
 /// phishing-resistant, not provably hardware), `otp` without naming the
 /// first factor (AAL1 — never guessed up), `pwd` otherwise.
-pub fn iris() -> Profile {
+pub fn idra() -> Profile {
     Profile {
-        kind: IdpKind::Iris,
+        kind: IdpKind::Idra,
         built: true,
-        status: "mapping, assurance (iris URNs, Rauthy's amr words), step-up by acr_values, login (code + PKCE, device), manifest",
+        status: "mapping, assurance (idra URNs, Rauthy's amr words), step-up by acr_values, login (code + PKCE, device), manifest",
         footprint: "manifest (yaml)",
         mapping: MappingProfile { groups_path: Some("groups".into()), roles_paths: vec!["roles".into()], username_path: "preferred_username".into(), ..Default::default() },
         assurance: AssurancePolicy { acr: urns(), amr: BTreeMap::from([("kerberos".to_string(), AuthMethod::Kerberos)]), mfa_marker_counts: true, ..Default::default() },
@@ -213,19 +213,20 @@ pub fn saml() -> Profile {
 
 /// Every profile, Keycloak first.
 pub fn all() -> Vec<Profile> {
-    vec![keycloak(), iris(), entra(), zitadel(), generic_oidc(), saml()]
+    vec![keycloak(), idra(), entra(), zitadel(), generic_oidc(), saml()]
 }
 
 /// A profile by its kind's name.
+/// (`iris`, idra's name until v1.1.47, is read as `idra` for one release.)
 pub fn by_name(name: &str) -> Option<Profile> {
-    all().into_iter().find(|p| p.kind.as_str() == name)
+    IdpKind::parse(name).map(of)
 }
 
 /// The profile of a kind.
 pub fn of(kind: IdpKind) -> Profile {
     match kind {
         IdpKind::Keycloak => keycloak(),
-        IdpKind::Iris => iris(),
+        IdpKind::Idra => idra(),
         IdpKind::Entra => entra(),
         IdpKind::Zitadel => zitadel(),
         IdpKind::GenericOidc => generic_oidc(),
@@ -242,7 +243,7 @@ pub fn step_up_params(p: &Profile, req: &Requirement) -> Vec<(String, String)> {
         StepUpMethod::PromptLogin => out.push(("prompt".to_string(), "login".to_string())),
         // Entra ID: the authentication context the tenant bound to the level
         StepUpMethod::ClaimsRequest => out.push(("claims".to_string(), claims_request(&p.assurance.acr_for(req.min)))),
-        // SAML: the AuthnRequest carries it (idnt-saml)
+        // SAML: the AuthnRequest carries it (idpr-saml)
         StepUpMethod::RequestedAuthnContext => {}
     }
     if let Some(d) = req.max_age {
@@ -321,8 +322,15 @@ mod tests {
     }
 
     #[test]
-    fn iris_and_rauthy_words() {
-        let i = iris();
+    fn the_old_name_of_idra_is_still_read() {
+        assert_eq!(by_name("iris").map(|p| p.kind), Some(IdpKind::Idra));
+        assert_eq!(by_name("idra").map(|p| p.kind), Some(IdpKind::Idra));
+        assert!(by_name("nope").is_none());
+    }
+
+    #[test]
+    fn idra_and_rauthy_words() {
+        let i = idra();
         assert_eq!(assess(&i, json!({"amr": ["pwd"]})), AssuranceLevel::Aal1);
         assert_eq!(assess(&i, json!({"amr": ["mfa"]})), AssuranceLevel::Aal2);
         assert_eq!(assess(&i, json!({"amr": ["otp"]})), AssuranceLevel::Aal1);

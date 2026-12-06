@@ -1,15 +1,15 @@
-# IDNT message catalog — the family's numbered messages (ao-msgh
+# IDPR message catalog — the family's numbered messages (ao-msgh
 # doctrine: the catalog IS the implementation). Message id:
-# IDNT<NNNN><severity>.
-#   1000-1099  idnt's own commands
+# IDPR<NNNN><severity>.
+#   1000-1099  idpr's own commands
 #   8000-8099  the shared policy command (ao-clap policy-lib, every family)
 #   8120-8129  the dry run (ao-clap command-spec, every family)
-family: idnt
+family: idpr
 
 # EVERY MESSAGE IS PREFIXED BY ITS COMMAND AND SUB-COMMAND (msgh renders
 # `<command> <sub>: ` in front of the text).
 messages:
-  # ── idnt's own commands ─────────────────────────────────────────────
+  # ── idpr's own commands ─────────────────────────────────────────────
   1001:
     severity: E
     text: "{what} is not built yet"

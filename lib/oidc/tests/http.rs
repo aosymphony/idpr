@@ -9,8 +9,8 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use axum::routing::get;
 use axum::{Json, Router};
-use idnt_core::{AssuranceLevel, LinkOutcome, LinkStore, MemoryLinkStore, TenantId};
-use idnt_oidc::{discover, http_client, HttpJwks, JwksCache, OidcAuthenticator, TokenValidator, ValidatorConfig};
+use idpr_core::{AssuranceLevel, LinkOutcome, LinkStore, MemoryLinkStore, TenantId};
+use idpr_oidc::{discover, http_client, HttpJwks, JwksCache, OidcAuthenticator, TokenValidator, ValidatorConfig};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde_json::{json, Value};
 
@@ -49,7 +49,7 @@ async fn discovery_keys_and_a_principal() {
     let cache = Arc::new(JwksCache::with_defaults(Box::new(HttpJwks { client, uri: d.jwks_uri })));
     let v = Arc::new(TokenValidator::new(ValidatorConfig::new(&iss, &["ao-fleet"]).unwrap(), cache.clone()));
     let links = Arc::new(MemoryLinkStore::default());
-    let auth = OidcAuthenticator::from_profile(v, &idnt_core::profile::keycloak(), "ao-fleet", links.clone(), Some("kc".into()));
+    let auth = OidcAuthenticator::from_profile(v, &idpr_core::profile::keycloak(), "ao-fleet", links.clone(), Some("kc".into()));
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let c = json!({
         "iss": iss, "aud": ["ao-fleet", "account"], "sub": "f81d4fae", "exp": now + 300, "iat": now, "auth_time": now - 10, "sid": "s-1",

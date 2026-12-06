@@ -29,6 +29,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: profiles"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt list profiles --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr list profiles --json "${JSON}"
 
 log "list profiles complete."

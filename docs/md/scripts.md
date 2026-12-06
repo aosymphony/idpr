@@ -3,9 +3,9 @@ kind: reference
 topic: scripts
 ---
 
-# IDNT scripts
+# IDPR scripts
 
-*The shell entry point of the identity family idnt, the shell forms of its cards and its integration test. The commands themselves are in [`commands.md`](commands.md).*
+*The shell entry point of the identity family idpr, the shell forms of its cards and its integration test. The commands themselves are in [`commands.md`](commands.md).*
 
 ## The entry point
 

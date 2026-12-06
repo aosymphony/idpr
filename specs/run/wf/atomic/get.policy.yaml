@@ -19,5 +19,5 @@ variables:
 tasks:
 - name: policy
   command: >-
-    aoex idnt get policy --name "${NAME}" --command "${COMMAND}" --json "${JSON}"
+    aoex idpr get policy --name "${NAME}" --command "${COMMAND}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

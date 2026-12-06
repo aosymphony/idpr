@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # login code.sh — standalone shell form of ../../../specs/run/wf/atomic/login.code.yaml.
 # Log in with a browser: the authorization code with PKCE to the
-# loopback redirect (RFC 8252) — idnt listens, the provider sends the
+# loopback redirect (RFC 8252) — idpr listens, the provider sends the
 # browser back; the principal is shown and the token kept for --cached
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
@@ -42,6 +42,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: code"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt login code --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr login code --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
 
 log "login code complete."

@@ -1,9 +1,9 @@
-# idnt's manifest part for this provider (ao-ao/docs/md/provider-concept.md
-# §2.3): what idnt does with the outside system for ITS purpose (one AO
+# idpr's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idpr does with the outside system for ITS purpose (one AO
 # principal and one assurance level, whatever identity provider the estate
 # runs).
 # The realm's logins, accounts and subject links stay ao-user's (its own keycloak
-# part); idnt reads the tokens.
+# part); idpr reads the tokens.
 # Checked by `aoex prvd check`. `version` is this PART's own version; `state`
 # is the maturity of the code — live = proven against the product, partial =
 # built and proven against a stand-in or by unit tests only, stub = code not
@@ -20,17 +20,17 @@ state: live
 licence: Proprietary
 docs: [docs/md/providers.md, docs/md/architecture.md]
 contributes:
-  - point: idnt.profile@1
+  - point: idpr.profile@1
     name: keycloak
     load: builtin
-    crate: idnt-core
+    crate: idpr-core
     operations: [map, assess, step-up]
     state: live
     note: "lib/core/src/profile.rs keycloak(): groups from `groups` (full paths, the leading / cut), roles from realm_access.roles and resource_access.<client>.roles, acr through the table (0 and 1 → AAL1, urn:ao:acr:aalN → AALN), amr by RFC 8176, step-up by acr_values + max_age. Live: Keycloak 26.8.2 in a container on the loopback — discovery, the realm's keys, the access token of a browser login → the principal, and the refusals (another audience, a tampered token, a made-up key id) (scripts/test/keycloak-it.sh, lib/oidc/tests/keycloak.rs — ignored by default); the logins (device grant with PKCE, code + PKCE) live in scenario live-keycloak-logins, Keycloak as SAML provider in live-keycloak-saml"
-  - point: idnt.manifest@1
+  - point: idpr.manifest@1
     name: keycloak
     load: builtin
-    crate: idnt-core
+    crate: idpr-core
     operations: [render, diff, apply]
     state: live
-    note: "acr.loa.map with AO's URNs, the clients (the GUI's code + PKCE, the command line's device grant), default scopes, the mappers groups, amr, audience, the realm roles and groups — YAML and Terraform (keycloak/keycloak); diff and apply over the Admin REST API with a service-account client. Live: scenarios live-keycloak-manifest (drift, dry run, four eyes, apply, a change behind idnt's back restored) and live-keycloak-terraform (OpenTofu applies the rendering, idnt's diff agrees)"
+    note: "acr.loa.map with AO's URNs, the clients (the GUI's code + PKCE, the command line's device grant), default scopes, the mappers groups, amr, audience, the realm roles and groups — YAML and Terraform (keycloak/keycloak); diff and apply over the Admin REST API with a service-account client. Live: scenarios live-keycloak-manifest (drift, dry run, four eyes, apply, a change behind idpr's back restored) and live-keycloak-terraform (OpenTofu applies the rendering, idpr's diff agrees)"

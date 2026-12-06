@@ -23,5 +23,5 @@ variables:
 tasks:
 - name: policy
   command: >-
-    aoex idnt set policy --command "${COMMAND}" --name "${NAME}" --dry-run "${DRY_RUN}" --description "${DESCRIPTION}"
+    aoex idpr set policy --command "${COMMAND}" --name "${NAME}" --dry-run "${DRY_RUN}" --description "${DESCRIPTION}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

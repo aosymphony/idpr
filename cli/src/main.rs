@@ -1,4 +1,4 @@
-//! `aoex idnt` — IDENTITY: who the caller is to AO, how strongly they
+//! `aoex idpr` — IDENTITY: who the caller is to AO, how strongly they
 //! proved it, what an action needs, and AO's footprint in the identity
 //! provider.
 //!
@@ -12,7 +12,7 @@
 //!   and whether it meets an action's requirement, with the step-up answer.
 //! - `list requirements` — the per-action requirements in force.
 //! - `list profiles` / `show profile` — the driver profiles (Keycloak,
-//!   ZITADEL, Entra ID, iris, a generic OIDC provider, SAML).
+//!   ZITADEL, Entra ID, idra, a generic OIDC provider, SAML).
 //! - `login code` / `login device` / `login saml` / `logout` — the command
 //!   line's logins at the provider (code + PKCE to a loopback redirect, the
 //!   device grant, SP-initiated SAML), with step-up (`--min`, `--max-age`).
@@ -22,7 +22,7 @@
 //! - `diff manifest` / `apply manifest` — the drift between the manifest and
 //!   the provider; the apply (a dry run by default, four eyes on a
 //!   production estate).
-//! - `show config` — idnt's configuration in force.
+//! - `show config` — idpr's configuration in force.
 //!
 //! The accounts and AO's own sessions stay op/user's (`aoex user`).
 //! Exit codes: 0 done (allowed, valid); 1 refused (an invalid token, a
@@ -39,22 +39,22 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{CommandFactory, Parser, Subcommand};
-use idnt_core::config::{config_path, IdntConfig};
-use idnt_core::profile::{self, Profile};
-use idnt_core::{AoPrincipal, Decision, IdntError, LinkOutcome, PrincipalResolver, FAMILY};
-use idnt_oidc::{discover, http_client, HttpJwks, JwksCache, TokenValidator, ValidatorConfig};
-use idnt_user::{estate_provider, AoSessionResolver};
+use idpr_core::config::{config_path, IdprConfig};
+use idpr_core::profile::{self, Profile};
+use idpr_core::{AoPrincipal, Decision, IdprError, LinkOutcome, PrincipalResolver, FAMILY};
+use idpr_oidc::{discover, http_client, HttpJwks, JwksCache, TokenValidator, ValidatorConfig};
+use idpr_user::{estate_provider, AoSessionResolver};
 use serde_json::{json, Value};
 
 /// Identity: the caller as AO services see them, their assurance level,
 /// the per-action requirements, and AO's footprint in the identity provider.
 ///
 /// The provider sits behind op/user's identity file
-/// (`$AO_HOME/config/identity.yaml`); idnt's own configuration
-/// (`$AO_HOME/config/idnt/idnt.yaml`) names which provider's tokens are
+/// (`$AO_HOME/config/identity.yaml`); idpr's own configuration
+/// (`$AO_HOME/config/idpr/idpr.yaml`) names which provider's tokens are
 /// accepted and raises the per-action requirements.
 #[derive(Parser)]
-#[command(name = idnt_core::binary(), bin_name = format!("aoex {FAMILY}"), version, disable_help_subcommand = true)]
+#[command(name = idpr_core::binary(), bin_name = format!("aoex {FAMILY}"), version, disable_help_subcommand = true)]
 struct Cli {
     #[command(subcommand)]
     command: Top,
@@ -71,11 +71,11 @@ struct TokenSource {
     /// no variable: the AO session, or --token-file).
     #[arg(long, value_name = "VAR")]
     token_env: Option<String>,
-    /// The identity file's provider whose token it is (default: idnt's
+    /// The identity file's provider whose token it is (default: idpr's
     /// configured provider, else the only Keycloak provider).
     #[arg(long, value_name = "PROVIDER")]
     provider: Option<String>,
-    /// The provider's token `aoex idnt login` kept for the caller (absent =
+    /// The provider's token `aoex idpr login` kept for the caller (absent =
     /// the AO session, or --token-file / --token-env).
     #[arg(long)]
     cached: bool,
@@ -83,7 +83,7 @@ struct TokenSource {
 
 #[derive(Subcommand)]
 enum Top {
-    /// Show: principal — the caller; assurance — their level; profile — a driver profile; config — idnt's configuration.
+    /// Show: principal — the caller; assurance — their level; profile — a driver profile; config — idpr's configuration.
     Show {
         #[command(subcommand)]
         cmd: ShowCmd,
@@ -118,19 +118,19 @@ enum Top {
         #[command(subcommand)]
         cmd: LoginCmd,
     },
-    /// Drop the provider's token `aoex idnt login` kept.
+    /// Drop the provider's token `aoex idpr login` kept.
     Logout {
-        /// The identity file's provider (default: idnt's configured provider, else the only one).
+        /// The identity file's provider (default: idpr's configured provider, else the only one).
         #[arg(long, value_name = "PROVIDER")]
         provider: Option<String>,
     },
-    /// What idnt is, and which of its commands are built.
+    /// What idpr is, and which of its commands are built.
     Info {
         /// As JSON.
         #[arg(long)]
         json: bool,
     },
-    /// The documents of idnt, or one of them.
+    /// The documents of idpr, or one of them.
     Docs {
         /// One document by its name (commands, design …); empty = the list.
         #[arg(long, value_name = "NAME")]
@@ -139,7 +139,7 @@ enum Top {
         #[arg(long)]
         json: bool,
     },
-    /// Write the man pages (`aoex-idnt.1`, `aoex-idnt-<verb>.1`).
+    /// Write the man pages (`aoex-idpr.1`, `aoex-idpr-<verb>.1`).
     #[command(hide = true)]
     GenMan {
         #[arg(long, default_value = "cli/man")]
@@ -187,13 +187,13 @@ enum ShowCmd {
     /// how the provider is asked for more.
     #[command(name = "profile")]
     Profile {
-        /// The profile (`aoex idnt list profiles`): keycloak, iris, entra, zitadel, generic-oidc, saml.
+        /// The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic-oidc, saml.
         name: String,
         /// As JSON.
         #[arg(long)]
         json: bool,
     },
-    /// Show idnt's configuration in force: the file, the provider, the
+    /// Show idpr's configuration in force: the file, the provider, the
     /// issuer, the audience, the key cache's timing.
     #[command(name = "config")]
     Config {
@@ -219,7 +219,7 @@ enum CheckCmd {
         /// The issuer (default: the provider's).
         #[arg(long, value_name = "ISSUER")]
         issuer: Option<String>,
-        /// The audience the token must carry (default: idnt's configured
+        /// The audience the token must carry (default: idpr's configured
         /// audience, else the provider's client id).
         #[arg(long, value_name = "AUDIENCE")]
         audience: Option<String>,
@@ -273,7 +273,7 @@ enum CheckCmd {
 /// What a login must reach, and how long it waits.
 #[derive(clap::Args, Clone, Default)]
 struct LoginFlags {
-    /// The identity file's provider (default: idnt's configured provider, else the only one).
+    /// The identity file's provider (default: idpr's configured provider, else the only one).
     #[arg(long, value_name = "PROVIDER")]
     provider: Option<String>,
     /// The least level the login must prove — a step-up asks the provider for it in its words (empty = none asked).
@@ -296,7 +296,7 @@ struct LoginFlags {
 #[derive(Subcommand)]
 enum LoginCmd {
     /// Log in with a browser: the authorization code with PKCE to the
-    /// loopback redirect (RFC 8252) — idnt listens, the provider sends the
+    /// loopback redirect (RFC 8252) — idpr listens, the provider sends the
     /// browser back; the principal is shown and the token kept for --cached.
     #[command(name = "code")]
     Code {
@@ -304,14 +304,14 @@ enum LoginCmd {
         flags: LoginFlags,
     },
     /// Log in on any device: the device authorization grant (RFC 8628) —
-    /// idnt shows a code and an address and waits for the approval.
+    /// idpr shows a code and an address and waits for the approval.
     #[command(name = "device")]
     Device {
         #[command(flatten)]
         flags: LoginFlags,
     },
     /// Log in at the estate's SAML provider: an AuthnRequest (HTTP-Redirect)
-    /// — idnt listens on the loopback assertion consumer address for the
+    /// — idpr listens on the loopback assertion consumer address for the
     /// browser's POST, checks the response and shows the principal.
     #[command(name = "saml")]
     Saml {
@@ -351,7 +351,7 @@ enum ListCmd {
     /// List the per-action requirements in force: the least level and the
     /// longest authentication age of each action or pattern, and the default.
     ///
-    /// The built-in table, raised by idnt's configuration (`actions:`) —
+    /// The built-in table, raised by idpr's configuration (`actions:`) —
     /// an estate may raise a requirement, never lower it.
     #[command(name = "requirements")]
     Requirements {
@@ -410,10 +410,10 @@ enum DiffCmd {
 /// A failure: its exit code and message.
 pub struct Fail(pub u8, pub String);
 
-impl From<IdntError> for Fail {
-    fn from(e: IdntError) -> Self {
+impl From<IdprError> for Fail {
+    fn from(e: IdprError) -> Self {
         match e {
-            IdntError::NotBuilt(m) => Fail(2, format!("not built yet: {m}")),
+            IdprError::NotBuilt(m) => Fail(2, format!("not built yet: {m}")),
             e => Fail(1, e.to_string()),
         }
     }
@@ -421,7 +421,7 @@ impl From<IdntError> for Fail {
 
 
 /// THE READS whose verb is no read (the dry-run registry's `class: read`
-/// records of idnt, ao-ao specs/catalogs/dry-run.yaml): under the dry
+/// records of idpr, ao-ao specs/catalogs/dry-run.yaml): under the dry
 /// run's latch they run — never reported as not run.
 const READS: &[&str] = &["docs"];
 
@@ -454,7 +454,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// THE FAMILY'S REST API (`aoex idnt serve [--listen ADDR]`).
+/// THE FAMILY'S REST API (`aoex idpr serve [--listen ADDR]`).
 fn rest_family() -> command_spec::router::Family {
     command_spec::router::Family {
         name: FAMILY,
@@ -516,7 +516,7 @@ fn run(cli: Cli) -> Result<(), Fail> {
         Top::Show { cmd: ShowCmd::Config { json } } => show_config(json),
         Top::Check { cmd: CheckCmd::Token { token, issuer, audience, ca_file, json } } => runtime()?.block_on(check_token(&token, issuer, audience, ca_file, json)),
         Top::Check { cmd: CheckCmd::Assurance { action, token, json } } => {
-            let cfg = IdntConfig::load(&config_path())?;
+            let cfg = IdprConfig::load(&config_path())?;
             let policy = cfg.action_policy()?;
             let (p, _) = runtime()?.block_on(principal(&token))?;
             let (req, from) = policy.requirement_for(&action);
@@ -533,9 +533,9 @@ fn run(cli: Cli) -> Result<(), Fail> {
                 }
                 Decision::StepUp(s) => {
                     let why = match s.short_by {
-                        idnt_core::policy::ShortBy::Level => format!("the level is {}", s.have),
-                        idnt_core::policy::ShortBy::Age => "the authentication is too old".to_string(),
-                        idnt_core::policy::ShortBy::UnknownAuthTime => "the authentication time is not known".to_string(),
+                        idpr_core::policy::ShortBy::Level => format!("the level is {}", s.have),
+                        idpr_core::policy::ShortBy::Age => "the authentication is too old".to_string(),
+                        idpr_core::policy::ShortBy::UnknownAuthTime => "the authentication time is not known".to_string(),
                     };
                     let steps: Vec<String> = profile::step_up_params(&step_up_profile(), &req).into_iter().map(|(k, v)| format!("{k}={v}")).collect();
                     let msg = format!("step-up needed: {action} needs {}{} ({from}) — {why}\nWWW-Authenticate: {}\nlog in again with: {}", req.min, age(&req), s.www_authenticate(), steps.join(" "));
@@ -544,16 +544,16 @@ fn run(cli: Cli) -> Result<(), Fail> {
             }
         }
         Top::List { cmd: ListCmd::Requirements { json } } => {
-            let cfg = IdntConfig::load(&config_path())?;
+            let cfg = IdprConfig::load(&config_path())?;
             let p = cfg.action_policy()?;
             if json {
                 print_json(&serde_json::to_value(&p).unwrap_or_default());
             } else {
                 println!("{:<28} {:<6} MAX AGE", "ACTION", "MIN");
                 for (k, r) in &p.actions {
-                    println!("{k:<28} {:<6} {}", r.min.as_str(), r.max_age.map(idnt_core::policy::format_duration).unwrap_or_else(|| "-".into()));
+                    println!("{k:<28} {:<6} {}", r.min.as_str(), r.max_age.map(idpr_core::policy::format_duration).unwrap_or_else(|| "-".into()));
                 }
-                println!("{:<28} {:<6} {}", "default", p.default.min.as_str(), p.default.max_age.map(idnt_core::policy::format_duration).unwrap_or_else(|| "-".into()));
+                println!("{:<28} {:<6} {}", "default", p.default.min.as_str(), p.default.max_age.map(idpr_core::policy::format_duration).unwrap_or_else(|| "-".into()));
             }
             Ok(())
         }
@@ -597,8 +597,8 @@ fn run(cli: Cli) -> Result<(), Fail> {
     }
 }
 
-fn age(r: &idnt_core::Requirement) -> String {
-    r.max_age.map(|d| format!(" within {}", idnt_core::policy::format_duration(d))).unwrap_or_default()
+fn age(r: &idpr_core::Requirement) -> String {
+    r.max_age.map(|d| format!(" within {}", idpr_core::policy::format_duration(d))).unwrap_or_default()
 }
 
 fn print_json(v: &Value) {
@@ -632,7 +632,7 @@ fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
     Ok(Some(s))
 }
 
-async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, cfg: &IdntConfig) -> Result<Arc<TokenValidator>, Fail> {
+async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, cfg: &IdprConfig) -> Result<Arc<TokenValidator>, Fail> {
     let client = http_client(ca, Duration::from_secs(10))?;
     let disc = discover(&client, issuer).await?;
     let (min_refresh, default_ttl, max_ttl) = cfg.jwks.durations()?;
@@ -673,7 +673,7 @@ fn step_up_profile() -> Profile {
 async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, json: bool) -> Result<(), Fail> {
     let token = read_token(t)?.ok_or_else(|| Fail(1, "no token: --token-file FILE (or -) or --token-env VAR".into()))?;
     let (issuer, audience, ca, cfg) = match (issuer, audience) {
-        (Some(i), Some(a)) => (i, a, ca, IdntConfig::load(&config_path())?),
+        (Some(i), Some(a)) => (i, a, ca, IdprConfig::load(&config_path())?),
         (i, a) => {
             let e = provider::estate(t.provider.as_deref())?;
             let aud = a.unwrap_or_else(|| e.audience());
@@ -755,7 +755,7 @@ fn profile_text(p: &Profile) -> String {
 
 fn show_config(json: bool) -> Result<(), Fail> {
     let path = config_path();
-    let cfg = IdntConfig::load(&path)?;
+    let cfg = IdprConfig::load(&path)?;
     let identity = user_lib::default_identity_path();
     let prov = user_lib::IdentityFile::load(&identity).ok().map(|f| estate_provider(&f, cfg.provider.as_deref()));
     let (min_refresh, default_ttl, max_ttl) = cfg.jwks.durations()?;
@@ -798,7 +798,7 @@ fn show_config(json: bool) -> Result<(), Fail> {
 fn gen_specs_cli(out: &std::path::Path) -> Result<(), Fail> {
     use clap::CommandFactory;
     let cmd = command_spec::clap_bridge::with_policy(Cli::command(), FAMILY);
-    let spec = command_spec::clap_bridge::dump(&cmd, FAMILY, &idnt_core::binary(), false);
+    let spec = command_spec::clap_bridge::dump(&cmd, FAMILY, &idpr_core::binary(), false);
     let head = format!(
         "# `{FAMILY}` — CLI surface spec: the valid commands at every level (a
 # level's children live under its `commands:` wrapper) and every
@@ -830,7 +830,7 @@ fn gen_man(out: &std::path::Path) -> Result<(), Fail> {
         }
         Ok(())
     }
-    write(&command_spec::clap_bridge::with_policy(Cli::command(), FAMILY), &idnt_core::binary(), out)
+    write(&command_spec::clap_bridge::with_policy(Cli::command(), FAMILY), &idpr_core::binary(), out)
 }
 
 #[cfg(test)]

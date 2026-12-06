@@ -3,9 +3,9 @@ kind: reference
 topic: policies
 ---
 
-# IDNT policies
+# IDPR policies
 
-*The stored, named parameters of the identity family idnt's commands, and the per-action requirements idnt holds. The parameter policies are the fleet policy (ao-clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao/docs/md/policies.md#parameter-policies-in-every-family); idnt has no entry policies.*
+*The stored, named parameters of the identity family idpr's commands, and the per-action requirements idpr holds. The parameter policies are the fleet policy (ao-clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao/docs/md/policies.md#parameter-policies-in-every-family); idpr has no entry policies.*
 
 ## Parameter policies
 
@@ -24,5 +24,5 @@ topic: policies
 | default | aal2 | — |
 
 - An action is matched exactly, then by the patterns (the fewest `*`, then the longest, wins), then the default.
-- An estate raises a requirement in `idnt.yaml` (`actions:`); a lower one refuses the file ([`configs.md`](configs.md)).
-- `aoex idnt list requirements` shows the table in force.
+- An estate raises a requirement in `idpr.yaml` (`actions:`); a lower one refuses the file ([`configs.md`](configs.md)).
+- `aoex idpr list requirements` shows the table in force.

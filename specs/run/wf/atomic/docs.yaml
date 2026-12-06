@@ -6,7 +6,7 @@ name: docs
 kind: atomic
 group: execute
 description: |-
-  The documents of idnt, or one of them
+  The documents of idpr, or one of them
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
@@ -18,5 +18,5 @@ variables:
 tasks:
 - name: docs
   command: >-
-    aoex idnt docs --name "${NAME}" --json "${JSON}"
+    aoex idpr docs --name "${NAME}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

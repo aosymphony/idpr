@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A stand-in SAML identity provider for idnt's CLI scenarios — never a real one.
+"""A stand-in SAML identity provider for idpr's CLI scenarios — never a real one.
 
   saml-idp-stand-in.py keygen DIR
       a throw-away signing key and its self-signed certificate (DIR/key.pem 0600,
@@ -20,7 +20,7 @@ def keygen(d):
     d.mkdir(parents=True, exist_ok=True)
     old = os.umask(0o077)
     try:
-        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=idnt-saml-stand-in",
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-subj", "/CN=idpr-saml-stand-in",
                         "-keyout", str(d / "key.pem"), "-out", str(d / "cert.pem")], check=True, capture_output=True)
     finally:
         os.umask(old)

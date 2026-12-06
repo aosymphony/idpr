@@ -1,5 +1,5 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example check-token-negative-cases
+# Run it with: scripts/aoex.sh idpr example check-token-negative-cases
 #
 # WHAT THE TOKEN RULES REFUSE, one token per rule, each minted by the run
 # against a stand-in Keycloak realm on 127.0.0.1 (fixtures/oidc-stand-in.py):
@@ -15,7 +15,7 @@ kind: atomic
 group: execute
 card: check token
 description: |-
-  Eleven tokens idnt must refuse — alg none, HMAC with the public key, a foreign key, an unknown key id, wrong issuer, wrong audience, expired, nbf, iat ahead, not a JWT, named twice — each with exit 1 and its rule; and the ±60 s skew.
+  Eleven tokens idpr must refuse — alg none, HMAC with the public key, a foreign key, an unknown key id, wrong issuer, wrong audience, expired, nbf, iat ahead, not a JWT, named twice — each with exit 1 and its rule; and the ±60 s skew.
 runner: shell
 variables:
   AUDIENCE: 'ao-fleet'   # --audience: the client every token below is checked for
@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}/tok" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}/tok" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # the realm's key, and a rogue key that claims the same key id
@@ -69,7 +69,7 @@ tasks:
   # exit 1 and the rule broken, never the token; a check that passed would fail this example
   command: >-
     set -e; iss="$(cat "${WORK}/kc/url")";
-    refused() { rc=0; aoex idnt check token --token-file "${WORK}/tok/$1" --issuer "$iss" --audience "${AUDIENCE}" --ca-file "${FILE}" --provider "${PROVIDER}" --json "${JSON}" 2> "${WORK}/$1.err" || rc=$?;
+    refused() { rc=0; aoex idpr check token --token-file "${WORK}/tok/$1" --issuer "$iss" --audience "${AUDIENCE}" --ca-file "${FILE}" --provider "${PROVIDER}" --json "${JSON}" 2> "${WORK}/$1.err" || rc=$?;
     printf '%-18s exit %s  %s\n' "$1" "$rc" "$(cat "${WORK}/$1.err")"; test "$rc" -eq 1 && grep -q "$2" "${WORK}/$1.err"; };
     refused alg-none          'signed with none — not on the allowlist';
     refused hmac-public-key   'signed with HS256 — not on the allowlist';
@@ -85,14 +85,14 @@ tasks:
   depends_on: [each-is-refused-with-its-rule]
   # a file AND a variable: which one would be checked is ambiguous, so neither is
   command: >-
-    rc=0; ALICE_TOKEN="$(cat "${WORK}/tok/expired")" aoex idnt check token --token-file "${WORK}/tok/expired" --token-env ALICE_TOKEN
+    rc=0; ALICE_TOKEN="$(cat "${WORK}/tok/expired")" aoex idpr check token --token-file "${WORK}/tok/expired" --token-env ALICE_TOKEN
     --issuer "$(cat "${WORK}/kc/url")" --audience "${AUDIENCE}" 2> "${WORK}/twice.err" || rc=$?;
     cat "${WORK}/twice.err"; test "$rc" -eq 1 && grep -q 'name the token once' "${WORK}/twice.err"
 - name: the-clock-skew
   depends_on: [a-token-named-twice]
   # expired 30 s ago — within the ±60 s skew, so still valid
   command: >-
-    aoex idnt check token --token-file "${WORK}/tok/just-expired" --issuer "$(cat "${WORK}/kc/url")" --audience "${AUDIENCE}"
+    aoex idpr check token --token-file "${WORK}/tok/just-expired" --issuer "$(cat "${WORK}/kc/url")" --audience "${AUDIENCE}"
 - name: stop-the-stand-in
   depends_on: [the-clock-skew]
   command: >-

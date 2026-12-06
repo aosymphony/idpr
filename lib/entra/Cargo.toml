@@ -1,17 +1,17 @@
 [package]
-name = "idnt-entra"
+name = "idpr-entra"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "idnt — the Microsoft Entra ID driver: v2 endpoints, group object ids named, the group overage resolved through Microsoft Graph (getMemberGroups, getByIds) with an app's client-credentials token, authentication contexts (acrs) as assurance"
+description = "idpr — the Microsoft Entra ID driver: v2 endpoints, group object ids named, the group overage resolved through Microsoft Graph (getMemberGroups, getByIds) with an app's client-credentials token, authentication contexts (acrs) as assurance"
 publish = false
 
 [dependencies]
-idnt-core.workspace = true
-idnt-oidc.workspace = true
+idpr-core.workspace = true
+idpr-oidc.workspace = true
 async-trait.workspace = true
 reqwest.workspace = true
 serde_json.workspace = true

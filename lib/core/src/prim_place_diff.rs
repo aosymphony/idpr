@@ -136,5 +136,5 @@ fn check_bin<O: PartialEq + std::fmt::Debug>(copy: &str, family: &str, old: impl
 #[test]
 fn binary_is_the_family_command() {
     // lib/core/src/lib.rs binary: format!("aoex-{FAMILY}") before
-    assert_divergences("roots", "op/idnt lib/core lib.rs binary", &[crate::FAMILY.to_string()], |f| format!("aoex-{f}"), |_| crate::binary(), &[]);
+    assert_divergences("roots", "op/idpr lib/core lib.rs binary", &[crate::FAMILY.to_string()], |f| format!("aoex-{f}"), |_| crate::binary(), &[]);
 }

@@ -17,5 +17,5 @@ variables:
 tasks:
 - name: profiles
   command: >-
-    aoex idnt list profiles --json "${JSON}"
+    aoex idpr list profiles --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

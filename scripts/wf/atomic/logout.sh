@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # logout.sh — standalone shell form of ../../../specs/run/wf/atomic/logout.yaml.
-# Drop the provider's token `aoex idnt login` kept
+# Drop the provider's token `aoex idpr login` kept
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --provider, --time-limit, --memory-limit
@@ -29,6 +29,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: logout"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt logout --provider "${PROVIDER}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr logout --provider "${PROVIDER}"
 
 log "logout complete."

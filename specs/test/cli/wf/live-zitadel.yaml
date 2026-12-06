@@ -1,20 +1,20 @@
 # AO workflow — scenario: live-zitadel
 #
-# idnt against a REAL ZITADEL (ghcr.io/zitadel/zitadel v4.20.6 with PostgreSQL
+# idpr against a REAL ZITADEL (ghcr.io/zitadel/zitadel v4.20.6 with PostgreSQL
 # 17, rootless podman, fixtures/live/zt-up.sh: the first organisation with the
-# person anna and the machine user ao-idnt-manage and its personal access token,
+# person anna and the machine user ao-idpr-manage and its personal access token,
 # the built-in login): `diff manifest` finds no project; `apply manifest` on a
 # laboratory estate makes AO's project (role assertion), its roles and the apps
 # ao-fleet (web, JWT access tokens) and ao-cli (native, the device grant and a
 # loopback redirect) — ZITADEL generates their client ids, which the diff
-# reports; no drift after it; a redirect changed behind idnt's back is found
+# reports; no drift after it; a redirect changed behind idpr's back is found
 # and restored. With a project role granted to anna, the device login (the
 # walker through ZITADEL's login pages and its device approval) and the code
 # login with PKCE give her principal: her role from the project role claim, aal1
 # from amr pwd. SKIP (77) without podman or the images.
 name: live-zitadel
 description: |-
-  Scenario: diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps; no drift after; a change behind idnt's back restored), then login device and login code — the principal with the project role.
+  Scenario: diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps; no drift after; a change behind idpr's back restored), then login device and login code — the principal with the project role.
 runner: shell
 variables:
   WORK: ''   # the containers' scratch, the captures. Required.
@@ -24,7 +24,7 @@ sandbox:
     AO_HOME: $CASE_TMP/appl
     AO_DATA: $CASE_TMP/data
     HOME: $CASE_TMP/user
-    AO_IDNT_TOKEN_DIR: $CASE_TMP/user/.ao/idnt
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
     AO_SESSION_FILE: $CASE_TMP/no-session
     AO_USERS_FILE: $CASE_TMP/no-accounts.toml
     AO_ROLES_FILE: $CASE_TMP/appl/config/roles.yaml
@@ -32,58 +32,58 @@ tier: single
 tasks:
 - name: provision-zitadel
   command: >-
-    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt";
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
     ZT_TTL=900 bash "${FIXTURES}/live/zt-up.sh" "${WORK}/zt" > "${WORK}/zt-up.out" 2>&1; rc=$?;
     if [ "$rc" -eq 77 ]; then cat "${WORK}/zt-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/zt-up.out"; exit 1; };
     url=$(sed -n 's/^ZT_URL=//p' "${WORK}/zt/env"); port=$(aoex util acquire port); echo "$port" > "${WORK}/port";
     printf 'providers:\n  - name: zt\n    kind: zitadel\n    issuer: %s\n    client_id: pending\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
-    printf 'provider: zt\napp:\n  realm: ao\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\n  cli_redirects: ["http://127.0.0.1:%s/callback"]\nmanage:\n  token_file: %s\n  org_id: "%s"\n' "$port" "${WORK}/zt/manage.pat" "$(cat "${WORK}/zt/org")" > "${AO_HOME}/config/idnt/idnt.yaml";
+    printf 'provider: zt\napp:\n  realm: ao\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\n  cli_redirects: ["http://127.0.0.1:%s/callback"]\nmanage:\n  token_file: %s\n  org_id: "%s"\n' "$port" "${WORK}/zt/manage.pat" "$(cat "${WORK}/zt/org")" > "${AO_HOME}/config/idpr/idpr.yaml";
     printf 'production: false\n' > "${AO_HOME}/config/requirements.yaml"
 - name: no-project-yet
   depends_on: [provision-zitadel]
   command: >-
-    aoex idnt diff manifest > "${WORK}/diff1.txt"
+    aoex idpr diff manifest > "${WORK}/diff1.txt"
     && grep -q "no project 'ao' in the organisation" "${WORK}/diff1.txt"
     && grep -Eq '^ +clients.ao-cli +want present' "${WORK}/diff1.txt" && grep -Eq '^ +roles.ao-viewer +want present' "${WORK}/diff1.txt"
     && grep -Eq '^ +realm.project_role_assertion ' "${WORK}/diff1.txt"
 - name: the-apply
   depends_on: [no-project-yet]
   command: >-
-    aoex idnt apply manifest --dry-run false > "${WORK}/apply.txt"
+    aoex idpr apply manifest --dry-run false > "${WORK}/apply.txt"
     && grep -q 'project ao: created' "${WORK}/apply.txt" && grep -q 'role ao-viewer: created' "${WORK}/apply.txt"
     && grep -Eq 'app ao-cli: created, client id [0-9]+' "${WORK}/apply.txt"
-    && grep -Eq 'app ao-fleet: created, client id [0-9]+, its secret in .*/idnt/secrets/zitadel-ao-fleet.secret' "${WORK}/apply.txt"
-    && test "$(stat -c %a "${AO_DATA}/idnt/secrets/zitadel-ao-fleet.secret")" = 600
-    && ! grep -q "$(cat "${AO_DATA}/idnt/secrets/zitadel-ao-fleet.secret")" "${WORK}/apply.txt"
-    && aoex idnt diff manifest --fail-on-drift --json > "${WORK}/diff2.json"
+    && grep -Eq 'app ao-fleet: created, client id [0-9]+, its secret in .*/idpr/secrets/zitadel-ao-fleet.secret' "${WORK}/apply.txt"
+    && test "$(stat -c %a "${AO_DATA}/idpr/secrets/zitadel-ao-fleet.secret")" = 600
+    && ! grep -q "$(cat "${AO_DATA}/idpr/secrets/zitadel-ao-fleet.secret")" "${WORK}/apply.txt"
+    && aoex idpr diff manifest --fail-on-drift --json > "${WORK}/diff2.json"
     && python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" ids "${WORK}/diff2.json" > "${WORK}/ids"
     && test "$(python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" app "$(cut -d' ' -f1 "${WORK}/ids")" ao-cli grantTypes)" = '["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_DEVICE_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"]'
-- name: a-change-behind-idnts-back
+- name: a-change-behind-idprs-back
   depends_on: [the-apply]
   command: >-
     pid=$(cut -d' ' -f1 "${WORK}/ids");
     python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" set-redirects "$pid" ao-fleet http://127.0.0.1:1/evil
-    && aoex idnt diff manifest > "${WORK}/diff3.txt"
+    && aoex idpr diff manifest > "${WORK}/diff3.txt"
     && grep -Eq '^ +clients.ao-fleet.redirect_uris +want http://127.0.0.1:8975/callback +have http://127.0.0.1:1/evil' "${WORK}/diff3.txt"
-    && aoex idnt apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'app ao-fleet: OIDC configuration' "${WORK}/apply2.txt"
-    && aoex idnt diff manifest --fail-on-drift > /dev/null
+    && aoex idpr apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'app ao-fleet: OIDC configuration' "${WORK}/apply2.txt"
+    && aoex idpr diff manifest --fail-on-drift > /dev/null
 - name: the-logins
-  depends_on: [a-change-behind-idnts-back]
+  depends_on: [a-change-behind-idprs-back]
   command: >-
     read pid cli gui < "${WORK}/ids"; port=$(cat "${WORK}/port"); url=$(sed -n 's/^ZT_URL=//p' "${WORK}/zt/env");
     python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" grant "$pid" ao-viewer;
     printf 'providers:\n  - name: zt\n    kind: zitadel\n    issuer: %s\n    client_id: "%s"\n    public_client: true\n' "$url" "$cli" > "${AO_HOME}/config/identity.yaml";
-    printf 'audience: "%s"\n' "$pid" >> "${AO_HOME}/config/idnt/idnt.yaml";
-    printf 'cli:\n  client_id: "%s"\n  redirect_uri: http://127.0.0.1:%s/callback\n  scopes: [openid, profile, email]\n' "$cli" "$port" >> "${AO_HOME}/config/idnt/idnt.yaml";
-    { aoex idnt login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
+    printf 'audience: "%s"\n' "$pid" >> "${AO_HOME}/config/idpr/idpr.yaml";
+    printf 'cli:\n  client_id: "%s"\n  redirect_uri: http://127.0.0.1:%s/callback\n  scopes: [openid, profile, email]\n' "$cli" "$port" >> "${AO_HOME}/config/idpr/idpr.yaml";
+    { aoex idpr login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
     for i in $(seq 100); do test -s "${WORK}/device.url" && break; sleep 0.1; done;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/device.url")" --user anna --password-file "${WORK}/zt/anna.login" > "${WORK}/walk.out" 2>&1
     && wait "$(cat "${WORK}/device.pid")"
     && grep -q '^account *anna' "${WORK}/device.out" && grep -q '^roles *ao-viewer' "${WORK}/device.out" && grep -q '^assurance aal1' "${WORK}/device.out"
-    && { aoex idnt login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; }
+    && { aoex idpr login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; }
     || exit 1; for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/code.url")" --user anna --password-file "${WORK}/zt/anna.login" --stop-at "http://127.0.0.1:$port/callback" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^roles *ao-viewer' "${WORK}/code.out"
-    && aoex idnt check token --cached > "${WORK}/token.txt" && grep -q "audience $pid" "${WORK}/token.txt"
+    && aoex idpr check token --cached > "${WORK}/token.txt" && grep -q "audience $pid" "${WORK}/token.txt"
     && bash "${FIXTURES}/live/zt-down.sh" "${WORK}/zt"

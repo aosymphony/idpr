@@ -18,5 +18,5 @@ fn roots(w: &PlaceCase) -> Roots {
 #[test]
 fn lib_users_file() {
     // lib/user/src/lib.rs users_file (D_DEF:empty)
-    assert_roots_divergences("roots", "op/idnt lib/user lib.rs users_file", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
+    assert_roots_divergences("roots", "op/idpr lib/user lib.rs users_file", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
 }

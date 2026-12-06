@@ -1,5 +1,5 @@
-# Workspace of the family `idnt` — identity: the layer between AO's services
-# and the identity provider an estate runs (Keycloak today; iris, Entra ID,
+# Workspace of the family `idpr` — identity: the layer between AO's services
+# and the identity provider an estate runs (Keycloak today; idra, Entra ID,
 # ZITADEL, a generic OpenID Connect provider later). It turns a provider's
 # token or an AO session into one AO principal, maps the provider's report of
 # authentication strength to AO assurance levels (AAL1–3), holds the
@@ -7,7 +7,7 @@
 # footprint in the provider (the manifest).
 #
 # The accounts, the provider logins, the subject links and AO's own sessions
-# stay op/user's (user-lib); idnt reads them (lib/user) and adds the parts
+# stay op/user's (user-lib); idpr reads them (lib/user) and adds the parts
 # op/user does not have.
 #
 # Cross-repo deps resolve via git tags; local co-dev overrides live in the
@@ -25,12 +25,12 @@ authors      = ["AOmation GmbH <info@aomation.de>"]
 readme       = "README.md"
 
 [workspace.dependencies]
-idnt-core    = { path = "lib/core" }
-idnt-oidc    = { path = "lib/oidc" }
-idnt-user    = { path = "lib/user" }
-idnt-entra   = { path = "lib/entra" }
-idnt-saml    = { path = "lib/saml" }
-idnt-mgmt    = { path = "lib/mgmt" }
+idpr-core    = { path = "lib/core" }
+idpr-oidc    = { path = "lib/oidc" }
+idpr-user    = { path = "lib/user" }
+idpr-entra   = { path = "lib/entra" }
+idpr-saml    = { path = "lib/saml" }
+idpr-mgmt    = { path = "lib/mgmt" }
 command-spec = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.46", features = ["clap-bridge"] }
 user-lib     = { git = "https://github.com/aosymphony/user.git", tag = "v1.1.46" }
 async-trait  = "0.1"

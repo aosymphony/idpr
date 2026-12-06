@@ -1,0 +1,26 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-login 1  "aoex-idpr-login " 
+.SH NAME
+aoex\-idpr\-login \- Log in at the estate\*(Aqs provider: code — a browser to a loopback address; device — a code on any device; saml — a SAML provider
+.SH SYNOPSIS
+\fBaoex\-idpr\-login\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Log in at the estate\*(Aqs provider: code — a browser to a loopback address; device — a code on any device; saml — a SAML provider
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-idpr\-login\-code(1)
+Log in with a browser: the authorization code with PKCE to the loopback redirect (RFC 8252) — idpr listens, the provider sends the browser back; the principal is shown and the token kept for \-\-cached
+.TP
+aoex\-idpr\-login\-device(1)
+Log in on any device: the device authorization grant (RFC 8628) — idpr shows a code and an address and waits for the approval
+.TP
+aoex\-idpr\-login\-saml(1)
+Log in at the estate\*(Aqs SAML provider: an AuthnRequest (HTTP\-Redirect) — idpr listens on the loopback assertion consumer address for the browser\*(Aqs POST, checks the response and shows the principal
+.TP
+aoex\-idpr\-login\-help(1)
+Print this message or the help of the given subcommand(s)

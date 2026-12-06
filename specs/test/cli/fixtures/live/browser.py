@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A person at a browser, without a browser — for idnt's live scenarios.
+"""A person at a browser, without a browser — for idpr's live scenarios.
 
   browser.py follow URL --user U --password-file F [--stop-at PREFIX] [--deliver]
             [--saml-out FILE] [--debug FILE]

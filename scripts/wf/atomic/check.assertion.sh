@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: assertion"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
 
 log "check assertion complete."

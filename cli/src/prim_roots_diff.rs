@@ -18,23 +18,23 @@ fn roots(w: &PlaceCase) -> Roots {
 #[test]
 fn about_docs_dirs() {
     // cli/src/about.rs docs_dirs (H_GIVEN:empty)
-    assert_roots_divergences("roots", "op/idnt cli about.rs docs_dirs", |w| w.var("AO_HOME").filter(|v| !v.is_empty()).map(PathBuf::from), |w| fndn_prim::place::home_given(&|k| w.var(k)), KINDS);
+    assert_roots_divergences("roots", "op/idpr cli about.rs docs_dirs", |w| w.var("AO_HOME").filter(|v| !v.is_empty()).map(PathBuf::from), |w| fndn_prim::place::home_given(&|k| w.var(k)), KINDS);
 }
 
 #[test]
 fn login_seen_file() {
     // cli/src/login.rs seen_file (D_DEF:empty)
-    assert_roots_divergences("roots", "op/idnt cli login.rs seen_file", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
+    assert_roots_divergences("roots", "op/idpr cli login.rs seen_file", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
 }
 
 #[test]
 fn manage_manager() {
     // cli/src/manage.rs manager (D_NAMED:empty)
-    assert_roots_divergences("roots", "op/idnt cli manage.rs manager", |w| w.var("AO_DATA").filter(|v| !v.is_empty()).map(PathBuf::from), |w| roots(w).data_named().map(Path::to_path_buf), KINDS);
+    assert_roots_divergences("roots", "op/idpr cli manage.rs manager", |w| w.var("AO_DATA").filter(|v| !v.is_empty()).map(PathBuf::from), |w| roots(w).data_named().map(Path::to_path_buf), KINDS);
 }
 
 #[test]
 fn manage_audit() {
     // cli/src/manage.rs audit (D_DEF:empty)
-    assert_roots_divergences("roots", "op/idnt cli manage.rs audit", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
+    assert_roots_divergences("roots", "op/idpr cli manage.rs audit", |w| PathBuf::from(w.var("AO_DATA").filter(|v| !v.is_empty()).unwrap_or_else(|| "/dat/ao".into())), |w| roots(w).data().to_path_buf(), KINDS);
 }

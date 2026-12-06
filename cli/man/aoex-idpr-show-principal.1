@@ -1,0 +1,30 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-show-principal 1  "aoex-idpr-show-principal " 
+.SH NAME
+aoex\-idpr\-show\-principal \- Show the caller as AO services see them: account, subject, groups, provider roles, assurance, session
+.SH SYNOPSIS
+\fBaoex\-idpr\-show\-principal\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Show the caller as AO services see them: account, subject, groups, provider roles, assurance, session.
+.PP
+Without a token: the caller\*(Aqs AO session (`aoex user login`; the session file, `AO_SESSION`). With `\-\-token\-file` or `\-\-token\-env`: a provider\*(Aqs token, checked by the token rules, mapped by the provider\*(Aqs profile, linked to its AO account through op/user\*(Aqs subject links (`first login` when the subject is not linked yet).
+.SH OPTIONS
+.TP
+\fB\-\-token\-file\fR \fI<FILE>\fR
+Read the provider\*(Aqs token from this file (`\-`: standard input; empty = no token file: the AO session, or \-\-token\-env)
+.TP
+\fB\-\-token\-env\fR \fI<VAR>\fR
+Read the provider\*(Aqs token from this environment variable (empty = no variable: the AO session, or \-\-token\-file)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider whose token it is (default: idpr\*(Aqs configured provider, else the only Keycloak provider)
+.TP
+\fB\-\-cached\fR
+The provider\*(Aqs token `aoex idpr login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

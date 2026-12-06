@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# zt-up.sh DIR — a throw-away ZITADEL for idnt's live scenarios: rootless podman
+# zt-up.sh DIR — a throw-away ZITADEL for idpr's live scenarios: rootless podman
 # under the caller, PostgreSQL 17 and ZITADEL (start-from-init) on free loopback
 # ports, plain http, the built-in login (v1: server-rendered forms) — the first
-# organisation with the human admin `zadmin` and the machine user `ao-idnt-manage`
+# organisation with the human admin `zadmin` and the machine user `ao-idpr-manage`
 # whose personal access token is written to DIR/manage.pat (0600). zt-setup.py
 # then adds the people (anna). Writes DIR/env (ZT_URL, ZT_CTRS). Exit 77 (SKIP)
 # without podman, without the images, or with less than 8 GB available.
@@ -22,7 +22,7 @@ chmod 600 "$dir"/*.pw "$dir/masterkey"
 # ports for programs that take no port 0: acquired (free, below the kernel's ephemeral range, claimed)
 ports=$(aoex util acquire port --count 2) || exit 1
 read -r pport zport <<<"$ports"
-tag="$(printf %s "$dir" | md5sum | cut -c1-10)"; pg="idnt-live-ztpg-$tag"; zt="idnt-live-zt-$tag"
+tag="$(printf %s "$dir" | md5sum | cut -c1-10)"; pg="idpr-live-ztpg-$tag"; zt="idpr-live-zt-$tag"
 podman rm -f -v "$pg" "$zt" > /dev/null 2>&1 || true
 podman run -d --rm --name "$pg" --network host --timeout "${ZT_TTL:-1800}" -e POSTGRES_PASSWORD="$(cat "$dir/pg.pw")" -e PGPORT="$pport" \
   "$pimg" -c listen_addresses=127.0.0.1 > /dev/null
@@ -36,7 +36,7 @@ podman run -d --name "$zt" --network host --timeout "${ZT_TTL:-1800}" -v "$dir/p
   -e ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED=false \
   -e ZITADEL_FIRSTINSTANCE_ORG_NAME=AO -e ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME=zadmin -e ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD="$(cat "$dir/zadmin.pw")Aa1!" \
   -e ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORDCHANGEREQUIRED=false \
-  -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME=ao-idnt-manage -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME="AO idnt management" \
+  -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME=ao-idpr-manage -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME="AO idpr management" \
   -e ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE=2030-01-01T00:00:00Z -e ZITADEL_FIRSTINSTANCE_PATPATH=/pat/manage.pat \
   "$zimg" start-from-init --masterkey "$(cat "$dir/masterkey")" --tlsMode disabled > /dev/null
 url="http://localhost:$zport"

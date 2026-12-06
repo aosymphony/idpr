@@ -1,5 +1,5 @@
 //! THE AUDIT of the management plane: every diff and apply, one JSON line
-//! in `$AO_DATA/idnt/audit.jsonl` (0600), chained — each line names the
+//! in `$AO_DATA/idpr/audit.jsonl` (0600), chained — each line names the
 //! SHA-256 of the line before (`prev`), so a removed or changed line breaks
 //! the chain ([`verify`]). A line names the action, the caller, the
 //! provider, the manifest's hash, what drifted (paths) and what was
@@ -11,12 +11,12 @@
 use std::path::{Path, PathBuf};
 
 use fndn_prim::journal::{Chain, Journal};
-use idnt_core::{IdntError, Result};
+use idpr_core::{IdprError, Result};
 use serde_json::json;
 
 /// The audit file under an AO_DATA.
 pub fn path(ao_data: &Path) -> PathBuf {
-    ao_data.join(idnt_core::FAMILY).join("audit.jsonl")
+    ao_data.join(idpr_core::FAMILY).join("audit.jsonl")
 }
 
 /// One record.
@@ -48,17 +48,17 @@ fn line(r: &Record, time: &str, prev: &str) -> String {
 pub fn append(file: &Path, r: &Record) -> Result<()> {
     // the directory as before (the family's, not the journal's 0700)
     if let Some(d) = file.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(d).map_err(|e| IdntError::Config(format!("{}: {e}", d.display())))?;
+        std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
     }
     let time = time::OffsetDateTime::now_utc().format(&time::format_description::well_known::Rfc3339).unwrap_or_default();
-    Journal::open(file, Chain::AUDIT).append_with(|prev| line(r, &time, prev)).map(|_| ()).map_err(|e| IdntError::Config(format!("{}: {e}", file.display())))
+    Journal::open(file, Chain::AUDIT).append_with(|prev| line(r, &time, prev)).map(|_| ()).map_err(|e| IdprError::Config(format!("{}: {e}", file.display())))
 }
 
 /// Check the chain: the number of records, or the first line that breaks it.
 pub fn verify(file: &Path) -> Result<usize> {
-    let v = Journal::open(file, Chain::AUDIT).verify().map_err(|e| IdntError::Config(format!("{}: {e}", file.display())))?;
+    let v = Journal::open(file, Chain::AUDIT).verify().map_err(|e| IdprError::Config(format!("{}: {e}", file.display())))?;
     match v.breaks.first() {
-        Some(n) => Err(IdntError::Config(format!("{} line {n}: the chain is broken (a line before it was changed or removed)", file.display()))),
+        Some(n) => Err(IdprError::Config(format!("{} line {n}: the chain is broken (a line before it was changed or removed)", file.display()))),
         None => Ok(v.records as usize),
     }
 }

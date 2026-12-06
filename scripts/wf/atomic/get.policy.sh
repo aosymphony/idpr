@@ -33,6 +33,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: policy"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt get policy --name "${NAME}" --command "${COMMAND}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr get policy --name "${NAME}" --command "${COMMAND}" --json "${JSON}"
 
 log "get policy complete."

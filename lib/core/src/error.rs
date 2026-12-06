@@ -1,11 +1,11 @@
-//! The errors of idnt. A message never carries a token, a secret or a key.
+//! The errors of idpr. A message never carries a token, a secret or a key.
 
 use thiserror::Error;
 
-pub type Result<T, E = IdntError> = std::result::Result<T, E>;
+pub type Result<T, E = IdprError> = std::result::Result<T, E>;
 
 #[derive(Debug, Error, Clone, PartialEq, Eq)]
-pub enum IdntError {
+pub enum IdprError {
     /// No credential was presented.
     #[error("no credential: an `Authorization: Bearer` token or an AO session is needed")]
     NoCredential,
@@ -49,10 +49,10 @@ pub enum IdntError {
     NotBuilt(String),
 }
 
-impl IdntError {
+impl IdprError {
     /// Whether the caller presented a credential that failed (401) rather
     /// than the service failing (5xx).
     pub fn is_credential(&self) -> bool {
-        !matches!(self, IdntError::Provider(_) | IdntError::Config(_) | IdntError::NotBuilt(_))
+        !matches!(self, IdprError::Provider(_) | IdprError::Config(_) | IdprError::NotBuilt(_))
     }
 }

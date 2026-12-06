@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # docs.sh — standalone shell form of ../../../specs/run/wf/atomic/docs.yaml.
-# The documents of idnt, or one of them
+# The documents of idpr, or one of them
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --name, --json, --time-limit, --memory-limit
@@ -31,6 +31,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: docs"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt docs --name "${NAME}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr docs --name "${NAME}" --json "${JSON}"
 
 log "docs complete."

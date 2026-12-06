@@ -1,9 +1,9 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example show-principal-generic-oidc
+# Run it with: scripts/aoex.sh idpr example show-principal-generic-oidc
 #
 # A GENERIC OIDC PROVIDER, mapped from the estate's configuration: the identity
 # file names a provider of kind `oidc` (issuer `…/oidc` — a stand-in on
-# 127.0.0.1, fixtures/oidc-stand-in.py). The estate's idnt.yaml names a
+# 127.0.0.1, fixtures/oidc-stand-in.py). The estate's idpr.yaml names a
 # profile and sets the mapping itself: where the groups are, which
 # groups reach AO (`group_filter`), where the roles are. Carol's token has no
 # `acr` and no `auth_time`, only `amr` [hwk, pin]: a hardware key → AAL3 —
@@ -14,7 +14,7 @@ kind: compound
 group: execute
 card: show principal
 description: |-
-  A generic OIDC provider's token mapped by the estate's own idnt.yaml (groups path, group filter, no roles): the principal, the assurance from amr alone, and a step-up for an unknown authentication time.
+  A generic OIDC provider's token mapped by the estate's own idpr.yaml (groups path, group filter, no roles): the principal, the assurance from amr alone, and a step-up for an unknown authentication time.
 runner: shell
 variables:
   TOKEN_FILE: '${WORK}/carol.jwt'   # --token-file: carol's token (minted below)
@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: the-stand-in-provider
   depends_on: [a-scratch-estate]
   command: >-
@@ -46,14 +46,14 @@ tasks:
     for i in $(seq 50); do test -s "${WORK}/sso/url" && break; sleep 0.2; done; test -s "${WORK}/sso/url"
 - name: the-estate-configuration
   depends_on: [the-stand-in-provider]
-  # the identity file names the provider; idnt.yaml says how its claims map
+  # the identity file names the provider; idpr.yaml says how its claims map
   command: >-
     set -e;
     printf 'providers:\n  - name: sso\n    kind: oidc\n    label: Example SSO\n    issuer: %s\n    client_id: ao-fleet\n    groups_claim: groups\n' "$(cat "${WORK}/sso/url")"
     > "${AO_HOME}/config/identity.yaml";
     printf '%s\n' 'provider: sso' 'profile: keycloak' 'mapping:' '  groups_path: groups' '  roles_paths: []' '  group_filter: "^ao-"'
-    '  username_path: preferred_username' '  email_path: email' > "${AO_HOME}/config/idnt/idnt.yaml";
-    cat "${AO_HOME}/config/idnt/idnt.yaml"; aoex idnt show config
+    '  username_path: preferred_username' '  email_path: email' > "${AO_HOME}/config/idpr/idpr.yaml";
+    cat "${AO_HOME}/config/idpr/idpr.yaml"; aoex idpr show config
 - name: carols-token
   depends_on: [the-estate-configuration]
   command: >-
@@ -65,14 +65,14 @@ tasks:
   depends_on: [carols-token]
   # wiki-editors is filtered out: only ao-* groups reach AO
   command: >-
-    aoex idnt show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
     | tee "${WORK}/principal.txt";
     grep -q '^groups *ao-viewers$' "${WORK}/principal.txt" && grep -q '^assurance aal3' "${WORK}/principal.txt"
 - name: an-unknown-authentication-time
   depends_on: [show-principal]
   # AAL3, but no auth_time: a maximum age cannot be met, so step up (exit 1)
   command: >-
-    rc=0; aoex idnt check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" 2> "${WORK}/stepup.err" || rc=$?;
+    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" 2> "${WORK}/stepup.err" || rc=$?;
     cat "${WORK}/stepup.err"; test "$rc" -eq 1 && grep -q 'authentication time is not known' "${WORK}/stepup.err"
 - name: stop-the-stand-in
   depends_on: [an-unknown-authentication-time]

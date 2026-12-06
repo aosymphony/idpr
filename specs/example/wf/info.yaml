@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example info
+# Run it with: scripts/aoex.sh idpr example info
 #
-# `aoex idnt info`: what the family is and which of its commands are built in
+# `aoex idpr info`: what the family is and which of its commands are built in
 # this build. As text for a
 # person, as JSON for the GUI and for scripts.
 
@@ -10,7 +10,7 @@ kind: atomic
 group: execute
 card: info
 description: |-
-  What idnt is and which of its commands are built (11 of 12), as text and as JSON.
+  What idpr is and which of its commands are built (11 of 12), as text and as JSON.
 runner: shell
 variables:
   JSON: 'false'  # --json: text; the second step shows the JSON
@@ -28,13 +28,13 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: info
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idnt info --json "${JSON}" | tee "${WORK}/info.txt";
+    aoex idpr info --json "${JSON}" | tee "${WORK}/info.txt";
     grep -q 'check token  *built' "${WORK}/info.txt" && grep -q 'diff manifest  *built' "${WORK}/info.txt"
 - name: as-json
   depends_on: [info]
   command: >-
-    aoex idnt info --json true > "${WORK}/info.json"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/info.json"
+    aoex idpr info --json true > "${WORK}/info.json"; python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(sorted(d))' "${WORK}/info.json"

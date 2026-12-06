@@ -1,17 +1,17 @@
-//! # idnt-axum — the extractors of AO's services
+//! # idpr-axum — the extractors of AO's services
 //!
 //! ```ignore
-//! idnt_axum::action!(DeleteBackup = "prot.backup.delete");
+//! idpr_axum::action!(DeleteBackup = "prot.backup.delete");
 //!
 //! async fn delete_backup(who: RequireAssurance<DeleteBackup>) -> impl IntoResponse { … }
 //! async fn whoami(who: Principal) -> Json<AoPrincipal> { Json(who.0) }
 //!
-//! let app = Router::new().route(…).with_state(Idnt::new(resolver, policy));
+//! let app = Router::new().route(…).with_state(Idpr::new(resolver, policy));
 //! ```
 //!
 //! - [`Principal`]: the caller, from `Authorization: Bearer` through the
 //!   service's [`PrincipalResolver`] (an AO session, a provider's token —
-//!   a [`idnt_core::ChainResolver`] tries both). Missing or refused → 401
+//!   a [`idpr_core::ChainResolver`] tries both). Missing or refused → 401
 //!   with `WWW-Authenticate: Bearer`; the provider unreachable → 503.
 //! - [`RequireAssurance<A>`]: the caller, when their assurance meets the
 //!   action's requirement ([`ActionPolicy`]); otherwise 401 with the step-up
@@ -33,23 +33,23 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use idnt_core::{ActionPolicy, AoPrincipal, Decision, IdntError, PrincipalResolver, StepUp};
+use idpr_core::{ActionPolicy, AoPrincipal, Decision, IdprError, PrincipalResolver, StepUp};
 use serde_json::json;
 
 /// What the extractors need: the resolver and the per-action requirements.
 #[derive(Clone)]
-pub struct Idnt {
+pub struct Idpr {
     pub resolver: Arc<dyn PrincipalResolver>,
     pub policy: Arc<ActionPolicy>,
 }
 
-impl Idnt {
+impl Idpr {
     pub fn new(resolver: Arc<dyn PrincipalResolver>, policy: ActionPolicy) -> Self {
-        Idnt { resolver, policy: Arc::new(policy) }
+        Idpr { resolver, policy: Arc::new(policy) }
     }
 }
 
-/// An AO action, named once in the code (`idnt_axum::action!`).
+/// An AO action, named once in the code (`idpr_axum::action!`).
 pub trait Action: Send + Sync + 'static {
     const NAME: &'static str;
 }
@@ -92,15 +92,15 @@ impl<A: Action> Deref for RequireAssurance<A> {
 /// Why a request was refused.
 #[derive(Debug)]
 pub enum Rejection {
-    Credential(IdntError),
+    Credential(IdprError),
     StepUp(StepUp),
 }
 
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
-            Rejection::Credential(IdntError::NoCredential) => {
-                let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized", "message": IdntError::NoCredential.to_string()}))).into_response();
+            Rejection::Credential(IdprError::NoCredential) => {
+                let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized", "message": IdprError::NoCredential.to_string()}))).into_response();
                 r.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer realm=\"ao\""));
                 r
             }
@@ -134,11 +134,11 @@ impl IntoResponse for Rejection {
 
 /// The bearer value of the request.
 fn bearer(parts: &Parts) -> Result<&str, Rejection> {
-    let v = parts.headers.get(AUTHORIZATION).ok_or(Rejection::Credential(IdntError::NoCredential))?;
-    let v = v.to_str().map_err(|_| Rejection::Credential(IdntError::Malformed("the Authorization header is not text".into())))?;
-    let (scheme, token) = v.split_once(' ').ok_or(Rejection::Credential(IdntError::NoCredential))?;
+    let v = parts.headers.get(AUTHORIZATION).ok_or(Rejection::Credential(IdprError::NoCredential))?;
+    let v = v.to_str().map_err(|_| Rejection::Credential(IdprError::Malformed("the Authorization header is not text".into())))?;
+    let (scheme, token) = v.split_once(' ').ok_or(Rejection::Credential(IdprError::NoCredential))?;
     if !scheme.eq_ignore_ascii_case("bearer") || token.trim().is_empty() {
-        return Err(Rejection::Credential(IdntError::NoCredential));
+        return Err(Rejection::Credential(IdprError::NoCredential));
     }
     Ok(token.trim())
 }
@@ -146,7 +146,7 @@ fn bearer(parts: &Parts) -> Result<&str, Rejection> {
 #[async_trait]
 impl<S> FromRequestParts<S> for Principal
 where
-    Idnt: FromRef<S>,
+    Idpr: FromRef<S>,
     S: Send + Sync,
 {
     type Rejection = Rejection;
@@ -155,9 +155,9 @@ where
         if let Some(p) = parts.extensions.get::<Principal>() {
             return Ok(p.clone());
         }
-        let idnt = Idnt::from_ref(state);
+        let idpr = Idpr::from_ref(state);
         let token = bearer(parts)?;
-        let p = idnt.resolver.resolve(token).await.map_err(Rejection::Credential)?;
+        let p = idpr.resolver.resolve(token).await.map_err(Rejection::Credential)?;
         let p = Principal(p);
         parts.extensions.insert(p.clone());
         Ok(p)
@@ -167,7 +167,7 @@ where
 #[async_trait]
 impl<S, A> FromRequestParts<S> for RequireAssurance<A>
 where
-    Idnt: FromRef<S>,
+    Idpr: FromRef<S>,
     S: Send + Sync,
     A: Action,
 {
@@ -175,8 +175,8 @@ where
 
     async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
         let p = Principal::from_request_parts(parts, state).await?;
-        let idnt = Idnt::from_ref(state);
-        match idnt.policy.check(A::NAME, &p.assurance, time::OffsetDateTime::now_utc()) {
+        let idpr = Idpr::from_ref(state);
+        match idpr.policy.check(A::NAME, &p.assurance, time::OffsetDateTime::now_utc()) {
             Decision::Allow => Ok(RequireAssurance(p.0, PhantomData)),
             Decision::StepUp(s) => Err(Rejection::StepUp(s)),
         }

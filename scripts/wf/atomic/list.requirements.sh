@@ -31,6 +31,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: requirements"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt list requirements --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr list requirements --json "${JSON}"
 
 log "list requirements complete."

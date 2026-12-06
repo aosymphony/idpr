@@ -1,4 +1,4 @@
-//! idnt-saml against REAL identity provider output: a response Keycloak
+//! idpr-saml against REAL identity provider output: a response Keycloak
 //! 26.8.2 (realm `ao`, AO's SAML client, signed documents and assertions,
 //! RSA-SHA256, exclusive C14N) sent to an SP-initiated request `_req1abc`
 //! — captured from the live container (specs/test/cli/fixtures/live) with
@@ -7,8 +7,8 @@
 //! NameID, a changed attribute, a wrapped assertion, another key, a key the
 //! message brings along, and every protocol rule.
 
-use idnt_core::IdntError;
-use idnt_saml::{read_idp_metadata, SpConfig};
+use idpr_core::IdprError;
+use idpr_saml::{read_idp_metadata, SpConfig};
 use time::OffsetDateTime;
 
 const REQ: &str = "_req1abc";
@@ -60,9 +60,9 @@ fn keycloaks_signed_response_is_the_identity() {
     // the raw identity: the SAML profile assesses the class (unspecified → aal1)
     let raw = id.raw();
     assert_eq!(raw.subject, "bob");
-    let a = idnt_core::traits::AssuranceMapper::assess(&idnt_core::TableAssuranceMapper, &raw, &idnt_core::profile::saml().assurance);
-    assert_eq!(a.level, idnt_core::AssuranceLevel::Aal1);
-    let m = idnt_core::ClaimMapper::map(&idnt_core::ClaimPathMapper, &raw, &idnt_core::profile::saml().mapping).unwrap();
+    let a = idpr_core::traits::AssuranceMapper::assess(&idpr_core::TableAssuranceMapper, &raw, &idpr_core::profile::saml().assurance);
+    assert_eq!(a.level, idpr_core::AssuranceLevel::Aal1);
+    let m = idpr_core::ClaimMapper::map(&idpr_core::ClaimPathMapper, &raw, &idpr_core::profile::saml().mapping).unwrap();
     assert_eq!(m.username, "bob");
     assert_eq!(m.groups, vec!["ao-platform-admin", "ao-users"]);
     // the base64 form the HTTP-POST binding carries
@@ -89,14 +89,14 @@ fn xmlsec1_agrees() {
 fn a_changed_name_id_breaks_the_signature() {
     let x = response().replacen(">bob</saml:NameID>", ">eve</saml:NameID>", 1);
     assert_ne!(x, response());
-    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdntError::BadSignature)));
+    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdprError::BadSignature)));
 }
 
 #[test]
 fn a_changed_attribute_breaks_the_signature() {
     let x = response().replacen(">ao-users</saml:AttributeValue>", ">ao-admins</saml:AttributeValue>", 1);
     assert_ne!(x, response());
-    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdntError::BadSignature)));
+    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdprError::BadSignature)));
 }
 
 #[test]
@@ -111,10 +111,10 @@ fn a_wrapped_assertion_is_refused() {
     let evil = format!("{}{}", &signed[..s0], &signed[s1..]).replace(">bob</saml:NameID>", ">eve</saml:NameID>").replacen("ID=\"ID_", "ID=\"EVIL_", 1);
     let wrapped = format!("{}<samlp:Extensions>{signed}</samlp:Extensions>{evil}{}", &r[..a0], &r[a1..]);
     let e = cfg().consume_xml(&wrapped, Some(REQ), false, then()).unwrap_err();
-    assert!(!matches!(e, IdntError::Claim(_)), "{e}");
+    assert!(!matches!(e, IdprError::Claim(_)), "{e}");
     // the evil assertion alone, the response's signature now broken
     let swapped = format!("{}{evil}{}", &r[..a0], &r[a1..]);
-    assert!(matches!(cfg().consume_xml(&swapped, Some(REQ), false, then()), Err(IdntError::BadSignature)));
+    assert!(matches!(cfg().consume_xml(&swapped, Some(REQ), false, then()), Err(IdprError::BadSignature)));
 }
 
 #[test]
@@ -138,40 +138,40 @@ fn another_providers_key_is_refused() {
     }
     let mut c = cfg();
     c.idp_cert_files = vec![crt];
-    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then()), Err(IdntError::BadSignature)));
+    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then()), Err(IdprError::BadSignature)));
 }
 
 #[test]
 fn the_protocol_rules() {
     let c = cfg();
     // another request
-    assert!(matches!(c.consume_xml(&response(), Some("_other"), false, then()), Err(IdntError::Claim(m)) if m.contains("InResponseTo")));
+    assert!(matches!(c.consume_xml(&response(), Some("_other"), false, then()), Err(IdprError::Claim(m)) if m.contains("InResponseTo")));
     // a response to a request this SP does not know
-    assert!(matches!(c.consume_xml(&response(), None, true, then()), Err(IdntError::Claim(m)) if m.contains("InResponseTo")));
+    assert!(matches!(c.consume_xml(&response(), None, true, then()), Err(IdprError::Claim(m)) if m.contains("InResponseTo")));
     // a day later: expired
-    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then() + time::Duration::days(1)), Err(IdntError::Time(_))));
+    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then() + time::Duration::days(1)), Err(IdprError::Time(_))));
     // an hour before: not yet valid
-    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then() - time::Duration::hours(1)), Err(IdntError::Time(_))));
+    assert!(matches!(c.consume_xml(&response(), Some(REQ), false, then() - time::Duration::hours(1)), Err(IdprError::Time(_))));
     // another service provider: the audience
     let mut other = c.clone();
     other.sp_entity_id = "http://127.0.0.1:8975/other".into();
-    assert!(matches!(other.consume_xml(&response(), Some(REQ), false, then()), Err(IdntError::WrongAudience { .. })));
+    assert!(matches!(other.consume_xml(&response(), Some(REQ), false, then()), Err(IdprError::WrongAudience { .. })));
     // another consumer address: the destination
     let mut acs = c.clone();
     acs.acs_url = "http://127.0.0.1:8975/other/acs".into();
-    assert!(matches!(acs.consume_xml(&response(), Some(REQ), false, then()), Err(IdntError::Claim(m)) if m.contains("Destination")));
+    assert!(matches!(acs.consume_xml(&response(), Some(REQ), false, then()), Err(IdprError::Claim(m)) if m.contains("Destination")));
     // another issuer
     let mut iss = c.clone();
     iss.idp_entity_id = "http://idp.example/realms/ao".into();
-    assert!(matches!(iss.consume_xml(&response(), Some(REQ), false, then()), Err(IdntError::WrongIssuer { .. })));
+    assert!(matches!(iss.consume_xml(&response(), Some(REQ), false, then()), Err(IdprError::WrongIssuer { .. })));
 }
 
 #[test]
 fn a_failed_status_and_an_encrypted_assertion() {
     let x = response().replace("urn:oasis:names:tc:SAML:2.0:status:Success", "urn:oasis:names:tc:SAML:2.0:status:Requester");
-    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdntError::Provider(m)) if m.contains("Requester")));
+    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdprError::Provider(m)) if m.contains("Requester")));
     let e = "<samlp:Response xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\"><saml:EncryptedAssertion/></samlp:Response>";
-    assert!(matches!(cfg().consume_xml(e, Some(REQ), false, then()), Err(IdntError::NotBuilt(_))));
+    assert!(matches!(cfg().consume_xml(e, Some(REQ), false, then()), Err(IdprError::NotBuilt(_))));
 }
 
 #[test]
@@ -183,5 +183,5 @@ fn an_unsigned_response_is_refused() {
         x = format!("{}{}", &x[..a], &x[b + "</dsig:Signature>".len()..]);
     }
     assert!(!x.contains("dsig:Signature"));
-    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdntError::BadSignature)));
+    assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdprError::BadSignature)));
 }

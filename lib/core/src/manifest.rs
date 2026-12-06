@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use crate::error::{IdntError, Result};
+use crate::error::{IdprError, Result};
 use crate::model::AssuranceLevel;
 use crate::traits::IdpKind;
 
@@ -140,7 +140,7 @@ pub struct StepUpLevel {
 
 impl Manifest {
     pub fn to_yaml(&self) -> Result<String> {
-        serde_yaml::to_string(self).map_err(|e| IdntError::Config(e.to_string()))
+        serde_yaml::to_string(self).map_err(|e| IdprError::Config(e.to_string()))
     }
 
     /// The SHA-256 of the YAML rendering (the audit names a manifest by it).

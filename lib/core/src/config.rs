@@ -1,5 +1,5 @@
-//! THE ESTATE'S CONFIGURATION of idnt: `$AO_HOME/config/<family>/<family>.yaml`
-//! (`AO_IDNT_CONFIG` names another file). It holds only what op/user's
+//! THE ESTATE'S CONFIGURATION of idpr: `$AO_HOME/config/<family>/<family>.yaml`
+//! (`AO_IDPR_CONFIG` names another file). It holds only what op/user's
 //! identity file does not: which provider's tokens a service accepts, the
 //! audience, and the estate's overrides of the profile — the mapping, the
 //! assurance table, the per-action requirements (raise only). The provider
@@ -15,7 +15,7 @@
 //! actions:
 //!   actions: { "prot.backup.delete": { min: aal3, max_age: 10m } }
 //!   default: { min: aal2 }
-//! cli:                      # `aoex idnt login code | device`
+//! cli:                      # `aoex idpr login code | device`
 //!   client_id: ao-cli       # a public client (default: the provider's client id)
 //!   redirect_uri: http://127.0.0.1:8975/callback
 //!   scopes: [openid, profile, email]
@@ -25,15 +25,15 @@
 //! saml:                     # a SAML identity provider (AO is the service provider)
 //!   sp_entity_id: https://ao.example/saml
 //!   acs_url: https://ao.example/saml/acs
-//!   idp_metadata_file: /appl/ao/config/idnt/idp-metadata.xml
+//!   idp_metadata_file: /appl/ao/config/idpr/idp-metadata.xml
 //! app:                      # AO's footprint: what render | diff | apply manifest name
 //!   realm: ao
 //!   client: ao-fleet
 //!   redirects: [https://ao.example/api/v1/auth/sso/callback]
 //!   cli_client: ao-cli
 //! manage:                   # the management account (diff: read only; apply: AO's footprint)
-//!   client_id: ao-idnt-manage           # Keycloak: a service-account client of the realm
-//!   client_secret_file: /appl/ao/config/idnt/manage.secret
+//!   client_id: ao-idpr-manage           # Keycloak: a service-account client of the realm
+//!   client_secret_file: /appl/ao/config/idpr/manage.secret
 //!   # token_file: …                     # ZITADEL: a machine user's personal access token
 //! ```
 
@@ -43,14 +43,14 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 
 use crate::assurance::AssurancePolicy;
-use crate::error::{IdntError, Result};
+use crate::error::{IdprError, Result};
 use crate::mapping::MappingProfile;
 use crate::policy::{parse_duration, ActionPolicy};
 use crate::FAMILY;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
-pub struct IdntConfig {
+pub struct IdprConfig {
     /// the identity file's provider whose tokens are accepted
     pub provider: Option<String>,
     /// the driver profile (default: the provider's kind)
@@ -76,7 +76,7 @@ pub struct IdntConfig {
     pub manage: Option<ManageSettings>,
 }
 
-/// The command line's logins (`aoex idnt login code | device`).
+/// The command line's logins (`aoex idpr login code | device`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct CliSettings {
@@ -189,24 +189,26 @@ pub fn ao_home() -> PathBuf {
 
 /// The configuration file.
 pub fn config_path() -> PathBuf {
-    let var = format!("AO_{}_CONFIG", FAMILY.to_uppercase());
-    match std::env::var(&var).ok().filter(|p| !p.trim().is_empty()) {
+    match crate::env_renamed("CONFIG") {
         Some(p) => PathBuf::from(p),
-        None => ao_home().join("config").join(FAMILY).join(format!("{FAMILY}.yaml")),
+        None => {
+            let at = |fam: &str| ao_home().join("config").join(fam).join(format!("{fam}.yaml"));
+            crate::path_renamed(at(FAMILY), at(crate::FAMILY_OLD_NAME))
+        }
     }
 }
 
-impl IdntConfig {
+impl IdprConfig {
     /// The file, or the defaults when it does not exist.
-    pub fn load(path: &Path) -> Result<IdntConfig> {
+    pub fn load(path: &Path) -> Result<IdprConfig> {
         match std::fs::read_to_string(path) {
             Ok(t) => {
-                let c: IdntConfig = serde_yaml::from_str(&t).map_err(|e| IdntError::Config(format!("{}: {e}", path.display())))?;
-                c.validate().map_err(|e| IdntError::Config(format!("{}: {e}", path.display())))?;
+                let c: IdprConfig = serde_yaml::from_str(&t).map_err(|e| IdprError::Config(format!("{}: {e}", path.display())))?;
+                c.validate().map_err(|e| IdprError::Config(format!("{}: {e}", path.display())))?;
                 Ok(c)
             }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(IdntConfig::default()),
-            Err(e) => Err(IdntError::Config(format!("{}: {e}", path.display()))),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(IdprConfig::default()),
+            Err(e) => Err(IdprError::Config(format!("{}: {e}", path.display()))),
         }
     }
 
@@ -220,7 +222,7 @@ impl IdntConfig {
         }
         if let Some(m) = &self.manage {
             if m.client_secret_file.is_some() && m.client_secret_env.is_some() || m.token_file.is_some() && m.token_env.is_some() {
-                return Err(IdntError::Config("manage: name a secret once (a file or an environment variable)".into()));
+                return Err(IdprError::Config("manage: name a secret once (a file or an environment variable)".into()));
             }
         }
         Ok(())
@@ -241,8 +243,8 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_the_defaults() {
-        let c = IdntConfig::load(Path::new("/nonexistent/idnt.yaml")).unwrap();
-        assert_eq!(c, IdntConfig::default());
+        let c = IdprConfig::load(Path::new("/nonexistent/idpr.yaml")).unwrap();
+        assert_eq!(c, IdprConfig::default());
         assert_eq!(c.jwks.durations().unwrap().0, Duration::from_secs(30));
     }
 
@@ -251,7 +253,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("c.yaml");
         std::fs::write(&p, "actions:\n  actions: {}\n  default: { min: aal1 }\n").unwrap();
-        let e = IdntConfig::load(&p).unwrap_err().to_string();
+        let e = IdprConfig::load(&p).unwrap_err().to_string();
         assert!(e.contains("only raise"), "{e}");
     }
 
@@ -260,7 +262,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("c.yaml");
         std::fs::write(&p, "providr: kc\n").unwrap();
-        assert!(IdntConfig::load(&p).is_err());
+        assert!(IdprConfig::load(&p).is_err());
     }
 
     #[test]
@@ -268,13 +270,13 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let p = d.path().join("c.yaml");
         std::fs::write(&p, "cli: { client_id: ao-cli }\nentra: { resolve_group_names: true }\nsaml: { sp_entity_id: s, acs_url: http://127.0.0.1:8975/saml/acs, idp_metadata_file: /m.xml }\napp: { realm: ao, cli_client: ao-cli }\nmanage: { client_id: m, client_secret_env: M }\n").unwrap();
-        let c = IdntConfig::load(&p).unwrap();
+        let c = IdprConfig::load(&p).unwrap();
         assert_eq!(c.cli.client_id.as_deref(), Some("ao-cli"));
         assert_eq!(c.cli.scopes, vec!["openid", "profile", "email"]);
         assert!(c.entra.resolve_group_names && c.entra.group_overage);
         assert_eq!(c.app.cli_client.as_deref(), Some("ao-cli"));
         std::fs::write(&p, "manage: { token_file: /t, token_env: T }\n").unwrap();
-        assert!(IdntConfig::load(&p).is_err());
+        assert!(IdprConfig::load(&p).is_err());
     }
 
     #[test]
@@ -297,6 +299,6 @@ mod roots_differential_ao_home {
 
     #[test]
     fn same_as_before() {
-        fndn_prim::fixtures::assert_roots_divergences("roots", "op/idnt lib/core config.rs ao_home", |w| format!("{:?}", legacy_ao_home(w)), |w| format!("{:?}", fndn_prim::place::Roots::resolve(&|k| w.var(k), &|p| w.read(p), w.exe.as_deref()).home().to_path_buf()), &[]);
+        fndn_prim::fixtures::assert_roots_divergences("roots", "op/idpr lib/core config.rs ao_home", |w| format!("{:?}", legacy_ao_home(w)), |w| format!("{:?}", fndn_prim::place::Roots::resolve(&|k| w.var(k), &|p| w.read(p), w.exe.as_deref()).home().to_path_buf()), &[]);
     }
 }

@@ -1,0 +1,42 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-diff-manifest 1  "aoex-idpr-diff-manifest " 
+.SH NAME
+aoex\-idpr\-diff\-manifest \- Compare the identity provider with the manifest (assisted mode, read only): AO\*(Aqs clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL)
+.SH SYNOPSIS
+\fBaoex\-idpr\-diff\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-cli\-client\fR] [\fB\-\-cli\-redirect\fR] [\fB\-\-provider\fR] [\fB\-\-fail\-on\-drift\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Compare the identity provider with the manifest (assisted mode, read only): AO\*(Aqs clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL).
+.PP
+Exit 0 with the drift listed (`\-\-fail\-on\-drift`: exit 1 when there is any).
+.SH OPTIONS
+.TP
+\fB\-\-profile\fR \fI<PROFILE>\fR
+The driver profile (default: the estate provider\*(Aqs kind, else keycloak): keycloak, zitadel, entra, idra, generic\-oidc, saml
+.TP
+\fB\-\-realm\fR \fI<REALM>\fR
+The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr\*(Aqs `app.realm`, else the provider\*(Aqs realm, else ao)
+.TP
+\fB\-\-client\fR \fI<CLIENT>\fR
+The GUIs\*(Aq login client (default: idpr\*(Aqs `app.client`, else the provider\*(Aqs client id, else ao\-fleet)
+.TP
+\fB\-\-redirect\fR \fI<REDIRECT>\fR
+A redirect address of the login client (repeatable; none given: idpr\*(Aqs `app.redirects`)
+.TP
+\fB\-\-cli\-client\fR \fI<CLI_CLIENT>\fR
+The command line\*(Aqs client — public, the device grant and a loopback redirect (default: idpr\*(Aqs `app.cli_client`; empty = none)
+.TP
+\fB\-\-cli\-redirect\fR \fI<CLI_REDIRECT>\fR
+A loopback redirect of the command line\*(Aqs client (repeatable; none given: idpr\*(Aqs `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idpr\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-fail\-on\-drift\fR
+Exit 1 when the provider differs from the manifest
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

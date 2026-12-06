@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-apply 1  "aoex-idpr-apply " 
+.SH NAME
+aoex\-idpr\-apply \- Apply: manifest — AO\*(Aqs footprint made so in the provider (a dry run by default)
+.SH SYNOPSIS
+\fBaoex\-idpr\-apply\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Apply: manifest — AO\*(Aqs footprint made so in the provider (a dry run by default)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-idpr\-apply\-manifest(1)
+Make AO\*(Aqs footprint so in the provider: create what the manifest names and the provider lacks, change what differs — never delete, never touch anything outside AO\*(Aqs footprint (Keycloak, ZITADEL)
+.TP
+aoex\-idpr\-apply\-help(1)
+Print this message or the help of the given subcommand(s)

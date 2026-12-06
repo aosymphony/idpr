@@ -16,7 +16,7 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 
-use crate::error::{IdntError, Result};
+use crate::error::{IdprError, Result};
 use crate::model::{Assurance, AssuranceLevel};
 
 /// What an action needs.
@@ -50,7 +50,7 @@ pub fn parse_duration(s: &str) -> Result<Duration> {
     // number = seconds, ms…w units, compounds)
     fndn_prim::value::Duration::parse(s)
         .map(|d| d.as_std())
-        .map_err(|e| IdntError::Config(format!("duration {:?}: {} (15m, 1h, 8h30m)", s.trim(), e.message)))
+        .map_err(|e| IdprError::Config(format!("duration {:?}: {} (15m, 1h, 8h30m)", s.trim(), e.message)))
 }
 
 /// A duration in the policy's words (`900` s → `15m`).
@@ -205,7 +205,7 @@ impl ActionPolicy {
             }
         }
         if !weaker.is_empty() {
-            return Err(IdntError::Config(format!("the estate's policy may only raise the built-in requirements — weaker: {}", weaker.join(", "))));
+            return Err(IdprError::Config(format!("the estate's policy may only raise the built-in requirements — weaker: {}", weaker.join(", "))));
         }
         let mut out = self.clone();
         out.default = estate.default;

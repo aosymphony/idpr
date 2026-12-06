@@ -1,4 +1,4 @@
-//! # idnt-oidc — the OpenID Connect relying party of AO's services
+//! # idpr-oidc — the OpenID Connect relying party of AO's services
 //!
 //! - [`discover`]: the issuer's discovery document; its `issuer` must be the
 //!   configured one exactly.

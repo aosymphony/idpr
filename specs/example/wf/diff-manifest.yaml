@@ -1,9 +1,9 @@
 # AO example workflow — the example IS this file.
-# Run it with: scripts/aoex.sh idnt example diff-manifest
+# Run it with: scripts/aoex.sh idpr example diff-manifest
 #
-# `aoex idnt diff manifest` is assisted mode: read the provider with a
+# `aoex idpr diff manifest` is assisted mode: read the provider with a
 # management account and compare it with the manifest. Without a provider in
-# the identity file, or without the management account (`manage:` in idnt's
+# the identity file, or without the management account (`manage:` in idpr's
 # configuration), it is refused with what it needs (exit 1) and no provider is
 # contacted; the manifest it compares with is what `render manifest` renders.
 # A run against a real Keycloak and ZITADEL: the live scenarios
@@ -32,16 +32,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idnt"
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
 - name: what-it-needs
   depends_on: [a-scratch-estate]
   command: >-
-    rc=0; aoex idnt diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; cat "${WORK}/diff.err";
+    rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; cat "${WORK}/diff.err";
     test "$rc" -eq 1 && grep -q 'no provider in the identity file' "${WORK}/diff.err"
     && printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: https://sso.example\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' > "${AO_HOME}/config/identity.yaml"
-    && { rc=0; aoex idnt diff manifest --profile "${PROFILE}" 2> "${WORK}/diff2.err" || rc=$?; cat "${WORK}/diff2.err"; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff2.err" || rc=$?; cat "${WORK}/diff2.err"; test "$rc" -eq 1; }
     && grep -q 'no management account configured' "${WORK}/diff2.err"
 - name: what-it-compares-with
   depends_on: [what-it-needs]
   command: >-
-    aoex idnt render manifest --profile "${PROFILE}" > "${WORK}/m.yaml" && head -1 "${WORK}/m.yaml"
+    aoex idpr render manifest --profile "${PROFILE}" > "${WORK}/m.yaml" && head -1 "${WORK}/m.yaml"

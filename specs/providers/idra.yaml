@@ -1,0 +1,34 @@
+# idpr's manifest part for this provider (ao-ao/docs/md/provider-concept.md
+# §2.3): what idpr does with the outside system for ITS purpose (one AO
+# principal and one assurance level, whatever identity provider the estate
+# runs).
+# Checked by `aoex prvd check`. `version` is this PART's own version; `state`
+# is the maturity of the code — live = proven against the product, partial =
+# built and proven against a stand-in or by unit tests only, stub = code not
+# wired, planned = declared, no code.
+provider: idra
+title: AO idra
+vendor: AOmation (a fork of Rauthy)
+what: "AO's own identity provider (family idra, a fork of Rauthy 0.37.2) — its tokens become the AO principal (groups, roles, idra's URNs and Rauthy's amr → AAL), the command line logs in at it (code + PKCE, device grant), AO's clients are rendered as a manifest"
+class: identity
+version: 1.0.0
+supports:
+  - "op/idra (Rauthy 0.37.2) (tested)"
+state: live
+licence: Proprietary
+docs: [docs/md/providers.md]
+contributes:
+  - point: idpr.profile@1
+    name: idra
+    load: builtin
+    crate: idpr-core
+    operations: [map, assess, step-up]
+    state: live
+    note: "lib/core/src/profile.rs idra(): groups from groups, roles from roles, acr urn:ao:acr:aalN, amr RFC 8176 plus Rauthy's mfa (a passkey, aal2); step-up by acr_values. Live: the rauthy binary built from op/idra, one node with Hiqlite — device login (approved through Rauthy's JSON API, its proof of work solved) and code login with PKCE (scenario live-idra)"
+  - point: idpr.manifest@1
+    name: idra
+    load: builtin
+    crate: idpr-core
+    operations: [render]
+    state: partial
+    note: "Rauthy's clients (flows, S256, EdDSA), roles and groups as YAML; diff and apply over idra's API are Later (idra phase 1)"

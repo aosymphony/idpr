@@ -1,0 +1,26 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-check 1  "aoex-idpr-check " 
+.SH NAME
+aoex\-idpr\-check \- Check: token — a provider\*(Aqs token against the rules; assurance — an action\*(Aqs requirement
+.SH SYNOPSIS
+\fBaoex\-idpr\-check\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Check: token — a provider\*(Aqs token against the rules; assurance — an action\*(Aqs requirement
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-idpr\-check\-token(1)
+Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
+.TP
+aoex\-idpr\-check\-assurance(1)
+Check whether the caller\*(Aqs assurance meets an action\*(Aqs requirement; otherwise show the step\-up answer (RFC 9470)
+.TP
+aoex\-idpr\-check\-assertion(1)
+Check a SAML response from the estate\*(Aqs SAML provider: the signature by the provider\*(Aqs configured certificate covering the assertion, the issuer, the destination, the audience, the time window, the bearer confirmation, a first use — then the principal
+.TP
+aoex\-idpr\-check\-help(1)
+Print this message or the help of the given subcommand(s)

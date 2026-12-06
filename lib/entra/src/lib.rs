@@ -1,9 +1,9 @@
-//! # idnt-entra — the Microsoft Entra ID driver
+//! # idpr-entra — the Microsoft Entra ID driver
 //!
 //! Entra ID is an OpenID Connect provider on its v2 endpoints
 //! (`https://login.microsoftonline.com/<tenant>/v2.0`, issuer exact, one
 //! tenant — `common` and `organizations` have no single issuer); its
-//! tokens go through idnt-oidc's rules like any provider's. What Entra
+//! tokens go through idpr-oidc's rules like any provider's. What Entra
 //! does differently lives here:
 //!
 //! - **groups are object ids** — named by the estate's
@@ -12,15 +12,15 @@
 //! - **the group overage**: a token of a person in more groups than it can
 //!   carry (200 in a JWT) names none and points elsewhere instead
 //!   (`_claim_names: {groups: src1}` with `_claim_sources`, or
-//!   `hasgroups: true`); idnt then asks Microsoft Graph
+//!   `hasgroups: true`); idpr then asks Microsoft Graph
 //!   (`users/<oid>/getMemberGroups`, security groups) with the app's own
 //!   client-credentials token (an app permission such as
 //!   `GroupMember.Read.All`). Graph refusing (403) fails the login — a
 //!   principal is never built from fewer groups than the person has;
 //! - strength comes from `acrs` (the authentication contexts the login
 //!   satisfied, bound to authentication strengths by the tenant's
-//!   Conditional Access) and amr — idnt-core's Entra profile;
-//! - the step-up is a claims request for the context (idnt-core).
+//!   Conditional Access) and amr — idpr-core's Entra profile;
+//! - the step-up is a claims request for the context (idpr-core).
 //!
 //! The Graph token is kept in memory until shortly before it ends; it is
 //! never printed.
@@ -29,8 +29,8 @@ use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 
 use async_trait::async_trait;
-use idnt_core::{IdntError, RawIdentity, Result};
-use idnt_oidc::GroupSource;
+use idpr_core::{IdprError, RawIdentity, Result};
+use idpr_oidc::GroupSource;
 use serde_json::{json, Value};
 use tokio::sync::Mutex;
 
@@ -103,13 +103,13 @@ impl Graph {
             .form(&[("grant_type", "client_credentials"), ("client_id", self.cfg.client_id.as_str()), ("client_secret", self.cfg.client_secret.as_str()), ("scope", scope.as_str())])
             .send()
             .await
-            .map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+            .map_err(|e| IdprError::Provider(format!("{url}: {e}")))?;
         let status = r.status();
-        let v: Value = r.json().await.map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{url}: {e}")))?;
         if !status.is_success() {
-            return Err(IdntError::Provider(format!("the Graph token: {} {}", v.get("error").and_then(Value::as_str).unwrap_or("?"), v.get("error_description").and_then(Value::as_str).unwrap_or("").lines().next().unwrap_or(""))));
+            return Err(IdprError::Provider(format!("the Graph token: {} {}", v.get("error").and_then(Value::as_str).unwrap_or("?"), v.get("error_description").and_then(Value::as_str).unwrap_or("").lines().next().unwrap_or(""))));
         }
-        let tok = v.get("access_token").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| IdntError::Provider("the Graph token answer has no access_token".into()))?.to_string();
+        let tok = v.get("access_token").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| IdprError::Provider("the Graph token answer has no access_token".into()))?.to_string();
         let life = v.get("expires_in").and_then(Value::as_u64).unwrap_or(3600);
         *t = Some((tok.clone(), Instant::now() + Duration::from_secs(life.saturating_sub(60))));
         Ok(tok)
@@ -118,15 +118,15 @@ impl Graph {
     async fn post(&self, path: &str, body: Value) -> Result<Value> {
         let tok = self.token().await?;
         let url = format!("{}{path}", self.cfg.graph_url.trim_end_matches('/'));
-        let r = self.http.post(&url).bearer_auth(tok).json(&body).send().await.map_err(|e| IdntError::Provider(format!("{url}: {e}")))?;
+        let r = self.http.post(&url).bearer_auth(tok).json(&body).send().await.map_err(|e| IdprError::Provider(format!("{url}: {e}")))?;
         let status = r.status();
         let v: Value = r.json().await.unwrap_or(Value::Null);
         if status == reqwest::StatusCode::FORBIDDEN || status == reqwest::StatusCode::UNAUTHORIZED {
             let code = v.pointer("/error/code").and_then(Value::as_str).unwrap_or("Authorization_RequestDenied");
-            return Err(IdntError::Provider(format!("Microsoft Graph refused {path} ({status} {code}) — the app needs an application permission to read group memberships (GroupMember.Read.All)")));
+            return Err(IdprError::Provider(format!("Microsoft Graph refused {path} ({status} {code}) — the app needs an application permission to read group memberships (GroupMember.Read.All)")));
         }
         if !status.is_success() {
-            return Err(IdntError::Provider(format!("Microsoft Graph {path} answered {status} {}", v.pointer("/error/code").and_then(Value::as_str).unwrap_or(""))));
+            return Err(IdprError::Provider(format!("Microsoft Graph {path} answered {status} {}", v.pointer("/error/code").and_then(Value::as_str).unwrap_or(""))));
         }
         Ok(v)
     }
@@ -134,7 +134,7 @@ impl Graph {
     /// The group ids of a person (`users/<oid>/getMemberGroups`).
     pub async fn member_groups(&self, oid: &str) -> Result<Vec<String>> {
         if oid.is_empty() || !oid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
-            return Err(IdntError::Claim(format!("oid: {oid:?} is not an object id")));
+            return Err(IdprError::Claim(format!("oid: {oid:?} is not an object id")));
         }
         let v = self.post(&format!("/v1.0/users/{oid}/getMemberGroups"), json!({"securityEnabledOnly": self.cfg.security_enabled_only})).await?;
         Ok(v.get("value").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default())
@@ -164,11 +164,11 @@ impl GroupSource for Graph {
     async fn groups(&self, raw: &RawIdentity) -> Result<Option<Vec<String>>> {
         if let Some(tid) = raw.claims.get("tid").and_then(Value::as_str) {
             if tid != self.cfg.tenant {
-                return Err(IdntError::Claim(format!("tid: the token is of tenant {tid}, not the configured one")));
+                return Err(IdprError::Claim(format!("tid: the token is of tenant {tid}, not the configured one")));
             }
         }
         let ids: Vec<String> = if overage(&raw.claims) {
-            let oid = raw.claims.get("oid").and_then(Value::as_str).ok_or_else(|| IdntError::Claim("oid: missing — the group overage cannot be resolved".into()))?;
+            let oid = raw.claims.get("oid").and_then(Value::as_str).ok_or_else(|| IdprError::Claim("oid: missing — the group overage cannot be resolved".into()))?;
             self.member_groups(oid).await?
         } else if self.cfg.resolve_names {
             raw.claims.get("groups").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()

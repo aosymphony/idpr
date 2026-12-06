@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # login device.sh — standalone shell form of ../../../specs/run/wf/atomic/login.device.yaml.
 # Log in on any device: the device authorization grant (RFC 8628) —
-# idnt shows a code and an address and waits for the approval
+# idpr shows a code and an address and waits for the approval
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --provider, --min-level, --max-age, --timeout, --url-file, --json,
@@ -41,6 +41,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: device"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt login device --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr login device --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
 
 log "login device complete."

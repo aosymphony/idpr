@@ -17,5 +17,5 @@ variables:
 tasks:
 - name: requirements
   command: >-
-    aoex idnt list requirements --json "${JSON}"
+    aoex idpr list requirements --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

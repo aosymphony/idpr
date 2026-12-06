@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aoex-idnt-show-assurance 1  "aoex-idnt-show-assurance " 
+.TH aoex-idpr-show-assurance 1  "aoex-idpr-show-assurance " 
 .SH NAME
-aoex\-idnt\-show\-assurance \- Show the caller\*(Aqs assurance: the level (aal1–3), the methods, when they authenticated, and the provider\*(Aqs own words
+aoex\-idpr\-show\-assurance \- Show the caller\*(Aqs assurance: the level (aal1–3), the methods, when they authenticated, and the provider\*(Aqs own words
 .SH SYNOPSIS
-\fBaoex\-idnt\-show\-assurance\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-show\-assurance\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Show the caller\*(Aqs assurance: the level (aal1–3), the methods, when they authenticated, and the provider\*(Aqs own words.
 .PP
@@ -18,10 +18,10 @@ Read the provider\*(Aqs token from this file (`\-`: standard input; empty = no t
 Read the provider\*(Aqs token from this environment variable (empty = no variable: the AO session, or \-\-token\-file)
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR
-The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)
+The identity file\*(Aqs provider whose token it is (default: idpr\*(Aqs configured provider, else the only Keycloak provider)
 .TP
 \fB\-\-cached\fR
-The provider\*(Aqs token `aoex idnt login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
+The provider\*(Aqs token `aoex idpr login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
 .TP
 \fB\-\-json\fR
 As JSON

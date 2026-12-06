@@ -1,10 +1,10 @@
 .ie \n(.g .ds Aq \(aq
 .el .ds Aq '
-.TH aoex-idnt-check-token 1  "aoex-idnt-check-token " 
+.TH aoex-idpr-check-token 1  "aoex-idpr-check-token " 
 .SH NAME
-aoex\-idnt\-check\-token \- Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
+aoex\-idpr\-check\-token \- Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
 .SH SYNOPSIS
-\fBaoex\-idnt\-check\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-issuer\fR] [\fB\-\-audience\fR] [\fB\-\-ca\-file\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-check\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-issuer\fR] [\fB\-\-audience\fR] [\fB\-\-ca\-file\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s.
 .PP
@@ -18,16 +18,16 @@ Read the provider\*(Aqs token from this file (`\-`: standard input; empty = no t
 Read the provider\*(Aqs token from this environment variable (empty = no variable: the AO session, or \-\-token\-file)
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR
-The identity file\*(Aqs provider whose token it is (default: idnt\*(Aqs configured provider, else the only Keycloak provider)
+The identity file\*(Aqs provider whose token it is (default: idpr\*(Aqs configured provider, else the only Keycloak provider)
 .TP
 \fB\-\-cached\fR
-The provider\*(Aqs token `aoex idnt login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
+The provider\*(Aqs token `aoex idpr login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
 .TP
 \fB\-\-issuer\fR \fI<ISSUER>\fR
 The issuer (default: the provider\*(Aqs)
 .TP
 \fB\-\-audience\fR \fI<AUDIENCE>\fR
-The audience the token must carry (default: idnt\*(Aqs configured audience, else the provider\*(Aqs client id)
+The audience the token must carry (default: idpr\*(Aqs configured audience, else the provider\*(Aqs client id)
 .TP
 \fB\-\-ca\-file\fR \fI<FILE>\fR
 A PEM bundle of the provider\*(Aqs private CA (default: the provider\*(Aqs `ca_file`)

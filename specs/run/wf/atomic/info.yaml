@@ -6,7 +6,7 @@ name: info
 kind: atomic
 group: execute
 description: |-
-  What idnt is, and which of its commands are built
+  What idpr is, and which of its commands are built
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
@@ -17,5 +17,5 @@ variables:
 tasks:
 - name: info
   command: >-
-    aoex idnt info --json "${JSON}"
+    aoex idpr info --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

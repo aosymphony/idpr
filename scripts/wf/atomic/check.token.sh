@@ -47,6 +47,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: token"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}"
 
 log "check token complete."

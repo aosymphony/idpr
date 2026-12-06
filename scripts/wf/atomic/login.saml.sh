@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # login saml.sh — standalone shell form of ../../../specs/run/wf/atomic/login.saml.yaml.
 # Log in at the estate's SAML provider: an AuthnRequest (HTTP-
-# Redirect) — idnt listens on the loopback assertion consumer address
+# Redirect) — idpr listens on the loopback assertion consumer address
 # for the browser's POST, checks the response and shows the principal
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
@@ -44,6 +44,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: saml"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
 
 log "login saml complete."

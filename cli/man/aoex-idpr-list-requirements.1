@@ -1,0 +1,18 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-list-requirements 1  "aoex-idpr-list-requirements " 
+.SH NAME
+aoex\-idpr\-list\-requirements \- List the per\-action requirements in force: the least level and the longest authentication age of each action or pattern, and the default
+.SH SYNOPSIS
+\fBaoex\-idpr\-list\-requirements\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+List the per\-action requirements in force: the least level and the longest authentication age of each action or pattern, and the default.
+.PP
+The built\-in table, raised by idpr\*(Aqs configuration (`actions:`) — an estate may raise a requirement, never lower it.
+.SH OPTIONS
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -6,7 +6,7 @@ name: show config
 kind: atomic
 group: execute
 description: |-
-  Show idnt's configuration in force: the file, the provider, the issuer, the audience, the key cache's timing
+  Show idpr's configuration in force: the file, the provider, the issuer, the audience, the key cache's timing
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
@@ -17,5 +17,5 @@ variables:
 tasks:
 - name: config
   command: >-
-    aoex idnt show config --json "${JSON}"
+    aoex idpr show config --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

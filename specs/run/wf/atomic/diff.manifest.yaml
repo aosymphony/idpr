@@ -11,13 +11,13 @@ runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  PROFILE: ''  # The driver profile (default: the estate provider's kind, else keycloak): keycloak, zitadel, entra, iris, generic-oidc, saml
-  REALM: ''  # The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idnt's `app.realm`, else the provider's realm, else ao)
-  CLIENT: ''  # The GUIs' login client (default: idnt's `app.client`, else the provider's client id, else ao-fleet)
-  REDIRECT: ''  # A redirect address of the login client (repeatable; none given: idnt's `app.redirects`)
-  CLI_CLIENT: ''  # The command line's client — public, the device grant and a loopback redirect (default: idnt's `app.cli_client`; empty = none)
-  CLI_REDIRECT: ''  # A loopback redirect of the command line's client (repeatable; none given: idnt's `app.cli_redirects`, else http://127.0.0.1:8975/callback)
-  PROVIDER: ''  # The identity file's provider (default: idnt's configured provider, else the only one)
+  PROFILE: ''  # The driver profile (default: the estate provider's kind, else keycloak): keycloak, zitadel, entra, idra, generic-oidc, saml
+  REALM: ''  # The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr's `app.realm`, else the provider's realm, else ao)
+  CLIENT: ''  # The GUIs' login client (default: idpr's `app.client`, else the provider's client id, else ao-fleet)
+  REDIRECT: ''  # A redirect address of the login client (repeatable; none given: idpr's `app.redirects`)
+  CLI_CLIENT: ''  # The command line's client — public, the device grant and a loopback redirect (default: idpr's `app.cli_client`; empty = none)
+  CLI_REDIRECT: ''  # A loopback redirect of the command line's client (repeatable; none given: idpr's `app.cli_redirects`, else http://127.0.0.1:8975/callback)
+  PROVIDER: ''  # The identity file's provider (default: idpr's configured provider, else the only one)
   FAIL_ON_DRIFT: 'false'  # Exit 1 when the provider differs from the manifest — true | false
   JSON: 'false'  # As JSON — true | false
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
@@ -25,5 +25,5 @@ variables:
 tasks:
 - name: manifest
   command: >-
-    aoex idnt diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --json "${JSON}"
+    aoex idpr diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

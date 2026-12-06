@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: assurance"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt show assurance --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr show assurance --token-file "${FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --json "${JSON}"
 
 log "show assurance complete."

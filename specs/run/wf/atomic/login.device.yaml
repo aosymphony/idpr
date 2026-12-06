@@ -6,12 +6,12 @@ name: login device
 kind: atomic
 group: execute
 description: |-
-  Log in on any device: the device authorization grant (RFC 8628) — idnt shows a code and an address and waits for the approval
+  Log in on any device: the device authorization grant (RFC 8628) — idpr shows a code and an address and waits for the approval
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  PROVIDER: ''  # The identity file's provider (default: idnt's configured provider, else the only one)
+  PROVIDER: ''  # The identity file's provider (default: idpr's configured provider, else the only one)
   MIN_LEVEL: ''  # The least level the login must prove — a step-up asks the provider for it in its words (empty = none asked)
   MAX_AGE: ''  # The longest time since the authentication (`15m`; empty = none asked)
   TIMEOUT: '300'  # How long to wait for the browser or the approval, in seconds
@@ -22,5 +22,5 @@ variables:
 tasks:
 - name: device
   command: >-
-    aoex idnt login device --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
+    aoex idpr login device --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

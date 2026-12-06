@@ -1,0 +1,31 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-login-code 1  "aoex-idpr-login-code " 
+.SH NAME
+aoex\-idpr\-login\-code \- Log in with a browser: the authorization code with PKCE to the loopback redirect (RFC 8252) — idpr listens, the provider sends the browser back; the principal is shown and the token kept for \-\-cached
+.SH SYNOPSIS
+\fBaoex\-idpr\-login\-code\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Log in with a browser: the authorization code with PKCE to the loopback redirect (RFC 8252) — idpr listens, the provider sends the browser back; the principal is shown and the token kept for \-\-cached
+.SH OPTIONS
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idpr\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-min\fR \fI<MIN_LEVEL>\fR
+The least level the login must prove — a step\-up asks the provider for it in its words (empty = none asked)
+.TP
+\fB\-\-max\-age\fR \fI<MAX_AGE>\fR
+The longest time since the authentication (`15m`; empty = none asked)
+.TP
+\fB\-\-timeout\fR \fI<TIMEOUT>\fR [default: 300]
+How long to wait for the browser or the approval, in seconds
+.TP
+\fB\-\-url\-file\fR \fI<URL_FILE>\fR
+Also write the address to open to this file (0600; empty = only on standard error)
+.TP
+\fB\-\-json\fR
+As JSON
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

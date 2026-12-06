@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # show config.sh — standalone shell form of ../../../specs/run/wf/atomic/show.config.yaml.
-# Show idnt's configuration in force: the file, the provider, the
+# Show idpr's configuration in force: the file, the provider, the
 # issuer, the audience, the key cache's timing
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
@@ -30,6 +30,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: config"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt show config --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr show config --json "${JSON}"
 
 log "show config complete."

@@ -6,12 +6,12 @@ name: login saml
 kind: atomic
 group: execute
 description: |-
-  Log in at the estate's SAML provider: an AuthnRequest (HTTP-Redirect) — idnt listens on the loopback assertion consumer address for the browser's POST, checks the response and shows the principal
+  Log in at the estate's SAML provider: an AuthnRequest (HTTP-Redirect) — idpr listens on the loopback assertion consumer address for the browser's POST, checks the response and shows the principal
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  PROVIDER: ''  # The identity file's provider (default: idnt's configured provider, else the only one)
+  PROVIDER: ''  # The identity file's provider (default: idpr's configured provider, else the only one)
   MIN_LEVEL: ''  # The least level the login must prove — a step-up asks the provider for it in its words (empty = none asked)
   MAX_AGE: ''  # The longest time since the authentication (`15m`; empty = none asked)
   TIMEOUT: '300'  # How long to wait for the browser or the approval, in seconds
@@ -23,5 +23,5 @@ variables:
 tasks:
 - name: saml
   command: >-
-    aoex idnt login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
+    aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

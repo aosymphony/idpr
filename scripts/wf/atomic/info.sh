@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # info.sh — standalone shell form of ../../../specs/run/wf/atomic/info.yaml.
-# What idnt is, and which of its commands are built
+# What idpr is, and which of its commands are built
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --json, --time-limit, --memory-limit
@@ -29,6 +29,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: info"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idnt info --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr info --json "${JSON}"
 
 log "info complete."

@@ -13,6 +13,11 @@
 # provisioning stops idra on its failure path (fixtures/live/idra-down.sh, by
 # PID), the last task always; idra-up.sh's watchdog stops it when the case's
 # scratch is gone.
+#
+# UNDER LOAD (v1.1.46: the gate timed out on a busy node): the waits are
+# generous — a minute for the login's URL, 240 s and 180 s for the device and
+# the code login (idra's proof of work is solved on the CPU), a minute for
+# each call of the browser stand-in — a fast node passes as fast as before.
 name: live-idra
 description: |-
   Scenario: login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1); the idra manifest.
@@ -42,8 +47,8 @@ tasks:
 - name: the-device-login
   depends_on: [provision-idra]
   command: >-
-    { aoex idpr login device --timeout 90 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
-    for i in $(seq 100); do test -s "${WORK}/device.url" && break; sleep 0.1; done;
+    { aoex idpr login device --timeout 240 --url-file "${WORK}/device.url" > "${WORK}/device.out" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
+    for i in $(seq 600); do test -s "${WORK}/device.url" && break; sleep 0.1; done; test -s "${WORK}/device.url" || { echo "no device URL within 60 s"; cat "${WORK}/device.err"; };
     python3 -I "${FIXTURES}/live/idra-browser.py" device "$(cat "${WORK}/device.url")" --email anna@example.org --password-file "${WORK}/idra/anna.pw" > "${WORK}/walk.out" 2>&1
     && wait "$(cat "${WORK}/device.pid")"
     && grep -q '^account *anna (first login' "${WORK}/device.out" && grep -q '^groups *ao-users' "${WORK}/device.out"
@@ -53,8 +58,8 @@ tasks:
 - name: the-code-login
   depends_on: [the-device-login]
   command: >-
-    { aoex idpr login code --timeout 60 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
-    for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
+    { aoex idpr login code --timeout 180 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
+    for i in $(seq 600); do test -s "${WORK}/code.url" && break; sleep 0.1; done; test -s "${WORK}/code.url" || { echo "no login URL within 60 s"; cat "${WORK}/code.err"; };
     python3 -I "${FIXTURES}/live/idra-browser.py" code "$(cat "${WORK}/code.url")" --email anna@example.org --password-file "${WORK}/idra/anna.pw" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"

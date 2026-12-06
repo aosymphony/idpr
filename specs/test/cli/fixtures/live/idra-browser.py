@@ -31,14 +31,14 @@ def solve(challenge):
 
 
 def session(s, base):
-    r = s.post(f"{base}/oidc/session", timeout=20)
+    r = s.post(f"{base}/oidc/session", timeout=60)
     r.raise_for_status()
     cookie = r.headers["set-cookie"].split(";")[0]
     return {"cookie": cookie, "x-csrf-token": r.json()["csrf_token"]}
 
 
 def pow_(s, base):
-    r = s.post(f"{base}/pow", timeout=20)
+    r = s.post(f"{base}/pow", timeout=60)
     r.raise_for_status()
     return solve(r.text.strip())
 
@@ -47,7 +47,7 @@ def login(s, base, h, email, pw, q):
     body = {"email": email, "password": pw, "pow": pow_(s, base), "client_id": q["client_id"], "redirect_uri": q["redirect_uri"],
             "scopes": q.get("scope", "openid").split(), "state": q.get("state"), "nonce": q.get("nonce"),
             "code_challenge": q.get("code_challenge"), "code_challenge_method": q.get("code_challenge_method")}
-    r = s.post(f"{base}/oidc/authorize?" + urllib.parse.urlencode(q), headers=h, json=body, allow_redirects=False, timeout=30)
+    r = s.post(f"{base}/oidc/authorize?" + urllib.parse.urlencode(q), headers=h, json=body, allow_redirects=False, timeout=60)
     if r.status_code != 202:
         sys.exit(f"idra refused the login: {r.status_code} {r.text[:200]}")
     return r.headers.get("location", "")
@@ -72,7 +72,7 @@ def main():
         loc = login(s, base, h, a.email, pw, q)
         print(loc.split("?")[0] + "?…")
         if a.deliver:
-            requests.get(loc, timeout=30)
+            requests.get(loc, timeout=60)
         return 0
     # device: idra's own login (client rauthy) authenticates the session, then the code is accepted
     v = secrets.token_urlsafe(48)
@@ -80,7 +80,7 @@ def main():
     login(s, base, h, a.email, pw, {"client_id": "rauthy", "redirect_uri": f"{base}/oidc/callback", "response_type": "code",
                                      "code_challenge": ch, "code_challenge_method": "S256", "nonce": secrets.token_urlsafe(12), "state": secrets.token_urlsafe(12)})
     code = q.get("user_code") or q.get("code", "")
-    r = s.post(f"{base}/oidc/device/verify", headers=h, json={"user_code": code, "pow": pow_(s, base), "device_accepted": "decline" if a.deny else "accept"}, timeout=30)
+    r = s.post(f"{base}/oidc/device/verify", headers=h, json={"user_code": code, "pow": pow_(s, base), "device_accepted": "decline" if a.deny else "accept"}, timeout=60)
     if r.status_code not in (200, 202):
         sys.exit(f"idra refused the device code: {r.status_code} {r.text[:200]}")
     print(f"device code {'declined' if a.deny else 'accepted'}")

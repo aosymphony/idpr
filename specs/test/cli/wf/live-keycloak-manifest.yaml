@@ -2,7 +2,7 @@
 #
 # THE DRIFT AND THE APPLY against a REAL Keycloak (quay.io/keycloak/keycloak
 # 26.8.2 in a throw-away rootless podman container on a free loopback port,
-# fixtures/live/kc-up.sh: realm `ao` with people, groups and the management
+# fixtures/live/keycloak-up.sh: realm `ao` with people, groups and the management
 # client `ao-idpr-manage` — a service account limited to realm-management's
 # client, realm and group roles — but NOT AO's footprint): `diff manifest`
 # names what is missing (the clients ao-fleet and ao-cli, AO's realm roles,
@@ -11,7 +11,7 @@
 # requirements.yaml) `--dry-run false` is refused for four eyes and audited;
 # on a laboratory estate (requirements.yaml `production: false`) it applies,
 # and the diff then finds no drift. Keycloak's own Admin REST API confirms
-# the device grant, PKCE and the mappers (fixtures/live/kc-admin.py). A
+# the device grant, PKCE and the mappers (fixtures/live/keycloak-admin.py). A
 # redirect changed behind idpr's back shows as drift and the apply restores
 # it. The audit chain holds. SKIP (77) without podman or the image.
 name: live-keycloak-manifest
@@ -35,8 +35,8 @@ tasks:
 - name: provision-keycloak
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
-    KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    KC_TTL=900 bash "${FIXTURES}/live/keycloak-up.sh" "${WORK}/kc" > "${WORK}/keycloak-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/keycloak-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/keycloak-up.out"; exit 1; };
     url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
     printf 'provider: kc\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idpr-manage\n  client_secret_file: %s\n' "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idpr/idpr.yaml"
@@ -80,21 +80,21 @@ tasks:
 - name: keycloak-says-the-same
   depends_on: [the-apply-on-a-laboratory-estate]
   command: >-
-    test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli attributes.oauth2.device.authorization.grant.enabled)" = true
-    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli publicClient)" = true
-    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-fleet attributes.pkce.code.challenge.method)" = S256
-    && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-cli protocolMappers > "${WORK}/mappers.json"
+    test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-cli attributes.oauth2.device.authorization.grant.enabled)" = true
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-cli publicClient)" = true
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-fleet attributes.pkce.code.challenge.method)" = S256
+    && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-cli protocolMappers > "${WORK}/mappers.json"
     && grep -q 'oidc-audience-mapper' "${WORK}/mappers.json" && grep -q 'oidc-amr-mapper' "${WORK}/mappers.json"
-    && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" realm-attr acr.loa.map > "${WORK}/loa.txt" && grep -q 'urn:ao:acr:aal3' "${WORK}/loa.txt"
+    && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" realm-attr acr.loa.map > "${WORK}/loa.txt" && grep -q 'urn:ao:acr:aal3' "${WORK}/loa.txt"
 - name: a-change-behind-idprs-back
   depends_on: [keycloak-says-the-same]
   command: >-
-    python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" set-redirects ao-fleet https://evil.example/cb
+    python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" set-redirects ao-fleet https://evil.example/cb
     && aoex idpr diff manifest > "${WORK}/diff5.txt"
     && grep -Eq '^ +clients.ao-fleet.redirect_uris +want http://127.0.0.1:8975/callback +have https://evil.example/cb' "${WORK}/diff5.txt"
     && aoex idpr apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'client ao-fleet: flags, redirects' "${WORK}/apply2.txt"
     && aoex idpr diff manifest --fail-on-drift > /dev/null
-    && test "$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" client ao-fleet redirectUris)" = '["http://127.0.0.1:8975/callback"]'
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-fleet redirectUris)" = '["http://127.0.0.1:8975/callback"]'
 - name: the-audit-chain
   depends_on: [a-change-behind-idprs-back]
   command: >-
@@ -103,4 +103,4 @@ tasks:
 - name: remove-keycloak
   depends_on: [the-audit-chain]
   command: >-
-    bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"
+    bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

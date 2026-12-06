@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """The live Keycloak's own Admin REST API, as the scenarios' independent
-check of what idpr changed (never idpr's code): kc-admin.py DIR VERB …
+check of what idpr changed (never idpr's code): keycloak-admin.py DIR VERB …
   client CLIENT_ID FIELD       print a client's field (attributes.X for an attribute)
   set-redirects CLIENT_ID URI  change a client's redirect addresses behind idpr's back
   realm-attr NAME              print a realm attribute

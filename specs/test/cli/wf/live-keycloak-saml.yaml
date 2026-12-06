@@ -1,7 +1,7 @@
 # AO workflow — scenario: live-keycloak-saml
 #
 # AO AS A SAML SERVICE PROVIDER of a REAL Keycloak (26.8.2 as the SAML
-# identity provider, rootless podman, fixtures/live/kc-up.sh: AO's SAML client
+# identity provider, rootless podman, fixtures/live/keycloak-up.sh: AO's SAML client
 # with signed documents and assertions, RSA-SHA256): idpr configured from the
 # realm's own SAML metadata; `login saml` sends the AuthnRequest and listens on
 # the loopback assertion consumer address; the person (fixtures/live/browser.py:
@@ -29,8 +29,8 @@ tasks:
 - name: provision-keycloak
   command: >-
     mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
-    KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
+    KC_TTL=900 bash "${FIXTURES}/live/keycloak-up.sh" "${WORK}/kc" > "${WORK}/keycloak-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/keycloak-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/keycloak-up.out"; exit 1; };
     printf 'saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: %s\n' "${WORK}/kc/saml-idp-metadata.xml" > "${AO_HOME}/config/idpr/idpr.yaml"
 - name: login-saml
   depends_on: [provision-keycloak]
@@ -48,4 +48,4 @@ tasks:
     rid=$(python3 -c 'import sys,zlib,base64,urllib.parse as u; q=dict(u.parse_qsl(u.urlparse(open(sys.argv[1]).read().strip()).query)); x=zlib.decompress(base64.b64decode(q["SAMLRequest"]),-15).decode(); print(x.split(" ID=\"",1)[1].split("\"",1)[0])' "${WORK}/authn.url");
     rc=0; aoex idpr check assertion --response-file "${WORK}/resp.b64" --request-id "$rid" 2> "${WORK}/replay.err" || rc=$?;
     test "$rc" -eq 1 && grep -q 'a replay' "${WORK}/replay.err"
-    && bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"
+    && bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

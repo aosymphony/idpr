@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The live Keycloak's realm `ao` for idpr's scenarios (kc-up.sh): the users
+"""The live Keycloak's realm `ao` for idpr's scenarios (keycloak-up.sh): the users
 anna (ao-users, ao-viewer) and bob (ao-users, ao-platform-admin), the groups;
 the management client `ao-idpr-manage` (a service account with the
 client scope kc-admin-api and the realm-management roles it needs to read and change AO's clients, roles,

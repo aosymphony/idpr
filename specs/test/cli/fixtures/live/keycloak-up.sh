@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# kc-up.sh DIR — a throw-away Keycloak for idpr's live scenarios: rootless podman
+# keycloak-up.sh DIR — a throw-away Keycloak for idpr's live scenarios: rootless podman
 # under the caller, host network on an acquired loopback port, `start-dev`; the realm
-# `ao` made by kc-setup.py (users, the management client, a SAML client — NOT
+# `ao` made by keycloak-setup.py (users, the management client, a SAML client — NOT
 # AO's footprint: the scenarios render, diff and apply that). Writes DIR/env
 # (KC_URL, KC_CTR, the secret files' paths; never a secret itself). Exit 77 (SKIP)
 # without podman, without the image, or with less than 8 GB of memory available.
-# The container ends by itself after KC_TTL seconds (default 1800); kc-down.sh DIR
+# The container ends by itself after KC_TTL seconds (default 1800); keycloak-down.sh DIR
 # removes it at once.
 set -euo pipefail
 dir="$1"; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -33,5 +33,5 @@ KC_URL=$url
 KC_CTR=$ctr
 KC_DIR=$dir
 ENV
-KC_URL="$url" KC_DIR="$dir" python3 -I "$here/kc-setup.py"
+KC_URL="$url" KC_DIR="$dir" python3 -I "$here/keycloak-setup.py"
 echo "keycloak at $url ($ctr)"

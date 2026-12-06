@@ -1,7 +1,7 @@
 # AO workflow — scenario: live-keycloak-terraform
 #
 # THE TERRAFORM RENDERING, applied for real and checked by idpr's own diff: a
-# REAL Keycloak (26.8.2, rootless podman, fixtures/live/kc-up.sh) with an empty
+# REAL Keycloak (26.8.2, rootless podman, fixtures/live/keycloak-up.sh) with an empty
 # realm `ao-tf`; `render manifest --format terraform` writes AO's footprint as
 # HCL for the keycloak/keycloak provider; OpenTofu (ghcr.io/opentofu/opentofu
 # 1.10.7 in a container; the provider fetched from its registry) validates and
@@ -32,9 +32,9 @@ tasks:
   command: >-
     podman image exists "${TOFU_IMAGE}" 2> /dev/null || { echo "SKIP: image ${TOFU_IMAGE} missing (podman pull ${TOFU_IMAGE})"; exit 77; };
     mkdir -p "${WORK}/tf" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
-    KC_TTL=900 bash "${FIXTURES}/live/kc-up.sh" "${WORK}/kc" > "${WORK}/kc-up.out" 2>&1; rc=$?;
-    if [ "$rc" -eq 77 ]; then cat "${WORK}/kc-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/kc-up.out"; exit 1; };
-    python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" realm ao-tf && python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" tf-client
+    KC_TTL=900 bash "${FIXTURES}/live/keycloak-up.sh" "${WORK}/kc" > "${WORK}/keycloak-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/keycloak-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/keycloak-up.out"; exit 1; };
+    python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" realm ao-tf && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" tf-client
     && url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env")
     && printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao-tf\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml"
     && printf 'provider: kc\nmanage:\n  token_env: IDPR_KC_ADMIN_TOKEN\n' > "${AO_HOME}/config/idpr/idpr.yaml"
@@ -53,6 +53,6 @@ tasks:
 - name: idpr-finds-what-the-manifest-names
   depends_on: [render-and-apply-with-opentofu]
   command: >-
-    IDPR_KC_ADMIN_TOKEN="$(python3 -I "${FIXTURES}/live/kc-admin.py" "${WORK}/kc" token)" aoex idpr diff manifest --realm ao-tf --cli-client ao-cli --redirect http://127.0.0.1:8975/callback --json > "${WORK}/diff.json"
+    IDPR_KC_ADMIN_TOKEN="$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" token)" aoex idpr diff manifest --realm ao-tf --cli-client ao-cli --redirect http://127.0.0.1:8975/callback --json > "${WORK}/diff.json"
     && python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["drift"]; p=[i["path"] for i in d]; assert p==["realm.acr.loa.map"], p' "${WORK}/diff.json"
-    && bash "${FIXTURES}/live/kc-down.sh" "${WORK}/kc"
+    && bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

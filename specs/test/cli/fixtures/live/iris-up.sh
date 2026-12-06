@@ -71,7 +71,7 @@ chmod 600 "$dir/config.toml"
 # backgrounded `cd && setsid …` list is its subshell's, and stopping that leaves rauthy running)
 rm -f "$dir/pid"
 ( cd "$dir" && setsid sh -c 'echo $$ > "$2/pid"; exec "$1" serve -c "$2/config.toml"' iris "$bin" "$dir" > "$dir/rauthy.log" 2>&1 < /dev/null & )
-for _ in $(seq 1 50); do [ -s "$dir/pid" ] && break; sleep 0.1; done
+for _ in $(seq 1 300); do [ -s "$dir/pid" ] && break; sleep 0.1; done
 pid=$(cat "$dir/pid")
 # THE SCENARIO STOPS WHAT IT STARTS: iris-down.sh (by this PID) ends every task's failure path and the
 # last task; a watchdog stops iris as well when DIR is gone (the case's scratch removed) or after
@@ -81,7 +81,7 @@ setsid bash -c 'pid=$1 dir=$2 ttl=$3; end=$(( $(date +%s) + ttl ));
     if [ ! -d "$dir" ] || [ "$(date +%s)" -ge "$end" ]; then kill "$pid" 2> /dev/null; exit 0; fi; sleep 5
   done' iris-watchdog "$pid" "$dir" "${IRIS_TTL:-1800}" > /dev/null 2>&1 < /dev/null &
 url="http://localhost:$port/auth/v1"
-for _ in $(seq 1 120); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && break; sleep 1; done
+for _ in $(seq 1 300); do curl -fsS -o /dev/null "$url/.well-known/openid-configuration" 2> /dev/null && break; sleep 1; done
 curl -fsS -o /dev/null "$url/.well-known/openid-configuration" || { echo "iris did not come up at $url"; tail -15 "$dir/rauthy.log"; kill "$pid" 2> /dev/null; exit 1; }
 cat > "$dir/env" <<ENV
 IRIS_URL=$url

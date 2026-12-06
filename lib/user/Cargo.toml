@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 # the fleet's roots (fndn_prim::place)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.46" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.47" }
 idpr-core.workspace = true
 user-lib.workspace = true
 async-trait.workspace = true

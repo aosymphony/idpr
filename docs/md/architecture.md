@@ -121,10 +121,10 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 - As a UML component: what it uses, what uses it, the daemons it ships.
 
-<!-- diag:view uml_component_idnt -->
-![UML: idnt — components](../diagrams/types/uml_component_idnt.svg)
+<!-- diag:view uml_component_idpr -->
+![UML: idpr — components](../diagrams/types/uml_component_idpr.svg)
 
 - The requirements of the standards its features serve (SysML requirement diagram).
 
-<!-- diag:view sysml_requirement_idnt -->
-![SysML: idnt — the requirements it serves](../diagrams/types/sysml_requirement_idnt.svg)
+<!-- diag:view sysml_requirement_idpr -->
+![SysML: idpr — the requirements it serves](../diagrams/types/sysml_requirement_idpr.svg)

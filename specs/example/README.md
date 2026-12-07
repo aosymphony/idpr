@@ -67,7 +67,7 @@ scripts/aoex.sh idpr example check-token-negative-cases
 
 ## Not covered
 
-- The principal of an AO session (`show principal` without a token): it needs a login through op/user; `check-assurance-step-up` shows the refusal without a session.
+- The principal of an AO session (`show principal` without a token): it needs a login through op/usrm; `check-assurance-step-up` shows the refusal without a session.
 - A provider behind a private CA (`check token --ca-file`): the stand-in speaks plain http on the loopback address.
 - The logins, `diff | apply manifest` against a provider and SAML: they need a provider that answers — the family's CLI scenarios (stand-ins and live containers) show them.
 - `aoex idpr serve` (the REST API): it has no card.

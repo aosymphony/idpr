@@ -1,17 +1,17 @@
-//! # idpr-user — idpr over op/user's account plane
+//! # idpr-user — idpr over op/usrm's account plane
 //!
-//! op/user holds the accounts, the provider logins, the subject links and
+//! op/usrm holds the accounts, the provider logins, the subject links and
 //! AO's own sessions; idpr does not repeat them. This crate reads them:
 //!
-//! - [`AoSessionResolver`]: an AO session token (`aoex user login`, the
-//!   GUI's session) → the AO principal. Its assurance is what op/user's
+//! - [`AoSessionResolver`]: an AO session token (`aoex usrm login`, the
+//!   GUI's session) → the AO principal. Its assurance is what op/usrm's
 //!   session record keeps of the login: the methods (`amr`), the
 //!   provider's class (`acr`), the moment and the level
 //!   ([`session_assurance`]) — read, never judged again, never guessed
 //!   upwards; a record that names no methods is AAL1.
-//! - [`UserLinkStore`]: op/user's `external` table (account → provider +
+//! - [`UserLinkStore`]: op/usrm's `external` table (account → provider +
 //!   subject, `users.toml`) as idpr's link table — read only; the link is
-//!   made by op/user at the first login or a directory sync.
+//!   made by op/usrm at the first login or a directory sync.
 //! - [`EstateProvider`]: the identity file's provider (`identity.yaml`) as
 //!   idpr's issuer, client and audience.
 
@@ -22,16 +22,16 @@ use idpr_core::{
     AoPrincipal, AoUserId, Assurance, AssuranceLevel, AuthMethod, ExternalSubject, IdprError, IdpKind, LinkOutcome, LinkStore, PrincipalKind, PrincipalResolver, Result, SessionRef, SessionSource, TenantId,
 };
 use time::OffsetDateTime;
-use user_lib::identity::ProviderKind;
-use user_lib::{Auth, IdentityFile, UserStore};
+use usrl_lib::identity::ProviderKind;
+use usrl_lib::{Auth, IdentityFile, UserStore};
 
 /// The issuer of a local AO account's subject.
 pub const AO_ISSUER: &str = "ao";
 
-/// op/user's account store, as op/user opens it (`user_lib::users_file`:
+/// op/usrm's account store, as op/usrm opens it (`usrl_lib::users_file`:
 /// `AO_USERS_FILE`, else `$AO_DATA/ao/users.toml`).
 pub fn users_file() -> PathBuf {
-    user_lib::users_file()
+    usrl_lib::users_file()
 }
 
 /// The account store, read (missing: empty).
@@ -57,7 +57,7 @@ pub struct EstateProvider {
     /// the generic OpenID Connect configuration it is (the login client's
     /// secret references, scopes, the command line's redirect, the claims a
     /// token must carry — Entra's `tid`)
-    pub oidc: user_lib::identity::OidcConfig,
+    pub oidc: usrl_lib::identity::OidcConfig,
     /// Keycloak: the server and the realm (the Admin REST API's place)
     pub keycloak: Option<(String, String)>,
     /// Entra ID: the directory (tenant) id
@@ -69,7 +69,7 @@ impl EstateProvider {
     /// a public client).
     pub fn client_secret(&self) -> Result<Option<String>> {
         let o = &self.oidc;
-        user_lib::identity::secret_given(o.client_secret_file.as_deref(), o.client_secret_env.as_deref(), o.client_secret_ref.as_deref(), "client_secret").map_err(IdprError::Config)
+        usrl_lib::identity::secret_given(o.client_secret_file.as_deref(), o.client_secret_env.as_deref(), o.client_secret_ref.as_deref(), "client_secret").map_err(IdprError::Config)
     }
 }
 
@@ -94,7 +94,7 @@ pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<Estate
         }
         _ => return Err(IdprError::Config("the identity file has several providers idpr could take — name one (`provider:` or --provider)".into())),
     };
-    let make = |kind: IdpKind, oidc: user_lib::identity::OidcConfig, audience: Option<String>, keycloak: Option<(String, String)>, tenant: Option<String>| EstateProvider {
+    let make = |kind: IdpKind, oidc: usrl_lib::identity::OidcConfig, audience: Option<String>, keycloak: Option<(String, String)>, tenant: Option<String>| EstateProvider {
         name: p.name.clone(),
         kind,
         issuer: oidc.issuer.clone(),
@@ -112,13 +112,13 @@ pub fn estate_provider(file: &IdentityFile, name: Option<&str>) -> Result<Estate
             Ok(make(IdpKind::Keycloak, kc.oidc(), kc.audience.clone(), Some((kc.base_url.clone(), kc.realm.clone())), None))
         }
         ProviderKind::Oidc(o) => Ok(make(IdpKind::GenericOidc, o.clone(), None, None, None)),
-        ProviderKind::Ldap(_) => Err(IdprError::Config(format!("provider '{}' is an LDAP directory — it issues no tokens (op/user's password login reads it)", p.name))),
+        ProviderKind::Ldap(_) => Err(IdprError::Config(format!("provider '{}' is an LDAP directory — it issues no tokens (op/usrm's password login reads it)", p.name))),
         other => {
             let (preset, cfg) = other.preset().ok_or_else(|| IdprError::Config(format!("provider '{}' is of kind {}", p.name, kind_name(other))))?;
             let r = cfg.resolve(preset).map_err(|e| IdprError::Config(format!("provider '{}': {e}", p.name)))?;
             let kind = match preset {
-                user_lib::presets::Preset::Entra => IdpKind::Entra,
-                user_lib::presets::Preset::Zitadel => IdpKind::Zitadel,
+                usrl_lib::presets::Preset::Entra => IdpKind::Entra,
+                usrl_lib::presets::Preset::Zitadel => IdpKind::Zitadel,
                 _ => IdpKind::GenericOidc,
             };
             let tenant = r.oidc.require_claims.get("tid").cloned();
@@ -149,7 +149,7 @@ fn providers_of(file: &IdentityFile, issuer: &str) -> Vec<String> {
         .collect()
 }
 
-/// op/user's subject links as idpr's link table (read only).
+/// op/usrm's subject links as idpr's link table (read only).
 pub struct UserLinkStore {
     pub users_file: PathBuf,
     pub identity: IdentityFile,
@@ -169,7 +169,7 @@ impl LinkStore for UserLinkStore {
             }
             return Ok(LinkOutcome::Linked(AoUserId(name.clone())));
         }
-        // the rules of op/user's login: no service account, no local name, one provider and one subject per account
+        // the rules of op/usrm's login: no service account, no local name, one provider and one subject per account
         if st.services.iter().any(|s| s.name == username) {
             return Err(IdprError::Link(format!("'{username}' is a service account here — a provider's token cannot reach it")));
         }
@@ -190,18 +190,18 @@ pub struct AoSessionResolver {
 }
 
 impl AoSessionResolver {
-    /// Over op/user's store at its usual places (`AO_USERS_FILE` /
+    /// Over op/usrm's store at its usual places (`AO_USERS_FILE` /
     /// `$AO_DATA/ao/users.toml`, `AO_ROLES_FILE`, `AO_IDENTITY_FILE`).
     pub fn from_env() -> Self {
         let users = users_file();
-        let identity_path = user_lib::default_identity_path();
-        let auth = Auth::with_paths(users.clone(), user_lib::default_roles_path()).with_identity_file(identity_path.clone());
+        let identity_path = usrl_lib::default_identity_path();
+        let auth = Auth::with_paths(users.clone(), usrl_lib::default_roles_path()).with_identity_file(identity_path.clone());
         let identity = IdentityFile::load(&identity_path).ok();
         AoSessionResolver { auth, users_file: users, identity }
     }
 
     fn principal(&self, token: &str) -> Result<AoPrincipal> {
-        let info = self.auth.session_info(token).ok_or_else(|| IdprError::Time("the AO session is not valid (ended, idle too long, or logged out) — `aoex user login`".into()))?;
+        let info = self.auth.session_info(token).ok_or_else(|| IdprError::Time("the AO session is not valid (ended, idle too long, or logged out) — `aoex usrm login`".into()))?;
         let st = read_store(&self.users_file)?;
         let provider = self.auth.session_provider(token);
         let subject = match (&provider, st.external.get(&info.user)) {
@@ -235,14 +235,14 @@ impl AoSessionResolver {
     }
 }
 
-/// WHAT AN AO SESSION PROVED, in idpr's shape: op/user keeps the login's
+/// WHAT AN AO SESSION PROVED, in idpr's shape: op/usrm keeps the login's
 /// methods (`amr`), the provider's class (`acr`), the moment and the level
 /// in the session's record; this reads them — it does not judge again.
 /// A break-glass session is its own level in AO and has no place on idpr's
 /// ladder: here it is the lowest level, said so in the reasoning (never
 /// upwards). A session whose record names no methods is `aal1`.
-pub fn session_assurance(info: &user_lib::SessionInfo) -> Assurance {
-    use user_lib::assurance::Level;
+pub fn session_assurance(info: &usrl_lib::SessionInfo) -> Assurance {
+    use usrl_lib::assurance::Level;
     let a = &info.assurance;
     let level = match a.level {
         Level::Aal1 | Level::BreakGlass => AssuranceLevel::Aal1,
@@ -253,7 +253,7 @@ pub fn session_assurance(info: &user_lib::SessionInfo) -> Assurance {
         .amr
         .iter()
         .filter_map(|m| match m.as_str() {
-            // op/user's own words beside RFC 8176's
+            // op/usrm's own words beside RFC 8176's
             "backup-code" => Some(AuthMethod::Otp),
             "x509" => Some(AuthMethod::Certificate),
             "key" => Some(AuthMethod::Unknown("service-key".into())),
@@ -367,9 +367,9 @@ mod tests {
         let users = d.path().join("users.toml");
         let auth = Auth::with_paths(users.clone(), d.path().join("roles.yaml"));
         let (totp, _) = auth.register("root", "root-local-pw-1", &[], None).unwrap();
-        let user_lib::LoginStep::Challenge(ch) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("a challenge") };
+        let usrl_lib::LoginStep::Challenge(ch) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("a challenge") };
         let step = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 30;
-        let code = user_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step);
+        let code = usrl_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step);
         let token = auth.mfa(&ch, &code).unwrap().0;
         let r = AoSessionResolver { auth: Auth::with_paths(users.clone(), d.path().join("roles.yaml")), users_file: users, identity: None };
         let p = r.resolve(&token).await.unwrap();
@@ -391,7 +391,7 @@ mod tests {
         std::fs::write(&users, "[policy]\nfactors = 1\n").unwrap();
         let auth = Auth::with_paths(users, d.join("roles.yaml"));
         let (totp, _) = auth.register("root", "root-local-pw-1", &[], None).unwrap();
-        let user_lib::LoginStep::Session(token, _) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("one factor") };
+        let usrl_lib::LoginStep::Session(token, _) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!("one factor") };
         (auth, token, totp)
     }
 
@@ -406,9 +406,9 @@ mod tests {
         // a per-action requirement of aal2 falls short by the level
         let policy = idpr_core::ActionPolicy::default();
         assert!(matches!(policy.check("anything.else", &p.assurance, OffsetDateTime::now_utc()), idpr_core::Decision::StepUp(_)));
-        // the step-up in op/user: the same session, aal2, authenticated now
+        // the step-up in op/usrm: the same session, aal2, authenticated now
         let step = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs() / 30;
-        auth.step_up(&token, &user_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step)).unwrap();
+        auth.step_up(&token, &usrl_lib::totp_at(&data_encoding::BASE32_NOPAD.decode(totp.as_bytes()).unwrap(), step)).unwrap();
         let p = r.resolve(&token).await.unwrap();
         assert_eq!(p.assurance.level, idpr_core::AssuranceLevel::Aal2);
         assert_eq!(policy.check("anything.else", &p.assurance, OffsetDateTime::now_utc()), idpr_core::Decision::Allow);
@@ -416,7 +416,7 @@ mod tests {
 
     #[test]
     fn a_break_glass_session_is_never_lifted_and_says_what_it_is() {
-        let info = user_lib::SessionInfo {
+        let info = usrl_lib::SessionInfo {
             user: "glass".into(),
             roles: vec!["admin".into()],
             expires: 2_000_000_000,
@@ -425,7 +425,7 @@ mod tests {
             renew_until: None,
             id: "s1".into(),
             provider: String::new(),
-            assurance: user_lib::assurance::Proof { level: user_lib::assurance::Level::BreakGlass, acr: String::new(), amr: vec!["otp".into(), "pwd".into()], auth_time: 1_900_000_001, why: String::new() },
+            assurance: usrl_lib::assurance::Proof { level: usrl_lib::assurance::Level::BreakGlass, acr: String::new(), amr: vec!["otp".into(), "pwd".into()], auth_time: 1_900_000_001, why: String::new() },
         };
         let a = session_assurance(&info);
         assert_eq!(a.level, idpr_core::AssuranceLevel::Aal1, "outside the ladder: the lowest here, although two factors were proven");

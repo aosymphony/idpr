@@ -94,7 +94,7 @@ pub struct OidcAuthenticator {
     pub assurance: AssurancePolicy,
     pub links: Arc<dyn LinkStore>,
     pub tenant: TenantId,
-    /// the provider's name in op/user's identity file
+    /// the provider's name in op/usrm's identity file
     pub provider: Option<String>,
     /// the groups the token cannot carry (Entra ID's overage, through
     /// Microsoft Graph); none: the token's own

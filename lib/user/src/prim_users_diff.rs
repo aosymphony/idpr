@@ -1,5 +1,5 @@
-//! OLD VS NEW: idpr-user's own path of op/user's account store (kept here
-//! only as the old side) against op/user's (`user_lib::users_file`) it
+//! OLD VS NEW: idpr-user's own path of op/usrm's account store (kept here
+//! only as the old side) against op/usrm's (`usrl_lib::users_file`) it
 //! delegates to now. No expected divergence: both take `AO_USERS_FILE`
 //! (an empty value not given), else `<data root>/ao/users.toml`.
 use std::path::PathBuf;

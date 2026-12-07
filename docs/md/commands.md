@@ -36,7 +36,7 @@ topic: commands
 
 - A token is read from `--token-file F` (`-`: standard input), `--token-env V` or the kept login (`--cached`); a leading `Bearer ` is cut.
 - The token itself is never printed; `check token` shows the verified claims' summary.
-- Without a token, `show principal`, `show assurance` and `check assurance` use the caller's AO session (`aoex user login`, `AO_SESSION`, the session file).
+- Without a token, `show principal`, `show assurance` and `check assurance` use the caller's AO session (`aoex usrm login`, `AO_SESSION`, the session file).
 - A login keeps the provider's tokens in `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory; `AO_IDPR_TOKEN_DIR` names another).
 
 ## The logins
@@ -46,7 +46,7 @@ topic: commands
 
 ## Four eyes
 
-- On a production estate (op/user's `requirements.yaml` without `production: false`) `apply manifest --dry-run false` runs only with a second person's approval of exactly this command: `aoex user request approval --for '<the command>'`, granted by another account, then `--approval <id>`.
+- On a production estate (op/usrm's `requirements.yaml` without `production: false`) `apply manifest --dry-run false` runs only with a second person's approval of exactly this command: `aoex usrm request approval --for '<the command>'`, granted by another account, then `--approval <id>`.
 - The refusal names the command's canonical form; every refusal, dry run, diff and apply is a line of `$AO_DATA/idpr/audit.jsonl` (chained).
 
 ## Exit codes

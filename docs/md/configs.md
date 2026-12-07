@@ -5,7 +5,7 @@ topic: configs
 
 # IDPR configs
 
-*What configures the identity family idpr. The provider itself — issuer, client, secrets — is op/user's identity file; idpr's own file holds only what that file does not.*
+*What configures the identity family idpr. The provider itself — issuer, client, secrets — is op/usrm's identity file; idpr's own file holds only what that file does not.*
 
 ## Its own files
 
@@ -16,8 +16,8 @@ topic: configs
 | `$AO_DATA/idpr/audit.jsonl` | the management plane's chained audit (0600) |
 | `$AO_DATA/idpr/saml-seen` | the SAML assertions used once (the replay guard) |
 | `$AO_DATA/idpr/secrets/zitadel-<app>.secret` | a ZITADEL app's secret, given once at its creation (0600) |
-| `$AO_HOME/config/identity.yaml` | op/user's identity file: the providers (read by idpr) |
-| `$AO_DATA/ao/users.toml` | op/user's account store: the subject links (read by idpr) |
+| `$AO_HOME/config/identity.yaml` | op/usrm's identity file: the providers (read by idpr) |
+| `$AO_DATA/ao/users.toml` | op/usrm's account store: the subject links (read by idpr) |
 
 ## idpr.yaml
 
@@ -56,7 +56,7 @@ topic: configs
 |---|---|
 | `AO_HOME` | the installation root (default `/appl/ao`) |
 | `AO_IDPR_CONFIG` | another idpr.yaml |
-| `AO_IDENTITY_FILE`, `AO_USERS_FILE`, `AO_ROLES_FILE`, `AO_DATA` | op/user's files, as op/user reads them |
+| `AO_IDENTITY_FILE`, `AO_USERS_FILE`, `AO_ROLES_FILE`, `AO_DATA` | op/usrm's files, as op/usrm reads them |
 | `AO_SESSION`, `AO_SESSION_FILE` | the caller's AO session |
 | `AO_IDPR_TOKEN_DIR` | where the logins keep the provider's tokens |
 

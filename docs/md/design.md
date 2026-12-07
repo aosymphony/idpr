@@ -130,7 +130,7 @@ pub trait IdpManager: Send + Sync {          // management plane, optional per d
 | `idpr-policy` | Assurance levels, per-action requirements, step-up decisions |
 | `idpr-mgmt` | Manifest model, renderers (YAML, Terraform), drift reports, apply orchestration, audit |
 | `idpr-axum` | Axum middleware and extractors (`AoPrincipal`, `RequireAssurance`), backend-for-frontend session handling |
-| `aoex-idpr` | `aoex` integration: device-flow login (`aoex user login`), token cache in the OS keyring, step-up prompts |
+| `aoex-idpr` | `aoex` integration: device-flow login (`aoex usrm login`), token cache in the OS keyring, step-up prompts |
 
 Toolchain: Rust **1.100.0** (the fleet pin in every repo's `rust-toolchain.toml`, set by `op/ao/fleet/sync-toolchain.sh`).
 
@@ -340,7 +340,7 @@ mgmt_mode = "managed"
 - Keycloak and Entra ID drivers, including Entra group overage.
 - Assurance mapping per §5.2, verified against current IdP versions, with golden tests.
 - Per-action requirements and step-up (§5.3–5.4) work for idra, Keycloak and Entra ID.
-- `aoex user login` with the device flow and step-up prompts.
+- `aoex usrm login` with the device flow and step-up prompts.
 
 ### Phase 2: Management plane (≈ 3 weeks)
 - Manifest generation (YAML + Terraform) for idra, Keycloak and Entra ID.

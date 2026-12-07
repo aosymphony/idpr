@@ -5,7 +5,7 @@ topic: providers
 
 # IDPR providers
 
-*The identity providers the identity family idpr works with, by driver profile. idpr keeps no provider catalogue (no `specs/provision/providers.yaml`) and provisions nothing: the provider is the estate's, named in op/user's identity file.*
+*The identity providers the identity family idpr works with, by driver profile. idpr keeps no provider catalogue (no `specs/provision/providers.yaml`) and provisions nothing: the provider is the estate's, named in op/usrm's identity file.*
 
 ## The profiles
 
@@ -21,12 +21,12 @@ topic: providers
 ## Keycloak
 
 - The estate's Keycloak (realm `ao`, client `ao-fleet`) is made by op/ao's node installation.
-- `aoex idpr render manifest` renders what idpr needs in the realm: `acr.loa.map` with AO's URNs, the client's default scopes (`acr`, `basic`, `roles`, `profile`, `email`), the mappers `groups`, `amr`, `audience`, the realm roles, the groups `ao-users` (the people AO admits) and `ao-platform-admin` (the platform's administrators: AO maps it to its role of that name, op/user `maintaining-roles.md` §12), the step-up levels.
+- `aoex idpr render manifest` renders what idpr needs in the realm: `acr.loa.map` with AO's URNs, the client's default scopes (`acr`, `basic`, `roles`, `profile`, `email`), the mappers `groups`, `amr`, `audience`, the realm roles, the groups `ao-users` (the people AO admits) and `ao-platform-admin` (the platform's administrators: AO maps it to its role of that name, op/usrm `maintaining-roles.md` §12), the step-up levels.
 - Checked against Keycloak 26.8.2 in a container on the loopback: `scripts/test/keycloak-it.sh` ([`architecture.md`](architecture.md#keycloak-as-checked-2682-scriptstestkeycloak-itsh)).
 
 ## ZITADEL
 
-- A preset of op/user's identity file (`kind: zitadel`, `domain` or `issuer`); the manifest's realm is AO's project, a client an OIDC app found by its name (ZITADEL generates the client id; `diff manifest` reports it).
+- A preset of op/usrm's identity file (`kind: zitadel`, `domain` or `issuer`); the manifest's realm is AO's project, a client an OIDC app found by its name (ZITADEL generates the client id; `diff manifest` reports it).
 - Access tokens are JWTs (the manifest's `access_token_type`), their audience the project id and the project's client ids: idpr's `audience:` names the project id.
 - The management account is a machine user's personal access token (`manage.token_file`); a new confidential app's secret, given once, lands in `$AO_DATA/idpr/secrets/` (0600).
 - ZITADEL answers no `acr_values` and reports no word that proves a hardware key: its logins reach aal2 at most.
@@ -39,7 +39,7 @@ topic: providers
 
 ## Microsoft Entra ID
 
-- A preset of op/user's identity file (`kind: entra`, the tenant's GUID): the v2 issuer `https://login.microsoftonline.com/<tenant>/v2.0`, a token of another tenant refused (`tid`).
+- A preset of op/usrm's identity file (`kind: entra`, the tenant's GUID): the v2 issuer `https://login.microsoftonline.com/<tenant>/v2.0`, a token of another tenant refused (`tid`).
 - Groups are object ids: `mapping.group_names` names them, or Graph (`entra.resolve_group_names`); a token past the group limit carries only the overage pointer and idpr asks Graph's `getMemberGroups` with the login client's own client-credentials token — Graph refusing fails the login.
 - The tenant binds authentication contexts to strengths in Conditional Access; the estate's table names them (`assurance.acr: {c1: aal3, c2: aal2}`); AAL3 needs a context that confirms it.
 

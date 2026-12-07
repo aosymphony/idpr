@@ -67,7 +67,7 @@ tasks:
     grep -q '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet' "${WORK}/by-issuer.txt"
 - name: the-identity-file
   depends_on: [check-token-by-issuer]
-  # op/user's identity file names the provider: a Keycloak base URL + realm gives the issuer
+  # op/usrm's identity file names the provider: a Keycloak base URL + realm gives the issuer
   command: >-
     set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"

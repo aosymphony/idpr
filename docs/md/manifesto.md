@@ -37,4 +37,4 @@ area: common
 
 - Unknown is low.
 - Check the token, not its claims about itself.
-- One account plane: idpr reads op/user, it does not repeat it.
+- One account plane: idpr reads op/usrm, it does not repeat it.

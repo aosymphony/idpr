@@ -163,7 +163,7 @@ fn a_providers_token_becomes_the_principal_with_its_assurance_and_link() {
     let (p, link) = runtime().unwrap_or_else(|Fail(_, m)| panic!("{m}")).block_on(principal(&src)).unwrap_or_else(|Fail(_, m)| panic!("{m}"));
     assert_eq!(p.id.0, "anna");
     assert_eq!(p.assurance.level.as_str(), "aal3");
-    assert_eq!(link, "first login", "no account holds anna's subject yet — idpr reads the links, op/user's login writes them");
+    assert_eq!(link, "first login", "no account holds anna's subject yet — idpr reads the links, op/usrm's login writes them");
     assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T", "--provider", "nope"])), 1, "an unknown provider");
     std::env::remove_var("IDPR_UNIT_T");
     assert_eq!(code(idpr(&["show", "principal"])), 1, "no token and no AO session");

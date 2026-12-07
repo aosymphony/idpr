@@ -1,9 +1,9 @@
 //! THE ESTATE'S CONFIGURATION of idpr: `$AO_HOME/config/<family>/<family>.yaml`
-//! (`AO_IDPR_CONFIG` names another file). It holds only what op/user's
+//! (`AO_IDPR_CONFIG` names another file). It holds only what op/usrm's
 //! identity file does not: which provider's tokens a service accepts, the
 //! audience, and the estate's overrides of the profile — the mapping, the
 //! assurance table, the per-action requirements (raise only). The provider
-//! itself (issuer, client, secrets) stays in op/user's
+//! itself (issuer, client, secrets) stays in op/usrm's
 //! `$AO_HOME/config/identity.yaml`.
 //!
 //! ```yaml
@@ -182,7 +182,7 @@ impl JwksSettings {
     }
 }
 
-/// `$AO_HOME` (default `/appl/ao`, as op/user).
+/// `$AO_HOME` (default `/appl/ao`, as op/usrm).
 pub fn ao_home() -> PathBuf {
     fndn_prim::place::Roots::now().home().to_path_buf()
 }

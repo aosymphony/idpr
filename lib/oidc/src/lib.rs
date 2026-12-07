@@ -20,15 +20,15 @@
 //!   the ID token (the client as audience, the nonce).
 //!
 //! - [`rules`] (no transport, always built): THE TOKEN RULES every relying
-//!   party of the fleet applies — [`TokenValidator`] here, and op/user's
+//!   party of the fleet applies — [`TokenValidator`] here, and op/usrm's
 //!   OpenID Connect and Keycloak providers (`check_with_key`,
 //!   `check_id_token`, `find_key`, `pkce_challenge`).
 //!
-//! op/user keeps the GUI's login and AO's sessions (and its own HTTP client);
+//! op/usrm keeps the GUI's login and AO's sessions (and its own HTTP client);
 //! this crate checks what they and every service are handed, and logs the
 //! command line in. FEATURE `http` (default): discovery over HTTP, the
 //! cached keys, the validator, the logins, the authenticator — without it
-//! only [`rules`] and [`Discovery::from_json`] (user-lib's dependency: no
+//! only [`rules`] and [`Discovery::from_json`] (usrl-lib's dependency: no
 //! reqwest, no tokio).
 
 #[cfg(feature = "http")]

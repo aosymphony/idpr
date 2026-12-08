@@ -10,9 +10,9 @@ What ships under `specs/example`: one runnable workflow per example (`wf/`) and 
 ## Run them
 
 ```sh
-scripts/aoex.sh idpr example --list                      # the examples by name
-scripts/aoex.sh idpr example all                         # every example, as a smoke test
-scripts/aoex.sh idpr example check-token-negative-cases
+aoex sdlc run example --family idpr --list true                      # the examples by name
+aoex sdlc run example --family idpr                         # every example, as a smoke test
+aoex sdlc run example --family idpr --name check-token-negative-cases
 ```
 
 ## Tokens and the principal, per provider profile — group `execute`

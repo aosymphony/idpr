@@ -47,7 +47,7 @@ tasks:
 - name: get-one-by-name
   depends_on: [get-all]
   command: >-
-    aoex idpr get policy --name key-rotation > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; aoex util check text --file "${WORK}/one.txt" --matches '--action  *prot.keys.rotate'
+    aoex idpr get policy --name key-rotation > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; aoex util check text --file "${WORK}/one.txt" --matches='--action  *prot.keys.rotate'
 - name: get-by-command-as-json
   depends_on: [get-one-by-name]
   command: >-

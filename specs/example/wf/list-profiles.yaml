@@ -30,12 +30,12 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: list-profiles
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr list profiles --json "${JSON}" | tee "${WORK}/profiles.txt";
-    grep -Eq '^keycloak +yes' "${WORK}/profiles.txt" && grep -Eq '^entra +yes' "${WORK}/profiles.txt"
+    aoex idpr list profiles --json "${JSON}" > "${WORK}/profiles.txt" && aoex util show file --file "${WORK}/profiles.txt";
+    aoex util check text --file "${WORK}/profiles.txt" --matches '^keycloak +yes' && aoex util check text --file "${WORK}/profiles.txt" --matches '^entra +yes'
 - name: as-json
   depends_on: [list-profiles]
   # each with its step-up method: acr-values, a claims request, or prompt=login

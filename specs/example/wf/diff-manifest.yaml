@@ -32,16 +32,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: what-it-needs
   depends_on: [a-scratch-estate]
   command: >-
-    rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; cat "${WORK}/diff.err";
-    test "$rc" -eq 1 && grep -q 'no provider in the identity file' "${WORK}/diff.err"
+    rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff.err" || rc=$?; aoex util show file --file "${WORK}/diff.err";
+    test "$rc" -eq 1 && aoex util check text --file "${WORK}/diff.err" --contains 'no provider in the identity file'
     && printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: https://sso.example\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' > "${AO_HOME}/config/identity.yaml"
-    && { rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff2.err" || rc=$?; cat "${WORK}/diff2.err"; test "$rc" -eq 1; }
-    && grep -q 'no management account configured' "${WORK}/diff2.err"
+    && { rc=0; aoex idpr diff manifest --profile "${PROFILE}" 2> "${WORK}/diff2.err" || rc=$?; aoex util show file --file "${WORK}/diff2.err"; test "$rc" -eq 1; }
+    && aoex util check text --file "${WORK}/diff2.err" --contains 'no management account configured'
 - name: what-it-compares-with
   depends_on: [what-it-needs]
   command: >-
-    aoex idpr render manifest --profile "${PROFILE}" > "${WORK}/m.yaml" && head -1 "${WORK}/m.yaml"
+    aoex idpr render manifest --profile "${PROFILE}" > "${WORK}/m.yaml" && aoex util show file --file "${WORK}/m.yaml" --lines 1

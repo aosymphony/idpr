@@ -28,12 +28,12 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: info
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr info --json "${JSON}" | tee "${WORK}/info.txt";
-    grep -q 'check token  *built' "${WORK}/info.txt" && grep -q 'diff manifest  *built' "${WORK}/info.txt"
+    aoex idpr info --json "${JSON}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt";
+    aoex util check text --file "${WORK}/info.txt" --matches 'check token  *built' && aoex util check text --file "${WORK}/info.txt" --matches 'diff manifest  *built'
 - name: as-json
   depends_on: [info]
   command: >-

@@ -41,7 +41,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-tenant
   depends_on: [a-scratch-estate]
   command: >-
@@ -49,11 +49,11 @@ tasks:
     python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/entra" --kid entra-example-1;
     { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/entra" --path "/${TENANT}/v2.0" --ttl 300 >/dev/null 2>&1 < /dev/null & };
     for i in $(seq 50); do test -s "${WORK}/entra/url" && break; sleep 0.2; done; test -s "${WORK}/entra/url";
-    echo "issuer: $(cat "${WORK}/entra/url")"
+    echo "issuer: $(aoex util show file --file "${WORK}/entra/url")"
 - name: bobs-token
   depends_on: [the-stand-in-tenant]
   command: >-
-    set -e; iss="$(cat "${WORK}/entra/url")";
+    set -e; iss="$(aoex util show file --file "${WORK}/entra/url")";
     python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/entra" --out "${TOKEN_FILE}" --claims
     "{\"iss\":\"$iss\",\"aud\":\"${AUDIENCE}\",\"tid\":\"${TENANT}\",\"sub\":\"AAAAAAAAAAAAAAAAAAAAAExampleBob\",
     \"oid\":\"00000000-0000-4000-8000-0000000b0b01\",\"preferred_username\":\"bob@example.com\",\"name\":\"Bob Example\",
@@ -62,20 +62,20 @@ tasks:
   depends_on: [bobs-token]
   # the token rules hold for any provider: allowlisted RS256, the tenant's key, issuer and audience exact
   command: >-
-    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(cat "${WORK}/entra/url")"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(aoex util show file --file "${WORK}/entra/url")"
     --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/check.txt";
-    grep -q '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com' "${WORK}/check.txt"
+    aoex util check text --file "${WORK}/check.txt" --matches '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com'
 - name: the-entra-profile-maps-it
   depends_on: [check-token]
   # an identity-file provider of kind entra: the Entra profile — app roles, group object ids, mfa → aal2 (no context c1 in the estate's table)
   command: >-
     set -e;
     printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    issuer: %s\n    client_id: %s\n    groups_claim: roles\n    group_prefix: "entra:"\n'
-    "${TENANT}" "$(cat "${WORK}/entra/url")" "${AUDIENCE}" > "${AO_HOME}/config/identity.yaml";
-    aoex idpr list profiles | grep -E '^(PROFILE|entra)';
+    "${TENANT}" "$(aoex util show file --file "${WORK}/entra/url")" "${AUDIENCE}" > "${AO_HOME}/config/identity.yaml";
+    aoex idpr list profiles | aoex util check text --file - --matches '^(PROFILE|entra)';
     aoex idpr show principal --provider entra --token-file "${TOKEN_FILE}" > "${WORK}/entra.txt";
-    cat "${WORK}/entra.txt"; grep -q '^roles *AO.Operator' "${WORK}/entra.txt"; grep -q '^assurance aal2' "${WORK}/entra.txt"
+    aoex util show file --file "${WORK}/entra.txt"; aoex util check text --file "${WORK}/entra.txt" --matches '^roles *AO.Operator'; aoex util check text --file "${WORK}/entra.txt" --matches '^assurance aal2'
 - name: stop-the-stand-in
   depends_on: [the-entra-profile-maps-it]
   command: >-
-    kill "$(cat "${WORK}/entra/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/entra/pid")" 2>/dev/null || true

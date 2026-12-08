@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
@@ -53,7 +53,7 @@ tasks:
   depends_on: [the-stand-in-keycloak]
   # the same person, four ways of logging in — acr and amr as Keycloak would issue them
   command: >-
-    set -e; iss="$(cat "${WORK}/kc/url")"; now="$(date +%s)";
+    set -e; iss="$(aoex util show file --file "${WORK}/kc/url")"; now="$(date +%s)";
     m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${WORK}/$1.jwt" --claims
     "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",\"preferred_username\":\"alice\",\"groups\":[\"/ao-operators\"],$2}"; };
     m aal1 "\"acr\":\"urn:ao:acr:aal1\",\"amr\":[\"pwd\"],\"auth_time\":$now";
@@ -64,24 +64,24 @@ tasks:
   depends_on: [four-logins]
   # the level, the methods, when — and the provider's own words with what each was read as
   command: >-
-    aoex idpr show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" | tee "${WORK}/aal3.txt";
-    grep -q '^assurance aal3 — methods hardware-key user' "${WORK}/aal3.txt"
+    aoex idpr show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" > "${WORK}/aal3.txt" && aoex util show file --file "${WORK}/aal3.txt";
+    aoex util check text --file "${WORK}/aal3.txt" --matches '^assurance aal3 — methods hardware-key user'
 - name: the-lower-levels
   depends_on: [show-assurance]
   command: >-
-    set -e; aoex idpr show assurance --token-file "${WORK}/aal1.jwt" | tee "${WORK}/aal1.txt"; grep -q '^assurance aal1' "${WORK}/aal1.txt";
-    aoex idpr show assurance --token-file "${WORK}/aal2.jwt" | tee "${WORK}/aal2.txt"; grep -q '^assurance aal2 — methods password otp' "${WORK}/aal2.txt"
+    set -e; aoex idpr show assurance --token-file "${WORK}/aal1.jwt" > "${WORK}/aal1.txt" && aoex util show file --file "${WORK}/aal1.txt"; aoex util check text --file "${WORK}/aal1.txt" --matches '^assurance aal1';
+    aoex idpr show assurance --token-file "${WORK}/aal2.jwt" > "${WORK}/aal2.txt" && aoex util show file --file "${WORK}/aal2.txt"; aoex util check text --file "${WORK}/aal2.txt" --matches '^assurance aal2 — methods password otp'
 - name: an-acr-that-amr-does-not-back
   depends_on: [the-lower-levels]
   # acr says aal3, amr says password: the level is aal1 — a misconfigured flow cannot talk a login up
   command: >-
-    aoex idpr show assurance --token-file "${WORK}/acr-only.jwt" | tee "${WORK}/acr-only.txt";
-    grep -q '^assurance aal1' "${WORK}/acr-only.txt" && grep -q 'acr urn:ao:acr:aal3 → aal3; amr pwd → aal1' "${WORK}/acr-only.txt"
+    aoex idpr show assurance --token-file "${WORK}/acr-only.jwt" > "${WORK}/acr-only.txt" && aoex util show file --file "${WORK}/acr-only.txt";
+    aoex util check text --file "${WORK}/acr-only.txt" --matches '^assurance aal1' && aoex util check text --file "${WORK}/acr-only.txt" --contains 'acr urn:ao:acr:aal3 → aal3; amr pwd → aal1'
 - name: as-json
   depends_on: [an-acr-that-amr-does-not-back]
   command: >-
-    aoex idpr show assurance --token-file "${TOKEN_FILE}" --json true | tee "${WORK}/aal3.json"; grep -q '"level": "aal3"' "${WORK}/aal3.json"
+    aoex idpr show assurance --token-file "${TOKEN_FILE}" --json true > "${WORK}/aal3.json" && aoex util show file --file "${WORK}/aal3.json"; aoex util check text --file "${WORK}/aal3.json" --contains '"level": "aal3"'
 - name: stop-the-stand-in
   depends_on: [as-json]
   command: >-
-    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/kc/pid")" 2>/dev/null || true

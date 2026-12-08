@@ -33,24 +33,24 @@ tier: single
 tasks:
 - name: a-stand-in-provider
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr";
     python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
-    printf '%s' '{"sub":"0b6e-alice","preferred_username":"alice","groups":["ao-users"],"amr":["pwd","otp"],"aud":"ao-fleet"}' > "${WORK}/op/person.json";
+    aoex util write file --file "${WORK}/op/person.json" --text '{"sub":"0b6e-alice","preferred_username":"alice","groups":["ao-users"],"amr":["pwd","otp"],"aud":"ao-fleet"}';
     { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
     for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
-    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(cat "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(aoex util show file --file "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
     printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n' > "${AO_HOME}/config/idpr/idpr.yaml"
 - name: login-device
   depends_on: [a-stand-in-provider]
   command: >-
     aoex idpr login device --provider "${PROVIDER}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" > "${WORK}/login.txt"
-    && cat "${WORK}/login.txt" && grep -q '^account *alice' "${WORK}/login.txt"
+    && aoex util show file --file "${WORK}/login.txt" && aoex util check text --file "${WORK}/login.txt" --matches '^account *alice'
 - name: the-kept-token-then-logout
   depends_on: [login-device]
   command: >-
-    aoex idpr show principal --cached > "${WORK}/p.txt" && head -3 "${WORK}/p.txt"
+    aoex idpr show principal --cached > "${WORK}/p.txt" && aoex util show file --file "${WORK}/p.txt" --lines 3
     && aoex idpr logout --provider "${PROVIDER}"
 - name: stop-the-stand-in
   depends_on: [the-kept-token-then-logout]
   command: >-
-    kill "$(cat "${WORK}/op/pid")" 2> /dev/null || true
+    kill "$(aoex util show file --file "${WORK}/op/pid")" 2> /dev/null || true

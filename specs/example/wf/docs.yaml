@@ -29,16 +29,16 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-documents
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr docs --json "${JSON}" --name "${NAME}" | tee "${WORK}/docs.txt"; grep -q '^commands ' "${WORK}/docs.txt"
+    aoex idpr docs --json "${JSON}" --name "${NAME}" > "${WORK}/docs.txt" && aoex util show file --file "${WORK}/docs.txt"; aoex util check text --file "${WORK}/docs.txt" --matches '^commands '
 - name: one-document
   depends_on: [the-documents]
   command: >-
-    aoex idpr docs --name commands | head -12 | tee "${WORK}/commands.txt"; grep -q 'IDPR commands' "${WORK}/commands.txt"
+    aoex idpr docs --name commands | head -12 | tee "${WORK}/commands.txt"; aoex util check text --file "${WORK}/commands.txt" --contains 'IDPR commands'
 - name: an-unknown-name
   depends_on: [one-document]
   command: >-
-    rc=0; aoex idpr docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err"; test "$rc" -eq 1
+    rc=0; aoex idpr docs --name no-such-document 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err"; aoex util check value --value "$rc" --eq 1

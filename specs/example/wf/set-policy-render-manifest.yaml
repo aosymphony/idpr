@@ -35,27 +35,27 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: a-dry-run-first
   depends_on: [a-scratch-estate]
   # what would be stored, parameter by parameter — and nothing is
   command: >-
     aoex idpr set policy --command "${COMMAND}" --name "${NAME}" --description "${DESCRIPTION}" --realm ao-prod --client ao-gui --redirect 'https://ao.example.net/*' --dry-run true
-    | tee "${WORK}/dry.txt"; grep -q 'DRY RUN' "${WORK}/dry.txt" && ! test -d "${AO_DATA}/idpr/policies"
+    | tee "${WORK}/dry.txt"; aoex util check text --file "${WORK}/dry.txt" --contains 'DRY RUN' && aoex util check file --file "${AO_DATA}/idpr/policies" --exists false
 - name: set-policy
   depends_on: [a-dry-run-first]
   command: >-
     aoex idpr set policy --command "${COMMAND}" --name "${NAME}" --description "${DESCRIPTION}" --realm ao-prod --client ao-gui --redirect 'https://ao.example.net/*' --dry-run "${DRY_RUN}"
-    | tee "${WORK}/set.txt"; grep -q 'set as version 1' "${WORK}/set.txt"
+    | tee "${WORK}/set.txt"; aoex util check text --file "${WORK}/set.txt" --contains 'set as version 1'
 - name: render-with-the-policy
   depends_on: [set-policy]
   # one flag: the realm, the client and the address come from the policy
   command: >-
-    aoex idpr render manifest --policy "${NAME}" > "${WORK}/prod.yaml"; head -8 "${WORK}/prod.yaml";
-    grep -q '^realm: ao-prod' "${WORK}/prod.yaml" && grep -q 'client_id: ao-gui' "${WORK}/prod.yaml"
+    aoex idpr render manifest --policy "${NAME}" > "${WORK}/prod.yaml"; aoex util show file --file "${WORK}/prod.yaml" --lines 8;
+    aoex util check text --file "${WORK}/prod.yaml" --matches '^realm: ao-prod' && aoex util check text --file "${WORK}/prod.yaml" --contains 'client_id: ao-gui'
 - name: the-call-wins
   depends_on: [render-with-the-policy]
   # a parameter given on the call overrides the policy's value (with a warning)
   command: >-
-    aoex idpr render manifest --policy "${NAME}" --realm ao-test 2> "${WORK}/override.err" > "${WORK}/test.yaml"; cat "${WORK}/override.err";
-    grep -q '^realm: ao-test' "${WORK}/test.yaml" && grep -q 'client_id: ao-gui' "${WORK}/test.yaml"
+    aoex idpr render manifest --policy "${NAME}" --realm ao-test 2> "${WORK}/override.err" > "${WORK}/test.yaml"; aoex util show file --file "${WORK}/override.err";
+    aoex util check text --file "${WORK}/test.yaml" --matches '^realm: ao-test' && aoex util check text --file "${WORK}/test.yaml" --contains 'client_id: ao-gui'

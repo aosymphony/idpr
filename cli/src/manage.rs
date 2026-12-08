@@ -150,7 +150,7 @@ pub fn render(f: &AppFlags, format: &str, out: Option<&PathBuf>) -> Result<(), F
 }
 
 fn read_ref(file: &Option<PathBuf>, env: &Option<String>, what: &str) -> Result<Option<String>, Fail> {
-    user_lib::identity::secret_given(file.as_deref(), env.as_deref(), None, what).map_err(|e| Fail(1, format!("manage: {e}")))
+    usrl_lib::identity::secret_given(file.as_deref(), env.as_deref(), None, what).map_err(|e| Fail(1, format!("manage: {e}")))
 }
 
 /// The management client of the estate's provider.
@@ -179,7 +179,7 @@ fn manager(e: &Estate, kind: IdpKind) -> Result<(Box<dyn Manager>, String), Fail
 }
 
 fn caller() -> String {
-    user_lib::current_session().and_then(|t| idpr_user::AoSessionResolver::from_env().auth.session(&t)).map(|i| i.user).unwrap_or_else(|| std::env::var("USER").map(|u| format!("{u} (no AO session)")).unwrap_or_else(|_| "(unknown)".into()))
+    usrl_lib::current_session().and_then(|t| idpr_user::AoSessionResolver::from_env().auth.session(&t)).map(|i| i.user).unwrap_or_else(|| std::env::var("USER").map(|u| format!("{u} (no AO session)")).unwrap_or_else(|_| "(unknown)".into()))
 }
 
 fn audit(e: &Estate, action: &str, hash: &str, drift: &Drift, applied: &[String], approval: Option<&str>, note: &str) {
@@ -236,7 +236,7 @@ pub fn diff(f: &AppFlags, json_out: bool, fail_on_drift: bool) -> Result<(), Fai
     Ok(())
 }
 
-/// Is the estate a production one (op/user's requirements.yaml; default yes)?
+/// Is the estate a production one (op/usrm's requirements.yaml; default yes)?
 fn production() -> Result<bool, Fail> {
     let auth = idpr_user::AoSessionResolver::from_env().auth;
     auth.requirements().map(|r| r.production).map_err(|e| Fail(1, format!("the estate's requirements: {e}")))
@@ -252,11 +252,11 @@ fn four_eyes() -> Result<(String, String), Fail> {
 
 /// [`four_eyes`] for a call's words and the approval it names.
 pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(String, String), Fail> {
-    let (verbs, params) = user_lib::approvals::split_call(words);
-    let canonical = user_lib::approvals::canonical_command(idpr_core::FAMILY, &verbs, &params);
+    let (verbs, params) = usrl_lib::approvals::split_call(words);
+    let canonical = usrl_lib::approvals::canonical_command(idpr_core::FAMILY, &verbs, &params);
     let Some(id) = approval else {
         return Err(Fail(1, format!(
-            "four eyes: on a production estate `apply manifest` changes the provider only with a second person's approval of exactly this command —\n  aoex user request approval --for '{canonical}'\nthen, granted by another account (`aoex user grant approval <id>`), run it again with --approval <id> (requirements.yaml `production: false` marks a laboratory estate)"
+            "four eyes: on a production estate `apply manifest` changes the provider only with a second person's approval of exactly this command —\n  aoex usrm request approval --for '{canonical}'\nthen, granted by another account (`aoex usrm grant approval <id>`), run it again with --approval <id> (requirements.yaml `production: false` marks a laboratory estate)"
         )));
     };
     let env = |k: &str| std::env::var(k).ok();
@@ -265,9 +265,9 @@ pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(Strin
         // the router checked and used it (the card asks four eyes)
         return Ok((canonical, id));
     }
-    let token = user_lib::current_session().ok_or_else(|| Fail(1, "four eyes: an approval is used by the AO account that asked for it — `aoex user login` first".into()))?;
+    let token = usrl_lib::current_session().ok_or_else(|| Fail(1, "four eyes: an approval is used by the AO account that asked for it — `aoex usrm login` first".into()))?;
     let auth = idpr_user::AoSessionResolver::from_env().auth;
-    let who = auth.session(&token).ok_or_else(|| Fail(1, "four eyes: the AO session is not valid — `aoex user login`".into()))?;
+    let who = auth.session(&token).ok_or_else(|| Fail(1, "four eyes: the AO session is not valid — `aoex usrm login`".into()))?;
     auth.approval_consume(&who.user, &id, &canonical).map_err(|e| Fail(1, format!("four eyes: {e}")))?;
     Ok((canonical, id))
 }
@@ -348,19 +348,19 @@ mod tests {
         std::env::set_var("AO_HOME", d.path().join("home"));
         std::env::set_var("AO_DATA", d.path().join("data"));
         std::env::remove_var("AO_ACCESS_CLI");
-        let auth = user_lib::Auth::with_paths(users.clone(), d.path().join("roles.yaml"));
+        let auth = usrl_lib::Auth::with_paths(users.clone(), d.path().join("roles.yaml"));
         auth.register("root", "root-local-pw-1", &["admin".into()], None).unwrap();
-        let user_lib::LoginStep::Session(root, _) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!() };
+        let usrl_lib::LoginStep::Session(root, _) = auth.begin("root", "root-local-pw-1").unwrap() else { panic!() };
         auth.register("anna", "anna-local-pw-1", &["operator".into()], Some(&root)).unwrap();
         auth.register("bob", "bob-local-pw-12", &["approver".into()], Some(&root)).unwrap();
-        let user_lib::LoginStep::Session(anna, _) = auth.begin("anna", "anna-local-pw-1").unwrap() else { panic!() };
-        let user_lib::LoginStep::Session(bob, _) = auth.begin("bob", "bob-local-pw-12").unwrap() else { panic!() };
+        let usrl_lib::LoginStep::Session(anna, _) = auth.begin("anna", "anna-local-pw-1").unwrap() else { panic!() };
+        let usrl_lib::LoginStep::Session(bob, _) = auth.begin("bob", "bob-local-pw-12").unwrap() else { panic!() };
         let words: Vec<String> = ["apply", "manifest", "--dry-run", "false", "--profile", "keycloak"].iter().map(|s| s.to_string()).collect();
         // without an approval: refused, naming the canonical command
         let Err(Fail(1, m)) = four_eyes_of(&words, None) else { panic!("no approval must be refused") };
         assert!(m.contains("aoex idpr apply manifest --profile=\"keycloak\""), "{m}");
-        let (verbs, params) = user_lib::approvals::split_call(&words);
-        let canonical = user_lib::approvals::canonical_command("idpr", &verbs, &params);
+        let (verbs, params) = usrl_lib::approvals::split_call(&words);
+        let canonical = usrl_lib::approvals::canonical_command("idpr", &verbs, &params);
         let a = auth.approval_request(&anna, &canonical, "manifest apply", None).unwrap();
         // anna's session runs it; bob has not granted yet
         std::env::set_var("AO_SESSION", &anna);

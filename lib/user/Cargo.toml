@@ -6,14 +6,14 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "idpr over op/user: an AO session → the AO principal, op/user's subject links as idpr's link table (read only), and the identity file's provider as idpr's issuer, client and audience"
+description = "idpr over op/usrm: an AO session → the AO principal, op/usrm's subject links as idpr's link table (read only), and the identity file's provider as idpr's issuer, client and audience"
 publish = false
 
 [dependencies]
 # the fleet's roots (fndn_prim::place)
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.50" }
 idpr-core.workspace = true
-user-lib.workspace = true
+usrl-lib.workspace = true
 async-trait.workspace = true
 serde_json.workspace = true
 time.workspace = true

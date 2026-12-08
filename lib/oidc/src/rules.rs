@@ -1,7 +1,7 @@
 //! THE TOKEN RULES, without a transport: one implementation for every
 //! relying party of the fleet — [`crate::TokenValidator`] (the services,
-//! keys from the cached JWKS) and op/user's OpenID Connect and Keycloak
-//! providers (their keys fetched by user-lib's own client) check a token
+//! keys from the cached JWKS) and op/usrm's OpenID Connect and Keycloak
+//! providers (their keys fetched by usrl-lib's own client) check a token
 //! with [`check_with_key`] and an ID token's login with [`check_id_token`].
 //!
 //! - the algorithm on the allowlist, by its exact name (`none` and the HMAC

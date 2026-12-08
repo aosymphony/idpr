@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::Value;
 use time::OffsetDateTime;
 
-/// The AO account: the stable name in op/user's account store (an
+/// The AO account: the stable name in op/usrm's account store (an
 /// external account is bound there to its provider's subject).
 #[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -51,7 +51,7 @@ pub enum PrincipalKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum SessionSource {
-    /// AO's own signed session (op/user, after a login of any kind)
+    /// AO's own signed session (op/usrm, after a login of any kind)
     AoSession,
     /// a provider's access token presented as a bearer credential
     IdpToken,
@@ -64,7 +64,7 @@ pub struct SessionRef {
     /// the AO session id, or the provider's `sid`; empty: none known
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub id: String,
-    /// the identity provider's name (op/user's identity file), if any
+    /// the identity provider's name (op/usrm's identity file), if any
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub provider: Option<String>,
     /// when the session or token ends

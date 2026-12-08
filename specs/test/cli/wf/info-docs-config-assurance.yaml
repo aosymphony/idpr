@@ -61,7 +61,7 @@ tasks:
 - name: assurance-needs-the-caller
   command: >-
     { rc=0; aoex idpr show assurance > "${WORK}/show.out" 2> "${WORK}/show.err" || rc=$?; test "$rc" -eq 1; }
-    && grep -q 'no AO session — `aoex user login`, or name a provider.s token (--token-file, --token-env, --cached)' "${WORK}/show.err" && test ! -s "${WORK}/show.out"
+    && grep -q 'no AO session — `aoex usrm login`, or name a provider.s token (--token-file, --token-env, --cached)' "${WORK}/show.err" && test ! -s "${WORK}/show.out"
     && { rc=0; aoex idpr check assurance --action prot.backup.delete > "${WORK}/check.out" 2> "${WORK}/check.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'no AO session' "${WORK}/check.err" && test ! -s "${WORK}/check.out"
 - name: a-token-needs-a-configured-provider

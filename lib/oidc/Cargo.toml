@@ -27,7 +27,7 @@ tokio = { workspace = true, optional = true }
 [features]
 # discovery over HTTP, the cached keys, the validator, the logins, the
 # authenticator; without it only the token rules (`rules`) and
-# Discovery::from_json — what op/user's user-lib links (no reqwest, no tokio)
+# Discovery::from_json — what op/usrm's usrl-lib links (no reqwest, no tokio)
 default = ["http"]
 http = ["dep:async-trait", "dep:getrandom", "dep:reqwest", "dep:fndn-tls", "dep:rustls-pki-types", "dep:serde", "dep:tokio"]
 

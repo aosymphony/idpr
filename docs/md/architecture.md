@@ -13,9 +13,9 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 <!-- diag:view flow_platform_login -->
 ![The login path — browser to the GUI](../diagrams/likec4/flow_platform_login.svg)
 
-- idpr is the authentication part of AO's identity and access management; the rights (roles, grants, four eyes) stay op/user's and ao-clap's.
-- op/user holds the accounts, the provider logins (LDAP, OIDC, Keycloak and its presets), the subject links, AO's signed sessions and the service accounts.
-- idpr reads op/user and adds what op/user does not have: assurance levels, per-action requirements with step-up, a cached token validator for services, the extractors of AO's services, the driver profiles and the provider manifest.
+- idpr is the authentication part of AO's identity and access management; the rights (roles, grants, four eyes) stay op/usrm's and ao-clap's.
+- op/usrm holds the accounts, the provider logins (LDAP, OIDC, Keycloak and its presets), the subject links, AO's signed sessions and the service accounts.
+- idpr reads op/usrm and adds what op/usrm does not have: assurance levels, per-action requirements with step-up, a cached token validator for services, the extractors of AO's services, the driver profiles and the provider manifest.
 - The family's name is written once, `idpr_core::FAMILY`; the binary, the configuration path and the messages derive from it.
 
 ## The crates
@@ -23,12 +23,12 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | crate | depends on | holds |
 |---|---|---|
 | `idpr-core` | serde, regex, time, sha2 | `AoPrincipal`, `Assurance`, `AssuranceLevel`, `AuthMethod`; the traits `IdpDriver`, `ClaimMapper`, `AssuranceMapper`, `IdpManager`, `LinkStore`, `PrincipalResolver`; `MappingProfile` + `ClaimPathMapper`; `AssurancePolicy` + `TableAssuranceMapper`; `ActionPolicy` + `StepUp`; the six profiles (`profile`); the manifest model, AO's footprint per kind (`footprint`) and the drift; the configuration |
-| `idpr-oidc` | idpr-core, jsonwebtoken; feature `http` (default): reqwest (rustls on fndn-tls), tokio | `rules` (no transport: `check_with_key`, `check_id_token`, `find_key`, `pkce_challenge` — what op/user's user-lib links, without `http`), `discover`, `JwksCache` + `HttpJwks`, `TokenValidator`, `OidcAuthenticator` (with a `GroupSource`), `OidcClient` (the code login with PKCE, the device grant with PKCE), `verify_id_token`, `OidcDriver` |
+| `idpr-oidc` | idpr-core, jsonwebtoken; feature `http` (default): reqwest (rustls on fndn-tls), tokio | `rules` (no transport: `check_with_key`, `check_id_token`, `find_key`, `pkce_challenge` — what op/usrm's usrl-lib links, without `http`), `discover`, `JwksCache` + `HttpJwks`, `TokenValidator`, `OidcAuthenticator` (with a `GroupSource`), `OidcClient` (the code login with PKCE, the device grant with PKCE), `verify_id_token`, `OidcDriver` |
 | `idpr-entra` | idpr-core, idpr-oidc, reqwest | `Graph` (the app's client-credentials token, `getMemberGroups`, `getByIds`) as the `GroupSource` of Entra tokens |
 | `idpr-saml` | idpr-core, bergshamra (aws-lc, no legacy algorithms), uppsala, flate2 | `SpConfig` (AuthnRequest, `consume`, metadata), `read_idp_metadata`, `SamlIdentity`, `consume_once` |
 | `idpr-mgmt` | idpr-core, reqwest, sha2 | `Manager` with `keycloak::Keycloak` and `zitadel::Zitadel`, `diff`, `apply`, `terraform::render`, `audit` |
 | `idpr-axum` | idpr-core, axum | `Idpr` (the state), `Principal`, `RequireAssurance<A>`, `action!` |
-| `idpr-user` | idpr-core, user-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` (Keycloak, the presets, plain OIDC) |
+| `idpr-user` | idpr-core, usrl-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` (Keycloak, the presets, plain OIDC) |
 | `aoex-idpr` | all of the above, command-spec | the command |
 
 ## The logins of the command line
@@ -76,31 +76,31 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 | state | where | written by |
 |---|---|---|
-| the identity link table | op/user's account store `$AO_DATA/ao/users.toml`, table `external` (account → provider + subject) | op/user, at the first login and at a directory sync; idpr reads it (`UserLinkStore`) |
-| the provider (issuer, client, secrets) | op/user's identity file `$AO_HOME/config/identity.yaml` | the operator, `aoex user` |
+| the identity link table | op/usrm's account store `$AO_DATA/ao/users.toml`, table `external` (account → provider + subject) | op/usrm, at the first login and at a directory sync; idpr reads it (`UserLinkStore`) |
+| the provider (issuer, client, secrets) | op/usrm's identity file `$AO_HOME/config/identity.yaml` | the operator, `aoex usrm` |
 | idpr's estate configuration | `$AO_HOME/config/idpr/idpr.yaml` (`AO_IDPR_CONFIG`) | the operator |
 | a person's provider tokens | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login` |
 | the management audit | `$AO_DATA/idpr/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
 | the SAML replay guard | `$AO_DATA/idpr/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idpr-oidc |
-| AO sessions | op/user (`session.key`, session records) | op/user |
+| AO sessions | op/usrm (`session.key`, session records) | op/usrm |
 
 ## Departures from the design
 
 | design | built | why |
 |---|---|---|
-| the identity link table in PostgreSQL | op/user's `external` table in `users.toml`, read through `LinkStore` | AO's durable account state is op/user's file store; AO runs no PostgreSQL of its own; one account plane |
-| `AoUserId` a separate id | the AO account name | op/user identifies accounts by name; a link binds the provider's subject to it |
-| the first login creates the link in ao-gate | op/user creates it at its login; idpr reports `first login` and binds nothing | idpr does not write op/user's store (proposal P2 in [plans.md](plans.md)) |
+| the identity link table in PostgreSQL | op/usrm's `external` table in `users.toml`, read through `LinkStore` | AO's durable account state is op/usrm's file store; AO runs no PostgreSQL of its own; one account plane |
+| `AoUserId` a separate id | the AO account name | op/usrm identifies accounts by name; a link binds the provider's subject to it |
+| the first login creates the link in ao-gate | op/usrm creates it at its login; idpr reports `first login` and binds nothing | idpr does not write op/usrm's store (proposal P2 in [plans.md](plans.md)) |
 | `[tenant.x]` sections, TOML | one estate = one tenant; YAML under `$AO_HOME/config/idpr/` | AO runs one estate per customer; AO's configuration is YAML |
 | `auth_time: OffsetDateTime` | `Option<OffsetDateTime>`; unknown fails every maximum age | a token of Keycloak's password grant carries no `auth_time` |
 | extractor `AoPrincipal` | `Principal(AoPrincipal)` | the extractor trait (axum) and the model (idpr-core) live in different crates |
 | `RequireAssurance<"action">` | `RequireAssurance<A>` with `action!(Name = "action")` | string const generics are not stable Rust |
 | crates `drv-keycloak`, `drv-zitadel`, `drv-idra`, `drv-generic`, `policy` | the profiles (data) and the policy in `idpr-core`; the OIDC drivers are one `OidcDriver` over a profile; Entra's Graph in `idpr-entra`; the management plane in `idpr-mgmt` | the OIDC providers differ in data (claim paths, tables, step-up words), not in code |
-| the token cache in the OS keyring | a 0600 file in a 0700 directory of the person's home, like op/user's session | no keyring on the servers AO runs on |
+| the token cache in the OS keyring | a 0600 file in a 0700 directory of the person's home, like op/usrm's session | no keyring on the servers AO runs on |
 | SAML shares idra's crate (saml-rs) | bergshamra + uppsala | saml-rs signs, it verifies nothing an SP needs; bergshamra is maintained, pure Rust, hardened for SAML |
 | the step-up of SAML: a new AuthnRequest | built: `login saml --min` | — |
-| an AO session carries its methods | an AO session carries the methods, the class and the level op/user's session record keeps; a break-glass session, which is its own level in op/user, is the lowest level here | idpr's ladder has three levels; op/user decides what a break-glass session may do |
+| an AO session carries its methods | an AO session carries the methods, the class and the level op/usrm's session record keeps; a break-glass session, which is its own level in op/usrm, is the lowest level here | idpr's ladder has three levels; op/usrm decides what a break-glass session may do |
 | toolchain 1.94.1 | the fleet's pin, 1.100.0 | fleet toolchain |
 
 ## Keycloak as checked (26.8.2, `scripts/test/keycloak-it.sh`)

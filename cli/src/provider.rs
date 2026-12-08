@@ -1,4 +1,4 @@
-//! THE ESTATE'S PROVIDER as the commands need it: op/user's identity file
+//! THE ESTATE'S PROVIDER as the commands need it: op/usrm's identity file
 //! names it (issuer, client, secrets), idpr's configuration picks it and
 //! its profile; from them the token validator, the authenticator (with
 //! Entra ID's Graph for the group overage), the login client.
@@ -18,7 +18,7 @@ use crate::Fail;
 /// The estate's provider, idpr's configuration and the identity file.
 pub struct Estate {
     pub cfg: IdprConfig,
-    pub file: user_lib::IdentityFile,
+    pub file: usrl_lib::IdentityFile,
     pub provider: EstateProvider,
     pub profile: Profile,
 }
@@ -29,9 +29,9 @@ pub fn config() -> Result<IdprConfig, Fail> {
 }
 
 /// The identity file.
-pub fn identity_file() -> Result<user_lib::IdentityFile, Fail> {
-    let path = user_lib::default_identity_path();
-    user_lib::IdentityFile::load(&path).map_err(|e| Fail(1, format!("the identity file {}: {e}", path.display())))
+pub fn identity_file() -> Result<usrl_lib::IdentityFile, Fail> {
+    let path = usrl_lib::default_identity_path();
+    usrl_lib::IdentityFile::load(&path).map_err(|e| Fail(1, format!("the identity file {}: {e}", path.display())))
 }
 
 /// The provider named (`--provider`), else idpr's configured one, else the
@@ -77,7 +77,7 @@ impl Estate {
         Ok(Arc::new(TokenValidator::new(ValidatorConfig::new(&self.provider.issuer, audiences)?, Arc::new(cache))))
     }
 
-    /// The link table: op/user's subject links.
+    /// The link table: op/usrm's subject links.
     pub fn links(&self) -> Arc<dyn LinkStore> {
         Arc::new(UserLinkStore { users_file: users_file(), identity: self.file.clone() })
     }
@@ -116,7 +116,7 @@ impl Estate {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());
         let secret = if id == self.provider.client_id { self.provider.client_secret()? } else { None };
         let auth = match self.provider.oidc.token_auth {
-            user_lib::identity::TokenAuth::Post => TokenAuth::Post,
+            usrl_lib::identity::TokenAuth::Post => TokenAuth::Post,
             _ => TokenAuth::Basic,
         };
         Ok(OidcClient::new(self.http()?, disc, &id, secret, auth)?)

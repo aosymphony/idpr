@@ -23,4 +23,4 @@ topic: results
 
 ## Events
 
-- idpr writes no events and no audit records of its own; op/user's login audit records the logins.
+- idpr writes no events and no audit records of its own; op/usrm's login audit records the logins.

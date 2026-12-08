@@ -3,7 +3,7 @@
 //! provider.
 //!
 //! - `show principal` — the caller as AO services see them: from the AO
-//!   session (`aoex user login`), or from a provider's token
+//!   session (`aoex usrm login`), or from a provider's token
 //!   (`--token-file`, `--token-env`; never on the command line).
 //! - `check token` — a provider's token against the token rules: the
 //!   algorithm allowlist, a published key, the issuer and the audience
@@ -24,7 +24,7 @@
 //!   production estate).
 //! - `show config` — idpr's configuration in force.
 //!
-//! The accounts and AO's own sessions stay op/user's (`aoex user`).
+//! The accounts and AO's own sessions stay op/usrm's (`aoex usrm`).
 //! Exit codes: 0 done (allowed, valid); 1 refused (an invalid token, a
 //! step-up needed, a wrong configuration, a refused login); 2 not built.
 
@@ -49,7 +49,7 @@ use serde_json::{json, Value};
 /// Identity: the caller as AO services see them, their assurance level,
 /// the per-action requirements, and AO's footprint in the identity provider.
 ///
-/// The provider sits behind op/user's identity file
+/// The provider sits behind op/usrm's identity file
 /// (`$AO_HOME/config/identity.yaml`); idpr's own configuration
 /// (`$AO_HOME/config/idpr/idpr.yaml`) names which provider's tokens are
 /// accepted and raises the per-action requirements.
@@ -158,10 +158,10 @@ enum ShowCmd {
     /// Show the caller as AO services see them: account, subject, groups,
     /// provider roles, assurance, session.
     ///
-    /// Without a token: the caller's AO session (`aoex user login`; the
+    /// Without a token: the caller's AO session (`aoex usrm login`; the
     /// session file, `AO_SESSION`). With `--token-file` or `--token-env`: a
     /// provider's token, checked by the token rules, mapped by the
-    /// provider's profile, linked to its AO account through op/user's
+    /// provider's profile, linked to its AO account through op/usrm's
     /// subject links (`first login` when the subject is not linked yet).
     #[command(name = "principal")]
     Principal {
@@ -331,7 +331,7 @@ enum ApplyCmd {
     ///
     /// A dry run by default (what would change); `--dry-run false` applies —
     /// on a production estate only with a second person's approval of
-    /// exactly this command (four eyes: `aoex user request approval`,
+    /// exactly this command (four eyes: `aoex usrm request approval`,
     /// `--approval <id>`). Exit 1 when the provider is left with drift.
     #[command(name = "manifest")]
     Manifest {
@@ -657,7 +657,7 @@ async fn principal(t: &TokenSource) -> Result<(AoPrincipal, &'static str), Fail>
             Ok((principal, link))
         }
         None => {
-            let token = user_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex user login`, or name a provider's token (--token-file, --token-env, --cached)".into()))?;
+            let token = usrl_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex usrm login`, or name a provider's token (--token-file, --token-env, --cached)".into()))?;
             let p = AoSessionResolver::from_env().resolve(&token).await?;
             Ok((p, "ao account"))
         }
@@ -756,8 +756,8 @@ fn profile_text(p: &Profile) -> String {
 fn show_config(json: bool) -> Result<(), Fail> {
     let path = config_path();
     let cfg = IdprConfig::load(&path)?;
-    let identity = user_lib::default_identity_path();
-    let prov = user_lib::IdentityFile::load(&identity).ok().map(|f| estate_provider(&f, cfg.provider.as_deref()));
+    let identity = usrl_lib::default_identity_path();
+    let prov = usrl_lib::IdentityFile::load(&identity).ok().map(|f| estate_provider(&f, cfg.provider.as_deref()));
     let (min_refresh, default_ttl, max_ttl) = cfg.jwks.durations()?;
     let (name, kind, issuer, audience, err) = match &prov {
         Some(Ok(p)) => (Some(p.name.clone()), Some(cfg.profile.clone().unwrap_or_else(|| p.kind.as_str().to_string())), Some(p.issuer.clone()), Some(cfg.audience.clone().unwrap_or(p.audience.clone())), None),

@@ -1,9 +1,9 @@
 //! THE IDENTITY LINK: (tenant, issuer, sub) → the AO account.
 //!
-//! The durable link lives in op/user's account store (`users.toml`, its
+//! The durable link lives in op/usrm's account store (`users.toml`, its
 //! `external` table: account name → provider + subject), written by
-//! op/user at a login or a directory sync. idpr reads it through this
-//! trait (lib/user implements it over user-lib); a test uses
+//! op/usrm at a login or a directory sync. idpr reads it through this
+//! trait (lib/user implements it over usrl-lib); a test uses
 //! [`MemoryLinkStore`].
 
 use std::collections::BTreeMap;

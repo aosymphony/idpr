@@ -372,8 +372,8 @@ pub fn saml_config(cfg: &idpr_core::config::IdprConfig) -> Result<idpr_saml::SpC
 }
 
 /// A verified SAML identity → the principal (the SAML profile, the
-/// estate's overrides). op/user's identity file has no SAML provider: the
-/// account is the mapped name; a link is reported when op/user holds one.
+/// estate's overrides). op/usrm's identity file has no SAML provider: the
+/// account is the mapped name; a link is reported when op/usrm holds one.
 fn saml_principal(cfg: &idpr_core::config::IdprConfig, id: &idpr_saml::SamlIdentity) -> Result<AoPrincipal, Fail> {
     let mut prof = idpr_core::profile::saml();
     if cfg.profile.as_deref() == Some("saml") {

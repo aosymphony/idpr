@@ -19,15 +19,15 @@ topic: plans
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
 | diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |
 | the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |
-| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached`); op/user turning it into an AO session is proposal P6 |
+| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached`); op/usrm turning it into an AO session is proposal P6 |
 | an encrypted SAML assertion, a signed AuthnRequest | refused by name; the providers proven sign the assertion and accept unsigned requests |
-| the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/user's link writes (P2) |
+| the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/usrm's link writes (P2) |
 
-## Proposals for op/user
+## Proposals for op/usrm
 
-- **P1** — taken by op/user: its session record keeps the login's `acr`, `amr`, authentication time and level; idpr reads them (`session_assurance`), so an AO session's assurance is what its login proved.
-- **P2** — op/user offers the link of a provider's bearer subject at its first use (today only a login or a directory sync links), so idpr's `first login` becomes `linked`.
-- **P3** — op/user checks its tokens through `idpr_oidc::rules` (one implementation); it still passes a wider asymmetric allowlist than idpr's default (RS256, PS256, ES256, EdDSA) and fetches the keys with its own blocking client and cache, not `JwksCache`.
-- **P4** — taken by op/user: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
+- **P1** — taken by op/usrm: its session record keeps the login's `acr`, `amr`, authentication time and level; idpr reads them (`session_assurance`), so an AO session's assurance is what its login proved.
+- **P2** — op/usrm offers the link of a provider's bearer subject at its first use (today only a login or a directory sync links), so idpr's `first login` becomes `linked`.
+- **P3** — op/usrm checks its tokens through `idpr_oidc::rules` (one implementation); it still passes a wider asymmetric allowlist than idpr's default (RS256, PS256, ES256, EdDSA) and fetches the keys with its own blocking client and cache, not `JwksCache`.
+- **P4** — taken by op/usrm: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
-- **P6** — op/user admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex user login` where no browser runs.
+- **P6** — op/usrm admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex usrm login` where no browser runs.

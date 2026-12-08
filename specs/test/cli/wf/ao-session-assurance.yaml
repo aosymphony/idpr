@@ -1,10 +1,10 @@
 # AO workflow — scenario: ao-session-assurance
 #
-# AN AO SESSION'S ASSURANCE IS WHAT ITS LOGIN PROVED (op/user keeps the
+# AN AO SESSION'S ASSURANCE IS WHAT ITS LOGIN PROVED (op/usrm keeps the
 # methods, the class and the moment in the session's record; idpr reads
 # them): on a scratch account store, never a provider — a one-factor login
 # is aal1 for `show principal` and `show assurance`, an action that needs
-# aal2 gets the step-up answer; after `aoex user login --step-up` the same
+# aal2 gets the step-up answer; after `aoex usrm login --step-up` the same
 # session is aal2 with the methods password and otp and the action is
 # allowed; a login with both factors is aal2 at once.
 name: ao-session-assurance
@@ -30,10 +30,10 @@ tasks:
   command: >-
     set -e; unset AO_SESSION; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config";
     printf '%s\n' 'import sys,hmac,hashlib,struct,time,base64,urllib.parse as u; s=u.parse_qs(u.urlparse(open(sys.argv[1]).read().strip()).query)["secret"][0]; k=base64.b32decode(s+"="*(-len(s)%8)); h=hmac.new(k,struct.pack(">Q",int(time.time())//30),hashlib.sha1).digest(); o=h[-1]&15; print("%06d"%((struct.unpack(">I",h[o:o+4])[0]&0x7fffffff)%1000000))' > "${WORK}/totp.py";
-    aoex user define login-policy --factors 1 > /dev/null;
-    printf 'Root-pass-1\n' | aoex user add local-account --user root --password-stdin > "${WORK}/root.txt";
-    aoex user handover --handover-id "$(sed -n 's/.*--handover-id \([0-9a-f]\{32\}\).*/\1/p' "${WORK}/root.txt")" --to-file "${WORK}/root.otpauth" > /dev/null;
-    printf 'Root-pass-1\n' | aoex user login --user root --password-stdin --print-token > "${WORK}/tok.txt" 2> /dev/null;
+    aoex usrm define login-policy --factors 1 > /dev/null;
+    printf 'Root-pass-1\n' | aoex usrm add local-account --user root --password-stdin > "${WORK}/root.txt";
+    aoex usrm handover --handover-id "$(sed -n 's/.*--handover-id \([0-9a-f]\{32\}\).*/\1/p' "${WORK}/root.txt")" --to-file "${WORK}/root.otpauth" > /dev/null;
+    printf 'Root-pass-1\n' | aoex usrm login --user root --password-stdin --print-token > "${WORK}/tok.txt" 2> /dev/null;
     grep -q '^export AO_SESSION=' "${WORK}/tok.txt"
 - name: a-one-factor-session-is-aal1
   depends_on: [a-scratch-estate]
@@ -52,7 +52,7 @@ tasks:
   depends_on: [a-one-factor-session-is-aal1]
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
-    python3 "${WORK}/totp.py" "${WORK}/root.otpauth" | aoex user login --step-up --password-stdin 2> /dev/null;
+    python3 "${WORK}/totp.py" "${WORK}/root.otpauth" | aoex usrm login --step-up --password-stdin 2> /dev/null;
     aoex idpr show principal > "${WORK}/p2.txt";
     grep -q '^assurance aal2 — methods password otp; authenticated 20' "${WORK}/p2.txt";
     aoex idpr check assurance --action wfen.queue.change | grep -q '^allowed: wfen.queue.change needs aal2'
@@ -60,8 +60,8 @@ tasks:
   depends_on: [the-step-up-makes-the-same-session-aal2]
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
-    aoex user define login-policy --factors 2 > /dev/null;
-    { printf 'Root-pass-1\n'; python3 "${WORK}/totp.py" "${WORK}/root.otpauth"; } | env -u AO_SESSION AO_SESSION_FILE="${WORK}/session2" aoex user login --user root --password-stdin --print-token > "${WORK}/tok2.txt" 2> /dev/null;
+    aoex usrm define login-policy --factors 2 > /dev/null;
+    { printf 'Root-pass-1\n'; python3 "${WORK}/totp.py" "${WORK}/root.otpauth"; } | env -u AO_SESSION AO_SESSION_FILE="${WORK}/session2" aoex usrm login --user root --password-stdin --print-token > "${WORK}/tok2.txt" 2> /dev/null;
     eval "$(cat "${WORK}/tok2.txt")";
     aoex idpr show principal > "${WORK}/p3.txt";
     grep -q '^assurance aal2 — methods password otp' "${WORK}/p3.txt";

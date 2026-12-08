@@ -3,7 +3,7 @@
 #
 # IDPR'S CONFIGURATION IN FORCE: `aoex idpr show config` says which file is
 # read, which provider's tokens are accepted, the issuer and the audience a
-# token must carry, and the key cache's timing. With only op/user's identity
+# token must carry, and the key cache's timing. With only op/usrm's identity
 # file (a Keycloak provider — here a stand-in on 127.0.0.1) everything is the
 # default. The scratch estate then writes idpr.yaml: another audience and a
 # slower key refresh. A misspelled key, or a duration that does not read,

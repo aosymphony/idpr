@@ -45,7 +45,7 @@ tasks:
     for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url"
 - name: the-identity-file
   depends_on: [the-stand-in-keycloak]
-  # op/user's identity file: the estate's provider (idpr reads it, never writes it)
+  # op/usrm's identity file: the estate's provider (idpr reads it, never writes it)
   command: >-
     set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"

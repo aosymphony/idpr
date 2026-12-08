@@ -16,7 +16,7 @@ reqwest.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # the hash-chained audit: the fleet's journal
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.48", features = ["journal"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.50", features = ["journal"] }
 time.workspace = true
 
 [dev-dependencies]

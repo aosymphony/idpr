@@ -15,7 +15,7 @@ about_long: |-
   level, the per-action requirements, and AO's footprint in the
   identity provider.
 
-  The provider sits behind op/user's identity file
+  The provider sits behind op/usrm's identity file
   (`$AO_HOME/config/identity.yaml`); idpr's own configuration
   (`$AO_HOME/config/idpr/idpr.yaml`) names which provider's tokens
   are accepted and raises the per-action requirements.
@@ -40,7 +40,7 @@ commands:
 
           A dry run by default (what would change); `--dry-run false`
           applies — on a production estate only with a second person's
-          approval of exactly this command (four eyes: `aoex user request
+          approval of exactly this command (four eyes: `aoex usrm request
           approval`, `--approval <id>`). Exit 1 when the provider is left
           with drift.
         parameters:
@@ -1014,11 +1014,11 @@ commands:
           Show the caller as AO services see them: account, subject,
           groups, provider roles, assurance, session.
 
-          Without a token: the caller's AO session (`aoex user login`; the
+          Without a token: the caller's AO session (`aoex usrm login`; the
           session file, `AO_SESSION`). With `--token-file` or
           `--token-env`: a provider's token, checked by the token rules,
           mapped by the provider's profile, linked to its AO account
-          through op/user's subject links (`first login` when the subject
+          through op/usrm's subject links (`first login` when the subject
           is not linked yet).
         parameters:
           token-file:

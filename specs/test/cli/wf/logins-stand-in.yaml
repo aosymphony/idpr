@@ -78,7 +78,7 @@ tasks:
   command: >-
     { aoex idpr login code --timeout 30 --url-file "${WORK}/code.url" > "${WORK}/code.out" 2> "${WORK}/code.err" & echo $! > "${WORK}/code.pid"; };
     for i in $(seq 100); do test -s "${WORK}/code.url" && break; sleep 0.1; done;
-    curl -sS -L -o "${WORK}/browser.html" "$(cat "${WORK}/code.url")"
+    aoex util fetch url --url "$(cat "${WORK}/code.url")" --follow true --output-file "${WORK}/browser.html"
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q 'the login is complete' "${WORK}/browser.html"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
@@ -89,7 +89,7 @@ tasks:
   command: >-
     { aoex idpr login code --min aal3 --max-age 5m --timeout 30 --url-file "${WORK}/up.url" > "${WORK}/up.out" 2> "${WORK}/up.err" & echo $! > "${WORK}/up.pid"; };
     for i in $(seq 100); do test -s "${WORK}/up.url" && break; sleep 0.1; done;
-    curl -sS -L -o /dev/null "$(cat "${WORK}/up.url")";
+    aoex util fetch url --url "$(cat "${WORK}/up.url")" --follow true --print none;
     rc=0; wait "$(cat "${WORK}/up.pid")" || rc=$?;
     test "$rc" -eq 1 && grep -q 'the login came back short: aal3 asked, aal2 proven' "${WORK}/up.err"
     && grep -q 'prompt=login' "${WORK}/up.url" && grep -q 'max_age=300' "${WORK}/up.url"

@@ -32,7 +32,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a stand-in Keycloak realm `ao` on 127.0.0.1 with a test key made by this run, and the identity
@@ -49,29 +49,29 @@ tasks:
   depends_on: [the-stand-in-keycloak]
   # no idpr.yaml: the identity file's only Keycloak provider, its client id as the audience
   command: >-
-    aoex idpr show config --json "${JSON}" | tee "${WORK}/defaults.txt";
-    grep -q 'absent: the defaults' "${WORK}/defaults.txt" && grep -q '^audience  *ao-fleet' "${WORK}/defaults.txt"
+    aoex idpr show config --json "${JSON}" > "${WORK}/defaults.txt" && aoex util show file --file "${WORK}/defaults.txt";
+    aoex util check text --file "${WORK}/defaults.txt" --contains 'absent: the defaults' && aoex util check text --file "${WORK}/defaults.txt" --matches '^audience  *ao-fleet'
 - name: the-estates-file
   depends_on: [the-defaults]
   command: >-
     set -e; printf '%s\n' 'provider: kc' 'audience: ao-api' 'jwks: { min_refresh: 1m, default_ttl: 10m }' > "${AO_HOME}/config/idpr/idpr.yaml";
-    aoex idpr show config | tee "${WORK}/estate.txt"; grep -q '^audience  *ao-api' "${WORK}/estate.txt"; grep -q 'every 60s; 600s' "${WORK}/estate.txt"
+    aoex idpr show config > "${WORK}/estate.txt" && aoex util show file --file "${WORK}/estate.txt"; aoex util check text --file "${WORK}/estate.txt" --matches '^audience  *ao-api'; aoex util check text --file "${WORK}/estate.txt" --contains 'every 60s; 600s'
 - name: as-json
   depends_on: [the-estates-file]
   command: >-
-    aoex idpr show config --json true | tee "${WORK}/estate.json"; grep -q '"audience": "ao-api"' "${WORK}/estate.json"
+    aoex idpr show config --json true > "${WORK}/estate.json" && aoex util show file --file "${WORK}/estate.json"; aoex util check text --file "${WORK}/estate.json" --contains '"audience": "ao-api"'
 - name: a-misspelled-key
   depends_on: [as-json]
   # `audiance`: refused with the keys that exist
   command: >-
-    printf '%s\n' 'audiance: ao-api' > "${AO_HOME}/config/idpr/idpr.yaml";
-    rc=0; aoex idpr show config 2> "${WORK}/typo.err" || rc=$?; cat "${WORK}/typo.err"; test "$rc" -eq 1 && grep -q 'unknown field `audiance`' "${WORK}/typo.err"
+    aoex util write file --file "${AO_HOME}/config/idpr/idpr.yaml" --text 'audiance: ao-api';
+    rc=0; aoex idpr show config 2> "${WORK}/typo.err" || rc=$?; aoex util show file --file "${WORK}/typo.err"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/typo.err" --contains 'unknown field `audiance`'
 - name: a-duration-that-does-not-read
   depends_on: [a-misspelled-key]
   command: >-
-    printf '%s\n' 'jwks: { min_refresh: soon }' > "${AO_HOME}/config/idpr/idpr.yaml";
-    rc=0; aoex idpr show config 2> "${WORK}/dur.err" || rc=$?; cat "${WORK}/dur.err"; test "$rc" -eq 1 && grep -q 'duration "soon"' "${WORK}/dur.err"
+    aoex util write file --file "${AO_HOME}/config/idpr/idpr.yaml" --text 'jwks: { min_refresh: soon }';
+    rc=0; aoex idpr show config 2> "${WORK}/dur.err" || rc=$?; aoex util show file --file "${WORK}/dur.err"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/dur.err" --contains 'duration "soon"'
 - name: stop-the-stand-in
   depends_on: [a-duration-that-does-not-read]
   command: >-
-    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/kc/pid")" 2>/dev/null || true

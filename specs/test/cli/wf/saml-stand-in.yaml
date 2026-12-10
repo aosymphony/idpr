@@ -51,7 +51,7 @@ tasks:
     for i in $(seq 100); do test -s "${WORK}/authn.url" && break; sleep 0.1; done;
     python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "http://127.0.0.1:$port/saml" --acs "http://127.0.0.1:$port/saml/acs"
     --user bob --groups ao-users,ao-platform-admin --class urn:oasis:names:tc:SAML:2.0:ac:classes:Smartcard --request-url "$(cat "${WORK}/authn.url")" --out "${WORK}/login.b64"
-    && curl -sS -o "${WORK}/acs.html" --data-urlencode "SAMLResponse@${WORK}/login.b64" "http://127.0.0.1:$port/saml/acs"
+    && aoex util fetch url --url "http://127.0.0.1:$port/saml/acs" --form "SAMLResponse@${WORK}/login.b64" --output-file "${WORK}/acs.html"
     && wait "$(cat "${WORK}/login.pid")"
     && grep -q 'https://idp.example/saml/sso?SAMLRequest=' "${WORK}/authn.url"
     && grep -q '^account *bob' "${WORK}/login.out" && grep -q '^groups *ao-platform-admin ao-users' "${WORK}/login.out"

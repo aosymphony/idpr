@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-provider
   depends_on: [a-scratch-estate]
   command: >-
@@ -49,15 +49,15 @@ tasks:
   # the identity file names the provider; idpr.yaml says how its claims map
   command: >-
     set -e;
-    printf 'providers:\n  - name: sso\n    kind: oidc\n    label: Example SSO\n    issuer: %s\n    client_id: ao-fleet\n    groups_claim: groups\n' "$(cat "${WORK}/sso/url")"
+    printf 'providers:\n  - name: sso\n    kind: oidc\n    label: Example SSO\n    issuer: %s\n    client_id: ao-fleet\n    groups_claim: groups\n' "$(aoex util show file --file "${WORK}/sso/url")"
     > "${AO_HOME}/config/identity.yaml";
     printf '%s\n' 'provider: sso' 'profile: keycloak' 'mapping:' '  groups_path: groups' '  roles_paths: []' '  group_filter: "^ao-"'
     '  username_path: preferred_username' '  email_path: email' > "${AO_HOME}/config/idpr/idpr.yaml";
-    cat "${AO_HOME}/config/idpr/idpr.yaml"; aoex idpr show config
+    aoex util show file --file "${AO_HOME}/config/idpr/idpr.yaml"; aoex idpr show config
 - name: carols-token
   depends_on: [the-estate-configuration]
   command: >-
-    set -e; iss="$(cat "${WORK}/sso/url")";
+    set -e; iss="$(aoex util show file --file "${WORK}/sso/url")";
     python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/sso" --out "${TOKEN_FILE}" --claims
     "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"c4r0l-0001\",\"preferred_username\":\"carol\",
     \"email\":\"carol@example.org\",\"groups\":[\"ao-viewers\",\"wiki-editors\"],\"amr\":[\"hwk\",\"pin\"]}"
@@ -67,14 +67,14 @@ tasks:
   command: >-
     aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
     | tee "${WORK}/principal.txt";
-    grep -q '^groups *ao-viewers$' "${WORK}/principal.txt" && grep -q '^assurance aal3' "${WORK}/principal.txt"
+    aoex util check text --file "${WORK}/principal.txt" --matches '^groups *ao-viewers$' && aoex util check text --file "${WORK}/principal.txt" --matches '^assurance aal3'
 - name: an-unknown-authentication-time
   depends_on: [show-principal]
   # AAL3, but no auth_time: a maximum age cannot be met, so step up (exit 1)
   command: >-
     rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" 2> "${WORK}/stepup.err" || rc=$?;
-    cat "${WORK}/stepup.err"; test "$rc" -eq 1 && grep -q 'authentication time is not known' "${WORK}/stepup.err"
+    aoex util show file --file "${WORK}/stepup.err"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/stepup.err" --contains 'authentication time is not known'
 - name: stop-the-stand-in
   depends_on: [an-unknown-authentication-time]
   command: >-
-    kill "$(cat "${WORK}/sso/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/sso/pid")" 2>/dev/null || true

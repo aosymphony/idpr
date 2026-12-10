@@ -36,7 +36,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}/tok" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}/tok" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # the realm's key, and a rogue key that claims the same key id
@@ -50,7 +50,7 @@ tasks:
   depends_on: [the-stand-in-keycloak]
   # one token per broken rule; everything else in each token is right
   command: >-
-    set -e; iss="$(cat "${WORK}/kc/url")"; m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "$@"; };
+    set -e; iss="$(aoex util show file --file "${WORK}/kc/url")"; m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "$@"; };
     ok="{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",\"preferred_username\":\"alice\"}";
     m "${WORK}/kc" --claims "$ok" --alg none --out "${WORK}/tok/alg-none";
     m "${WORK}/kc" --claims "$ok" --alg HS256 --out "${WORK}/tok/hmac-public-key";
@@ -61,16 +61,16 @@ tasks:
     m "${WORK}/kc" --claims "$ok" --exp-in -600 --out "${WORK}/tok/expired";
     m "${WORK}/kc" --claims "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",\"nbf\":$(( $(date +%s) + 600 ))}" --out "${WORK}/tok/not-yet-valid";
     m "${WORK}/kc" --claims "$ok" --iat-in 600 --exp-in 900 --out "${WORK}/tok/issued-in-future";
-    printf 'not-a-token\n' > "${WORK}/tok/not-a-jwt";
+    aoex util write file --file "${WORK}/tok/not-a-jwt" --text 'not-a-token';
     m "${WORK}/kc" --claims "$ok" --exp-in -30 --out "${WORK}/tok/just-expired";
     ls "${WORK}/tok"
 - name: each-is-refused-with-its-rule
   depends_on: [the-bad-tokens]
   # exit 1 and the rule broken, never the token; a check that passed would fail this example
   command: >-
-    set -e; iss="$(cat "${WORK}/kc/url")";
+    set -e; iss="$(aoex util show file --file "${WORK}/kc/url")";
     refused() { rc=0; aoex idpr check token --token-file "${WORK}/tok/$1" --issuer "$iss" --audience "${AUDIENCE}" --ca-file "${FILE}" --provider "${PROVIDER}" --json "${JSON}" 2> "${WORK}/$1.err" || rc=$?;
-    printf '%-18s exit %s  %s\n' "$1" "$rc" "$(cat "${WORK}/$1.err")"; test "$rc" -eq 1 && grep -q "$2" "${WORK}/$1.err"; };
+    printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.err")"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/$1.err" --contains "$2"; };
     refused alg-none          'signed with none — not on the allowlist';
     refused hmac-public-key   'signed with HS256 — not on the allowlist';
     refused foreign-key       'signature does not verify';
@@ -85,15 +85,15 @@ tasks:
   depends_on: [each-is-refused-with-its-rule]
   # a file AND a variable: which one would be checked is ambiguous, so neither is
   command: >-
-    rc=0; ALICE_TOKEN="$(cat "${WORK}/tok/expired")" aoex idpr check token --token-file "${WORK}/tok/expired" --token-env ALICE_TOKEN
-    --issuer "$(cat "${WORK}/kc/url")" --audience "${AUDIENCE}" 2> "${WORK}/twice.err" || rc=$?;
-    cat "${WORK}/twice.err"; test "$rc" -eq 1 && grep -q 'name the token once' "${WORK}/twice.err"
+    rc=0; ALICE_TOKEN="$(aoex util show file --file "${WORK}/tok/expired")" aoex idpr check token --token-file "${WORK}/tok/expired" --token-env ALICE_TOKEN
+    --issuer "$(aoex util show file --file "${WORK}/kc/url")" --audience "${AUDIENCE}" 2> "${WORK}/twice.err" || rc=$?;
+    aoex util show file --file "${WORK}/twice.err"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/twice.err" --contains 'name the token once'
 - name: the-clock-skew
   depends_on: [a-token-named-twice]
   # expired 30 s ago — within the ±60 s skew, so still valid
   command: >-
-    aoex idpr check token --token-file "${WORK}/tok/just-expired" --issuer "$(cat "${WORK}/kc/url")" --audience "${AUDIENCE}"
+    aoex idpr check token --token-file "${WORK}/tok/just-expired" --issuer "$(aoex util show file --file "${WORK}/kc/url")" --audience "${AUDIENCE}"
 - name: stop-the-stand-in
   depends_on: [the-clock-skew]
   command: >-
-    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/kc/pid")" 2>/dev/null || true

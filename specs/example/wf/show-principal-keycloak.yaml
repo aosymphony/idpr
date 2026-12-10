@@ -35,7 +35,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   command: >-
@@ -47,13 +47,13 @@ tasks:
   depends_on: [the-stand-in-keycloak]
   # op/usrm's identity file: the estate's provider (idpr reads it, never writes it)
   command: >-
-    set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    set -e; base="$(aoex util show file --file "${WORK}/kc/url")"; base="${base%/realms/ao}";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
     > "${AO_HOME}/config/identity.yaml"
 - name: alices-token
   depends_on: [the-identity-file]
   command: >-
-    set -e; iss="$(cat "${WORK}/kc/url")";
+    set -e; iss="$(aoex util show file --file "${WORK}/kc/url")";
     python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${TOKEN_FILE}" --claims
     "{\"iss\":\"$iss\",\"aud\":[\"ao-fleet\",\"account\"],\"azp\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",
     \"preferred_username\":\"alice\",\"email\":\"alice@example.com\",\"name\":\"Alice Example\",
@@ -65,15 +65,15 @@ tasks:
   command: >-
     aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
     | tee "${WORK}/principal.txt";
-    grep -q '^account *alice (first login' "${WORK}/principal.txt" && grep -q '^groups *ao-operators ao-users' "${WORK}/principal.txt"
-    && grep -q '^assurance aal2' "${WORK}/principal.txt"
+    grep -q '^account *alice (first login' "${WORK}/principal.txt" && aoex util check text --file "${WORK}/principal.txt" --matches '^groups *ao-operators ao-users'
+    && aoex util check text --file "${WORK}/principal.txt" --matches '^assurance aal2'
 - name: show-principal-as-json
   depends_on: [show-principal]
   # what a service or a script reads
   command: >-
-    aoex idpr show principal --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/principal.json";
-    grep -q '"username": "alice"' "${WORK}/principal.json"
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true > "${WORK}/principal.json" && aoex util show file --file "${WORK}/principal.json";
+    aoex util check text --file "${WORK}/principal.json" --contains '"username": "alice"'
 - name: stop-the-stand-in
   depends_on: [show-principal-as-json]
   command: >-
-    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/kc/pid")" 2>/dev/null || true

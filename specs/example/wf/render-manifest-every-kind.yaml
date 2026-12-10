@@ -35,7 +35,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: every-kind-as-yaml
   depends_on: [a-scratch-estate]
   command: >-
@@ -44,9 +44,9 @@ tasks:
   depends_on: [every-kind-as-yaml]
   command: >-
     aoex idpr render manifest --profile "${PROFILE}" --realm "${REALM}" --cli-client "${CLI_CLIENT}" --format terraform --out "${OUT_FILE}"
-    && grep -q 'required_providers' "${OUT_FILE}" && grep -c '^resource ' "${OUT_FILE}"
+    && aoex util check text --file "${OUT_FILE}" --contains 'required_providers' && grep -c '^resource ' "${OUT_FILE}"
 - name: entra-has-no-terraform
   depends_on: [terraform]
   command: >-
-    rc=0; aoex idpr render manifest --profile entra --format terraform --out "${WORK}/never.tf" 2> "${WORK}/entra.err" || rc=$?; cat "${WORK}/entra.err";
-    test "$rc" -eq 2 && ! test -e "${WORK}/never.tf"
+    rc=0; aoex idpr render manifest --profile entra --format terraform --out "${WORK}/never.tf" 2> "${WORK}/entra.err" || rc=$?; aoex util show file --file "${WORK}/entra.err";
+    aoex util check value --value "$rc" --eq 2 && aoex util check file --file "${WORK}/never.tf" --exists false

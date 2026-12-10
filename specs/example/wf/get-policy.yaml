@@ -32,7 +32,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: two-policies
   depends_on: [a-scratch-estate]
   command: >-
@@ -42,20 +42,20 @@ tasks:
   depends_on: [two-policies]
   # name@version, the command, the description, the parameters
   command: >-
-    aoex idpr get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" | tee "${WORK}/all.txt";
-    grep -q '^ao-prod@1' "${WORK}/all.txt" && grep -q '^key-rotation@1' "${WORK}/all.txt"
+    aoex idpr get policy --command "${COMMAND}" --json "${JSON}" --name "${NAME}" > "${WORK}/all.txt" && aoex util show file --file "${WORK}/all.txt";
+    aoex util check text --file "${WORK}/all.txt" --matches '^ao-prod@1' && aoex util check text --file "${WORK}/all.txt" --matches '^key-rotation@1'
 - name: get-one-by-name
   depends_on: [get-all]
   command: >-
-    aoex idpr get policy --name key-rotation | tee "${WORK}/one.txt"; grep -q -- '--action  *prot.keys.rotate' "${WORK}/one.txt"
+    aoex idpr get policy --name key-rotation > "${WORK}/one.txt" && aoex util show file --file "${WORK}/one.txt"; aoex util check text --file "${WORK}/one.txt" --matches='--action  *prot.keys.rotate'
 - name: get-by-command-as-json
   depends_on: [get-one-by-name]
   command: >-
-    aoex idpr get policy --command "render manifest" --json true | tee "${WORK}/cmd.json";
-    grep -q '"name":"ao-prod"' "${WORK}/cmd.json" && ! grep -q 'key-rotation' "${WORK}/cmd.json"
+    aoex idpr get policy --command "render manifest" --json true > "${WORK}/cmd.json" && aoex util show file --file "${WORK}/cmd.json";
+    aoex util check text --file "${WORK}/cmd.json" --contains '"name":"ao-prod"' && aoex util check text --file "${WORK}/cmd.json" --contains 'key-rotation' --count 0
 - name: an-unknown-name
   depends_on: [get-by-command-as-json]
   # exit 1, and the answer names what is stored
   command: >-
-    rc=0; aoex idpr get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; cat "${WORK}/unknown.err";
-    test "$rc" -eq 1 && grep -q 'no policy `nightly`' "${WORK}/unknown.err"
+    rc=0; aoex idpr get policy --name nightly 2> "${WORK}/unknown.err" || rc=$?; aoex util show file --file "${WORK}/unknown.err";
+    aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/unknown.err" --contains 'no policy `nightly`'

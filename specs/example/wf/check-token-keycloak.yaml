@@ -39,7 +39,7 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: the-stand-in-keycloak
   depends_on: [a-scratch-estate]
   # a throwaway test key and a realm `ao` that publishes it — nothing leaves 127.0.0.1
@@ -48,12 +48,12 @@ tasks:
     python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/kc" --kid kc-example-1;
     { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/kc" --path /realms/ao --ttl 300 >/dev/null 2>&1 < /dev/null & };
     for i in $(seq 50); do test -s "${WORK}/kc/url" && break; sleep 0.2; done; test -s "${WORK}/kc/url";
-    echo "issuer: $(cat "${WORK}/kc/url")"
+    echo "issuer: $(aoex util show file --file "${WORK}/kc/url")"
 - name: alices-token
   depends_on: [the-stand-in-keycloak]
   # the claims a Keycloak access token of realm `ao` carries for client ao-fleet
   command: >-
-    set -e; iss="$(cat "${WORK}/kc/url")";
+    set -e; iss="$(aoex util show file --file "${WORK}/kc/url")";
     python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/kc" --out "${TOKEN_FILE}" --claims
     "{\"iss\":\"$iss\",\"aud\":[\"ao-fleet\",\"account\"],\"azp\":\"ao-fleet\",\"sub\":\"0b6e0c11-alice\",
     \"preferred_username\":\"alice\",\"email\":\"alice@example.com\",\"groups\":[\"/ao-users\",\"/ao-operators\"],
@@ -62,24 +62,24 @@ tasks:
   depends_on: [alices-token]
   # no identity file is needed when the issuer and the audience are named
   command: >-
-    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(cat "${WORK}/kc/url")"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(aoex util show file --file "${WORK}/kc/url")"
     --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/by-issuer.txt";
-    grep -q '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet' "${WORK}/by-issuer.txt"
+    aoex util check text --file "${WORK}/by-issuer.txt" --matches '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet'
 - name: the-identity-file
   depends_on: [check-token-by-issuer]
   # op/usrm's identity file names the provider: a Keycloak base URL + realm gives the issuer
   command: >-
-    set -e; base="$(cat "${WORK}/kc/url")"; base="${base%/realms/ao}";
+    set -e; base="$(aoex util show file --file "${WORK}/kc/url")"; base="${base%/realms/ao}";
     printf 'providers:\n  - name: kc\n    kind: keycloak\n    label: Example realm\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n' "$base"
     > "${AO_HOME}/config/identity.yaml";
-    cat "${AO_HOME}/config/identity.yaml"
+    aoex util show file --file "${AO_HOME}/config/identity.yaml"
 - name: check-token-by-provider
   depends_on: [the-identity-file]
   # the issuer and the audience now come from the provider; --json for a machine
   command: >-
-    aoex idpr check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true | tee "${WORK}/by-provider.json";
-    grep -q '"subject": "0b6e0c11-alice"' "${WORK}/by-provider.json"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true > "${WORK}/by-provider.json" && aoex util show file --file "${WORK}/by-provider.json";
+    aoex util check text --file "${WORK}/by-provider.json" --contains '"subject": "0b6e0c11-alice"'
 - name: stop-the-stand-in
   depends_on: [check-token-by-provider]
   command: >-
-    kill "$(cat "${WORK}/kc/pid")" 2>/dev/null || true
+    kill "$(aoex util show file --file "${WORK}/kc/pid")" 2>/dev/null || true

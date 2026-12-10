@@ -38,22 +38,22 @@ tier: single
 tasks:
 - name: a-scratch-estate
   command: >-
-    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr"
+    set -e; aoex util create directory --directory "${WORK}" && aoex util create directory --directory "${AO_DATA}" && aoex util create directory --directory "${HOME}" && aoex util create directory --directory "${AO_HOME}/config/idpr"
 - name: render-manifest
   depends_on: [a-scratch-estate]
   # everything written out; the first line names the manifest's hash
   command: >-
     set -e; aoex idpr render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" --out "${OUT_FILE}";
-    cat "${OUT_FILE}"; grep -q '^realm: ao' "${OUT_FILE}"; grep -q 'included.client.audience: ao-fleet' "${OUT_FILE}"; grep -q 'https://ao.example.net/\*' "${OUT_FILE}"
+    aoex util show file --file "${OUT_FILE}"; aoex util check text --file "${OUT_FILE}" --matches '^realm: ao'; aoex util check text --file "${OUT_FILE}" --matches 'included.client.audience: ao-fleet'; grep -q 'https://ao.example.net/\*' "${OUT_FILE}"
 - name: the-same-inputs-the-same-hash
   depends_on: [render-manifest]
   # rendered again to standard output: byte for byte the file
   command: >-
     aoex idpr render manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --format "${FORMAT}" > "${WORK}/again.yaml";
-    head -1 "${WORK}/again.yaml"; cmp "${WORK}/again.yaml" "${OUT_FILE}"
+    aoex util show file --file "${WORK}/again.yaml" --lines 1; cmp "${WORK}/again.yaml" "${OUT_FILE}"
 - name: another-address-another-hash
   depends_on: [the-same-inputs-the-same-hash]
   # a second redirect address (a second GUI name) is a different footprint
   command: >-
     aoex idpr render manifest --realm "${REALM}" --client "${CLIENT}" --redirect "${URI}" --redirect 'https://ao3.example.net/*' > "${WORK}/two.yaml";
-    head -1 "${WORK}/two.yaml"; grep -q 'https://ao3.example.net/\*' "${WORK}/two.yaml" && ! cmp -s <(head -1 "${WORK}/two.yaml") <(head -1 "${OUT_FILE}")
+    head -1 "${WORK}/two.yaml"; grep -q 'https://ao3.example.net/\*' "${WORK}/two.yaml" && ! cmp -s <(head -1 "${WORK}/two.yaml") <(aoex util show file --file "${OUT_FILE}" --lines 1)

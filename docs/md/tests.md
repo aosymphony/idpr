@@ -66,7 +66,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check token` | cli, integration | `live-idra` | live-unverified | login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1) |
 | `check token` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `check token` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
-| `delete policy` | — | — | — | not tested yet |
+| `delete policy` | — | — | — | excluded by the test plan |
 | `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `diff manifest` | unit | `aoex-idpr` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
 | `diff manifest` | unit | `idpr-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
@@ -133,8 +133,6 @@ A required kind without a test, and the rule that requires it.
 
 | command | missing | required because |
 |---|---|---|
-| `delete policy` | cli | every command |
-| `delete policy` | unit | a spec command of a family with Rust crates |
 | `login saml` | integration | the endpoint parameter --url-file |
 
 ## 4. Called, the result not checked
@@ -145,6 +143,7 @@ None.
 
 | command | reason |
 |---|---|
+| `delete policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `get policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 | `set policy` | the router's own commands (ao-clap, the same code in every family) — tested once, by aoex's scenario policy-router |
 

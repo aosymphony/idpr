@@ -5,7 +5,7 @@
 # for the browser's POST, checks the response and shows the principal
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --provider, --min-level, --max-age, --timeout, --url-file, --json,
+# --provider, --min-level, --max-age, --timeout, --url-file, --output,
 # --force, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -18,7 +18,7 @@ MIN_LEVEL="${MIN_LEVEL:-}"
 MAX_AGE="${MAX_AGE:-}"
 TIMEOUT="${TIMEOUT:-300}"
 URL_FILE="${URL_FILE:-}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 FORCE="${FORCE:-false}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
@@ -32,7 +32,7 @@ while [ $# -gt 0 ]; do
     --max-age) MAX_AGE="$2"; shift 2 ;;
     --timeout) TIMEOUT="$2"; shift 2 ;;
     --url-file) URL_FILE="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --force) FORCE="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
@@ -44,6 +44,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: saml"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --output "${OUTPUT}" --force "${FORCE}"
 
 log "login saml complete."

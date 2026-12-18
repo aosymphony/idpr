@@ -62,7 +62,7 @@ tasks:
     port=$(cat "${WORK}/port");
     python3 "${FIXTURES}/saml-idp-stand-in.py" respond "${WORK}/idp" --issuer https://idp.example/saml --sp "http://127.0.0.1:$port/saml" --acs "http://127.0.0.1:$port/saml/acs"
     --user anna --groups ao-users --request-id _req-check --out "${WORK}/r1.b64"
-    && aoex idpr check assertion --response-file "${WORK}/r1.b64" --request-id _req-check --json > "${WORK}/r1.json"
+    && aoex idpr check assertion --response-file "${WORK}/r1.b64" --request-id _req-check --output json > "${WORK}/r1.json"
     && grep -q '"username": "anna"' "${WORK}/r1.json" && grep -q '"level": "aal1"' "${WORK}/r1.json"
     && { rc=0; aoex idpr check assertion --response-file "${WORK}/r1.b64" --request-id _req-check 2> "${WORK}/replay.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'a replay' "${WORK}/replay.err"

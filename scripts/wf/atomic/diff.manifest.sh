@@ -6,7 +6,7 @@
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --profile, --realm, --client, --redirect, --cli-client, --cli-
-# redirect, --provider, --fail-on-drift, --json, --time-limit,
+# redirect, --provider, --fail-on-drift, --output, --time-limit,
 # --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -22,7 +22,7 @@ CLI_CLIENT="${CLI_CLIENT:-}"
 CLI_REDIRECT="${CLI_REDIRECT:-}"
 PROVIDER="${PROVIDER:-}"
 FAIL_ON_DRIFT="${FAIL_ON_DRIFT:-false}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -38,7 +38,7 @@ while [ $# -gt 0 ]; do
     --cli-redirect) CLI_REDIRECT="$2"; shift 2 ;;
     --provider) PROVIDER="$2"; shift 2 ;;
     --fail-on-drift) FAIL_ON_DRIFT="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -49,6 +49,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: manifest"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr diff manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --fail-on-drift "${FAIL_ON_DRIFT}" --output "${OUTPUT}"
 
 log "diff manifest complete."

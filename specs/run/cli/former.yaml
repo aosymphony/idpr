@@ -1,0 +1,9 @@
+# specs/run/cli/former.yaml — the former forms of this family's commands (accepted with a warning until `until`, then refused).
+family: idpr
+until: v1.1.69
+commands: []
+flags:
+  - {old: --json, new: "--output json", until: ""}   # the --json alias stays accepted
+positionals:
+  - {command: "show profile", flags: [--profile]}
+by-hand: []

@@ -37,12 +37,12 @@ tasks:
     grep -Eq '^keycloak +yes +manifest \(yaml, terraform\), diff, apply' "${WORK}/profiles.txt";
     grep -Eq '^entra +yes' "${WORK}/profiles.txt"; grep -Eq '^saml +yes' "${WORK}/profiles.txt";
     test "$(grep -Ec ' +no +' "${WORK}/profiles.txt")" -eq 0;
-    aoex idpr show profile zitadel > "${WORK}/zt.txt";
+    aoex idpr show profile --profile zitadel > "${WORK}/zt.txt";
     grep -q 'urn:zitadel:iam:org:project:roles' "${WORK}/zt.txt"; grep -q 'PromptLogin' "${WORK}/zt.txt";
-    aoex idpr show profile keycloak > "${WORK}/kc.txt";
+    aoex idpr show profile --profile keycloak > "${WORK}/kc.txt";
     grep -q 'realm_access.roles' "${WORK}/kc.txt";
     grep -q 'urn:ao:acr:aal3→aal3' "${WORK}/kc.txt";
-    rc=0; aoex idpr show profile okta 2> "${WORK}/okta.err" || rc=$?; test "$rc" -eq 1
+    rc=0; aoex idpr show profile --profile okta 2> "${WORK}/okta.err" || rc=$?; test "$rc" -eq 1
 - name: requirements-raised-never-lowered
   depends_on: [profiles]
   command: >-

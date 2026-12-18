@@ -25,7 +25,7 @@ variables:
   ISSUER: ''                                                 # --issuer: the stand-in tenant's issuer, read at run time
   AUDIENCE: '00000000-0000-4000-8000-0000000000aa'        # --audience: the application's client id (made up)
   FILE: ''                                                # --ca-file: empty — the loopback issuer is plain http
-  JSON: 'false'                                           # --json: text
+  JSON: 'false'                                           # --output json: text
   TENANT: '00000000-0000-4000-8000-00000000e001'          # the tenant id in the issuer path and in tid (made up)
   WORK: ''                                                # the run's scratch (bound by the sandbox)
 sandbox:
@@ -63,7 +63,7 @@ tasks:
   # the token rules hold for any provider: allowlisted RS256, the tenant's key, issuer and audience exact
   command: >-
     aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --issuer "$(aoex util show file --file "${WORK}/entra/url")"
-    --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/check.txt";
+    --audience "${AUDIENCE}" --ca-file "${FILE}" --output json "${JSON}" | tee "${WORK}/check.txt";
     aoex util check text --file "${WORK}/check.txt" --matches '^valid: .* audience 00000000-0000-4000-8000-0000000000aa — bob@example.com'
 - name: the-entra-profile-maps-it
   depends_on: [check-token]

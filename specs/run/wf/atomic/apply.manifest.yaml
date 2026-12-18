@@ -19,11 +19,11 @@ variables:
   CLI_REDIRECT: ''  # A loopback redirect of the command line's client (repeatable; none given: idpr's `app.cli_redirects`, else http://127.0.0.1:8975/callback)
   PROVIDER: ''  # The identity file's provider (default: idpr's configured provider, else the only one)
   DRY_RUN: 'true'  # Show what would change and change nothing (`--dry-run false` applies)
-  JSON: 'false'  # As JSON — true | false
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: manifest
   command: >-
-    aoex idpr apply manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --json "${JSON}"
+    aoex idpr apply manifest --profile "${PROFILE}" --realm "${REALM}" --client "${CLIENT}" --redirect "${REDIRECT}" --cli-client "${CLI_CLIENT}" --cli-redirect "${CLI_REDIRECT}" --provider "${PROVIDER}" --dry-run "${DRY_RUN}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

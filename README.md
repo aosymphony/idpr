@@ -29,24 +29,24 @@
 ## The command
 
 ```
-aoex idpr show principal [--token-file F | --token-env V | --cached] [--provider P] [--json]   # the caller as AO services see them
-aoex idpr show assurance [--token-file F | --token-env V | --cached] [--json]                  # the level, the methods, when
-aoex idpr check token [--token-file F | --token-env V | --cached] [--issuer URL --audience A]   # the token rules; exit 1 when refused
-aoex idpr check assurance --action A [--token-file F | --cached] [--json]                       # exit 1 with the step-up answer
-aoex idpr check assertion --response-file F [--request-id ID] [--json]                          # a SAML response, checked
+aoex idpr show principal [--token-file F | --token-env V | --cached true] [--provider P] [--output json]   # the caller as AO services see them
+aoex idpr show assurance [--token-file F | --token-env V | --cached true] [--output json]                  # the level, the methods, when
+aoex idpr check token [--token-file F | --token-env V | --cached true] [--issuer URL --audience A]   # the token rules; exit 1 when refused
+aoex idpr check assurance --action A [--token-file F | --cached true] [--output json]                       # exit 1 with the step-up answer
+aoex idpr check assertion --response-file F [--request-id ID] [--output json]                          # a SAML response, checked
 aoex idpr login code|device [--provider P] [--min aal2] [--max-age 15m] [--url-file F]          # the command line's logins
-aoex idpr login saml [--min aal2] [--force]                                                     # SP-initiated SAML to a loopback consumer
+aoex idpr login saml [--min aal2] [--force true]                                                     # SP-initiated SAML to a loopback consumer
 aoex idpr logout [--provider P]                                                                 # drop the kept token
-aoex idpr list requirements | profiles [--json]
-aoex idpr show profile <kind> [--json]
+aoex idpr list requirements | profiles [--output json]
+aoex idpr show profile --profile <kind> [--output json]
 aoex idpr render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--format yaml|terraform|metadata] [--out F]
-aoex idpr diff manifest [same] [--fail-on-drift] [--json]                                       # the drift (Keycloak, ZITADEL)
-aoex idpr apply manifest [same] [--dry-run false] [--json]                                      # a dry run by default; four eyes in production
-aoex idpr show config [--json]
+aoex idpr diff manifest [same] [--fail-on-drift true] [--output json]                                       # the drift (Keycloak, ZITADEL)
+aoex idpr apply manifest [same] [--dry-run false] [--output json]                                      # a dry run by default; four eyes in production
+aoex idpr show config [--output json]
 ```
 
-- A token is read from a file, an environment variable or the kept login (`--cached`), never from the command line; a token is never printed.
-- Exit codes: 0 done; 1 refused (an invalid token, a step-up needed, a refused login, drift with `--fail-on-drift`, four eyes); 2 a part listed under Later below.
+- A token is read from a file, an environment variable or the kept login (`--cached true`), never from the command line; a token is never printed.
+- Exit codes: 0 done; 1 refused (an invalid token, a step-up needed, a refused login, drift with `--fail-on-drift true`, four eyes); 2 a part listed under Later below.
 
 ## Examples
 

@@ -7,7 +7,7 @@
 # 1 step(s).
 # Required (export as environment variables): RESPONSE_FILE
 # Optional (--flag, or environment variable): --workflow, --workload,
-# --request-id, --unsolicited, --json, --time-limit, --memory-limit
+# --request-id, --unsolicited, --output, --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
 set -euo pipefail
@@ -18,7 +18,7 @@ WORKFLOW="${WORKFLOW:-wfen}"
 WORKLOAD="${WORKLOAD:-wlen}"
 REQUEST_ID="${REQUEST_ID:-}"
 UNSOLICITED="${UNSOLICITED:-false}"
-JSON="${JSON:-false}"
+OUTPUT="${OUTPUT:-text}"
 TIME_LIMIT="${TIME_LIMIT:-}"
 MEMORY_LIMIT="${MEMORY_LIMIT:-}"
 
@@ -28,7 +28,7 @@ while [ $# -gt 0 ]; do
     --workload) WORKLOAD="$2"; shift 2 ;;
     --request-id) REQUEST_ID="$2"; shift 2 ;;
     --unsolicited) UNSOLICITED="$2"; shift 2 ;;
-    --json) JSON="$2"; shift 2 ;;
+    --output) OUTPUT="$2"; shift 2 ;;
     --time-limit) TIME_LIMIT="$2"; shift 2 ;;
     --memory-limit) MEMORY_LIMIT="$2"; shift 2 ;;
     -h | --help) grep "^# " "$0" | sed "s/^# //"; exit 0 ;;
@@ -39,6 +39,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: assertion"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --output "${OUTPUT}"
 
 log "check assertion complete."

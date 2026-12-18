@@ -4,11 +4,11 @@
 .SH NAME
 aoex\-idpr\-diff\-manifest \- Compare the identity provider with the manifest (assisted mode, read only): AO\*(Aqs clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL)
 .SH SYNOPSIS
-\fBaoex\-idpr\-diff\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-cli\-client\fR] [\fB\-\-cli\-redirect\fR] [\fB\-\-provider\fR] [\fB\-\-fail\-on\-drift\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-diff\-manifest\fR [\fB\-\-profile\fR] [\fB\-\-realm\fR] [\fB\-\-client\fR] [\fB\-\-redirect\fR] [\fB\-\-cli\-client\fR] [\fB\-\-cli\-redirect\fR] [\fB\-\-provider\fR] [\fB\-\-fail\-on\-drift\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Compare the identity provider with the manifest (assisted mode, read only): AO\*(Aqs clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL).
 .PP
-Exit 0 with the drift listed (`\-\-fail\-on\-drift`: exit 1 when there is any).
+Exit 0 with the drift listed (`\-\-fail\-on\-drift true`: exit 1 when there is any).
 .SH OPTIONS
 .TP
 \fB\-\-profile\fR \fI<PROFILE>\fR
@@ -32,11 +32,31 @@ A loopback redirect of the command line\*(Aqs client (repeatable; none given: id
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider (default: idpr\*(Aqs configured provider, else the only one)
 .TP
-\fB\-\-fail\-on\-drift\fR
+\fB\-\-fail\-on\-drift\fR [\fI<FAIL_ON_DRIFT>\fR] [default: false]
 Exit 1 when the provider differs from the manifest
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

@@ -55,7 +55,7 @@ tasks:
     && grep -Eq 'app ao-fleet: created, client id [0-9]+, its secret in .*/idpr/secrets/zitadel-ao-fleet.secret' "${WORK}/apply.txt"
     && test "$(stat -c %a "${AO_DATA}/idpr/secrets/zitadel-ao-fleet.secret")" = 600
     && ! grep -q "$(cat "${AO_DATA}/idpr/secrets/zitadel-ao-fleet.secret")" "${WORK}/apply.txt"
-    && aoex idpr diff manifest --fail-on-drift --json > "${WORK}/diff2.json"
+    && aoex idpr diff manifest --fail-on-drift true --output json > "${WORK}/diff2.json"
     && python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" ids "${WORK}/diff2.json" > "${WORK}/ids"
     && test "$(python3 -I "${FIXTURES}/live/zt-admin.py" "${WORK}/zt" app "$(cut -d' ' -f1 "${WORK}/ids")" ao-cli grantTypes)" = '["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_DEVICE_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"]'
 - name: a-change-behind-idprs-back
@@ -66,7 +66,7 @@ tasks:
     && aoex idpr diff manifest > "${WORK}/diff3.txt"
     && grep -Eq '^ +clients.ao-fleet.redirect_uris +want http://127.0.0.1:8975/callback +have http://127.0.0.1:1/evil' "${WORK}/diff3.txt"
     && aoex idpr apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'app ao-fleet: OIDC configuration' "${WORK}/apply2.txt"
-    && aoex idpr diff manifest --fail-on-drift > /dev/null
+    && aoex idpr diff manifest --fail-on-drift true > /dev/null
 - name: the-logins
   depends_on: [a-change-behind-idprs-back]
   command: >-
@@ -85,5 +85,5 @@ tasks:
     python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/code.url")" --user anna --password-file "${WORK}/zt/anna.login" --stop-at "http://127.0.0.1:$port/callback" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^roles *ao-viewer' "${WORK}/code.out"
-    && aoex idpr check token --cached > "${WORK}/token.txt" && grep -q "audience $pid" "${WORK}/token.txt"
+    && aoex idpr check token --cached true > "${WORK}/token.txt" && grep -q "audience $pid" "${WORK}/token.txt"
     && bash "${FIXTURES}/live/zt-down.sh" "${WORK}/zt"

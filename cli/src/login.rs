@@ -15,7 +15,7 @@
 //! provider's words; a login that comes back short is refused (never a
 //! second loop). The provider's access token is kept for the person in
 //! `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory;
-//! `AO_IDPR_TOKEN_DIR` names another) — `--cached` hands it to the reads.
+//! `AO_IDPR_TOKEN_DIR` names another) — `--cached true` hands it to the reads.
 //! A token is never printed.
 
 use std::collections::BTreeMap;
@@ -64,7 +64,7 @@ fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
     std::fs::rename(&tmp, f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
 }
 
-/// The kept access token of a provider (`--cached`): refused when absent,
+/// The kept access token of a provider (`--cached true`): refused when absent,
 /// readable by others, or ended.
 pub fn cached_token(provider: &str) -> Result<String, Fail> {
     let f = token_file(provider);

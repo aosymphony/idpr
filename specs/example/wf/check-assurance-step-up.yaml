@@ -22,7 +22,7 @@ variables:
   TOKEN_FILE: '${WORK}/aal3.jwt'  # --token-file: alice's token after a hardware-key login just now
   VAR: ''                         # --token-env: empty — the token comes from the file
   PROVIDER: 'kc'                  # --provider: the identity file's Keycloak provider
-  JSON: 'false'                   # --json: text; the last step shows the JSON
+  JSON: 'false'                   # --output json: text; the last step shows the JSON
   WORK: ''                        # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -64,7 +64,7 @@ tasks:
   depends_on: [three-logins]
   # aal3, authenticated seconds ago: the rotation may go on
   command: >-
-    aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt";
+    aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output json "${JSON}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt";
     aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: prot.keys.rotate needs aal3 within 5m'
 - name: the-level-is-too-low
   depends_on: [allowed]
@@ -83,7 +83,7 @@ tasks:
   depends_on: [the-login-is-too-old]
   # for a service: the decision, what is had, what is required, what it is short by
   command: >-
-    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" --json true > "${WORK}/level.json" 2>/dev/null || rc=$?;
+    rc=0; aoex idpr check assurance --action "${ACTION}" --token-file "${WORK}/aal2.jwt" --output json > "${WORK}/level.json" 2>/dev/null || rc=$?;
     aoex util show file --file "${WORK}/level.json"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/level.json" --contains '"short_by": "level"'
 - name: no-session-no-token
   depends_on: [as-json]

@@ -63,7 +63,7 @@ tasks:
     python3 -I "${FIXTURES}/live/idra-browser.py" code "$(cat "${WORK}/code.url")" --email anna@example.org --password-file "${WORK}/idra/anna.pw" --deliver > "${WORK}/walk2.out" 2>&1
     && wait "$(cat "${WORK}/code.pid")"
     && grep -q '^flow *authorization code + PKCE' "${WORK}/code.out" && grep -q '^account *anna' "${WORK}/code.out"
-    && aoex idpr check token --cached > "${WORK}/token.txt" && grep -q 'audience ao-cli' "${WORK}/token.txt";
+    && aoex idpr check token --cached true > "${WORK}/token.txt" && grep -q 'audience ao-cli' "${WORK}/token.txt";
     rc=$?; test "$rc" -eq 0 || bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"
 - name: the-idra-manifest
   depends_on: [the-code-login]

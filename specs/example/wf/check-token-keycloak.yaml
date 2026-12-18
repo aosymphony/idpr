@@ -24,7 +24,7 @@ variables:
   ISSUER: ''                           # --issuer: the stand-in's realm URL, read from its url file at run time
   AUDIENCE: 'ao-fleet'              # --audience: the client the token must be meant for
   FILE: ''                          # --ca-file: empty — the loopback issuer is plain http, no private CA
-  JSON: 'false'                     # --json: text first; the last step shows the JSON form
+  JSON: 'false'                     # --output json: text first; the last step shows the JSON form
   WORK: ''                          # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -63,7 +63,7 @@ tasks:
   # no identity file is needed when the issuer and the audience are named
   command: >-
     aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --issuer "$(aoex util show file --file "${WORK}/kc/url")"
-    --audience "${AUDIENCE}" --ca-file "${FILE}" --json "${JSON}" | tee "${WORK}/by-issuer.txt";
+    --audience "${AUDIENCE}" --ca-file "${FILE}" --output json "${JSON}" | tee "${WORK}/by-issuer.txt";
     aoex util check text --file "${WORK}/by-issuer.txt" --matches '^valid: issuer .* subject 0b6e0c11-alice audience ao-fleet'
 - name: the-identity-file
   depends_on: [check-token-by-issuer]
@@ -75,9 +75,9 @@ tasks:
     aoex util show file --file "${AO_HOME}/config/identity.yaml"
 - name: check-token-by-provider
   depends_on: [the-identity-file]
-  # the issuer and the audience now come from the provider; --json for a machine
+  # the issuer and the audience now come from the provider; --output json for a machine
   command: >-
-    aoex idpr check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --json true > "${WORK}/by-provider.json" && aoex util show file --file "${WORK}/by-provider.json";
+    aoex idpr check token --token-file "${TOKEN_FILE}" --provider "${PROVIDER}" --output json > "${WORK}/by-provider.json" && aoex util show file --file "${WORK}/by-provider.json";
     aoex util check text --file "${WORK}/by-provider.json" --contains '"subject": "0b6e0c11-alice"'
 - name: stop-the-stand-in
   depends_on: [check-token-by-provider]

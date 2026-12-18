@@ -14,13 +14,13 @@ variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
   RESPONSE_FILE: ''  # The SAMLResponse (base64, as the HTTP-POST form carries it, or the XML; `-`: standard input)
-  REQUEST_ID: ''  # The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited)
-  UNSOLICITED: 'false'  # Accept a response that answers no request (IdP-initiated) — true | false
-  JSON: 'false'  # As JSON — true | false
+  REQUEST_ID: ''  # The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited true)
+  UNSOLICITED: 'false'  # Accept a response that answers no request (IdP-initiated)
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: assertion
   command: >-
-    aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --json "${JSON}"
+    aoex idpr check assertion --response-file "${RESPONSE_FILE}" --request-id "${REQUEST_ID}" --unsolicited "${UNSOLICITED}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

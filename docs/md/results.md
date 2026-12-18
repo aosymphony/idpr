@@ -11,7 +11,7 @@ topic: results
 
 | Command | Result | Where |
 |---|---|---|
-| `show principal`, `show assurance`, `show profile`, `show config` | the principal, the assurance, the profile, the configuration | standard output (text or `--json`) |
+| `show principal`, `show assurance`, `show profile`, `show config` | the principal, the assurance, the profile, the configuration | standard output (text or `--output json`) |
 | `check token` | the verified claims' summary (never the token) | standard output |
 | `check assurance` | the decision; a step-up's `WWW-Authenticate` value and the login parameters | standard output, standard error |
 | `list requirements`, `list profiles` | the table | standard output |

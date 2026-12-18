@@ -1,7 +1,7 @@
 # AO example workflow — the example IS this file.
 # Run it with: scripts/aoex.sh idpr example show-profile
 #
-# ONE DRIVER PROFILE IN FULL: `aoex idpr show profile keycloak` prints where
+# ONE DRIVER PROFILE IN FULL: `aoex idpr show profile --profile keycloak` prints where
 # the profile finds the username, the groups (Keycloak's full paths, the
 # leading `/` cut) and the roles (realm roles and the client's), how `acr`
 # values read as aal1–3, that aal3 needs a phishing-resistant hardware method
@@ -17,7 +17,7 @@ description: |-
 runner: shell
 variables:
   NAME: 'keycloak'  # the profile to show (positional). A must
-  JSON: 'false'     # --json: text; a later step shows the JSON
+  JSON: 'false'     # --output json: text; a later step shows the JSON
   WORK: ''          # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -36,19 +36,19 @@ tasks:
 - name: show-profile
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr show profile "${NAME}" --json "${JSON}" > "${WORK}/kc.txt" && aoex util show file --file "${WORK}/kc.txt";
+    aoex idpr show profile --profile "${NAME}" --output json "${JSON}" > "${WORK}/kc.txt" && aoex util show file --file "${WORK}/kc.txt";
     aoex util check text --file "${WORK}/kc.txt" --matches 'realm_access.roles' && aoex util check text --file "${WORK}/kc.txt" --contains 'urn:ao:acr:aal3→aal3'
 - name: as-json
   depends_on: [show-profile]
   command: >-
-    aoex idpr show profile "${NAME}" --json true | tee "${WORK}/kc.json" | head -20; aoex util check text --file "${WORK}/kc.json" --contains keycloak
+    aoex idpr show profile --profile "${NAME}" --output json | tee "${WORK}/kc.json" | head -20; aoex util check text --file "${WORK}/kc.json" --contains keycloak
 - name: a-profile-not-built-yet
   depends_on: [as-json]
   # entra: groups as object ids, strength from the authentication contexts
   command: >-
-    aoex idpr show profile entra > "${WORK}/entra.txt" && aoex util show file --file "${WORK}/entra.txt"; aoex util check text --file "${WORK}/entra.txt" --contains 'entra (built)' && aoex util check text --file "${WORK}/entra.txt" --contains 'ClaimsRequest'
+    aoex idpr show profile --profile entra > "${WORK}/entra.txt" && aoex util show file --file "${WORK}/entra.txt"; aoex util check text --file "${WORK}/entra.txt" --contains 'entra (built)' && aoex util check text --file "${WORK}/entra.txt" --contains 'ClaimsRequest'
 - name: an-unknown-profile
   depends_on: [a-profile-not-built-yet]
   command: >-
-    rc=0; aoex idpr show profile okta 2> "${WORK}/okta.err" || rc=$?; aoex util show file --file "${WORK}/okta.err";
+    rc=0; aoex idpr show profile --profile okta 2> "${WORK}/okta.err" || rc=$?; aoex util show file --file "${WORK}/okta.err";
     aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/okta.err" --contains "no profile 'okta'"

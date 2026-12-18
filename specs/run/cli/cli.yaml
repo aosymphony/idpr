@@ -99,13 +99,15 @@ commands:
             type: string
             value: DRY_RUN
             default: 'true'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   check:
     about: |-
       Check: token — a provider's token against the rules; assurance
@@ -139,24 +141,29 @@ commands:
           request-id:
             help: |-
               The id of the AuthnRequest it answers (empty = none: an
-              IdP-initiated response, refused unless --unsolicited)
+              IdP-initiated response, refused unless --unsolicited
+              true)
             type: string
             value: REQUEST_ID
           unsolicited:
             help: |-
               Accept a response that answers no request
               (IdP-initiated)
+            type: enum
             value: UNSOLICITED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       assurance:
         about: |-
           Check whether the caller's assurance meets an action's
@@ -199,17 +206,21 @@ commands:
               The provider's token `aoex idpr login` kept for the
               caller (absent = the AO session, or --token-file /
               --token-env)
+            type: enum
             value: CACHED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       token:
         about: |-
           Check a provider's token against the token rules: the algorithm
@@ -250,7 +261,9 @@ commands:
               The provider's token `aoex idpr login` kept for the
               caller (absent = the AO session, or --token-file /
               --token-env)
+            type: enum
             value: CACHED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
@@ -271,13 +284,15 @@ commands:
               provider's `ca_file`)
             type: path
             value: FILE
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   delete:
     about: Delete a named policy (`delete policy`)
     compiled: true
@@ -339,8 +354,8 @@ commands:
           settings as the provider holds them against the manifest
           (Keycloak, ZITADEL).
 
-          Exit 0 with the drift listed (`--fail-on-drift`: exit 1 when
-          there is any).
+          Exit 0 with the drift listed (`--fail-on-drift true`: exit 1
+          when there is any).
         parameters:
           profile:
             help: |-
@@ -393,17 +408,21 @@ commands:
           fail-on-drift:
             help: |-
               Exit 1 when the provider differs from the manifest
+            type: enum
             value: FAIL_ON_DRIFT
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   docs:
     about: The documents of idpr, or one of them
     parameters:
@@ -413,13 +432,15 @@ commands:
           the list
         type: string
         value: NAME
-      json:
+      output:
         help: |-
-          As JSON
-        value: JSON
+          text | json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   get:
     about: Show the stored parameter policies (`get policy`)
     compiled: true
@@ -450,22 +471,34 @@ commands:
             value: COMMAND
           json:
             help: |-
-              Machine-readable: one JSON object (`{family, policies:
-              […]}`)
+              `--output json` in its former spelling (still taken)
             value: JSON
+            hidden: true
             possible_values:
             - 'true'
             - 'false'
+          output:
+            help: |-
+              The form of the answer: text, or json — one JSON
+              object (`{family, policies: […]}`)
+            type: enum
+            value: OUTPUT
+            default: text
+            possible_values:
+            - text
+            - json
   info:
     about: What idpr is, and which of its commands are built
     parameters:
-      json:
+      output:
         help: |-
-          As JSON
-        value: JSON
+          text | json
+        type: enum
+        value: OUTPUT
+        default: text
         possible_values:
-        - 'true'
-        - 'false'
+        - text
+        - json
   list:
     about: |-
       List: requirements — per action; profiles — the driver
@@ -475,13 +508,15 @@ commands:
       profiles:
         about: List the driver profiles and whether each is built
         parameters:
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       requirements:
         about: |-
           List the per-action requirements in force: the least level and
@@ -495,13 +530,15 @@ commands:
           The built-in table, raised by idpr's configuration (`actions:`)
           — an estate may raise a requirement, never lower it.
         parameters:
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
   login:
     about: |-
       Log in at the estate's provider: code — a browser to a
@@ -514,7 +551,7 @@ commands:
           Log in with a browser: the authorization code with PKCE to the
           loopback redirect (RFC 8252) — idpr listens, the provider
           sends the browser back; the principal is shown and the token
-          kept for --cached
+          kept for --cached true
         parameters:
           provider:
             help: |-
@@ -547,13 +584,15 @@ commands:
               = only on standard error)
             type: path
             value: URL_FILE
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       device:
         about: |-
           Log in on any device: the device authorization grant (RFC 8628)
@@ -590,13 +629,15 @@ commands:
               = only on standard error)
             type: path
             value: URL_FILE
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       saml:
         about: |-
           Log in at the estate's SAML provider: an AuthnRequest
@@ -635,18 +676,22 @@ commands:
               = only on standard error)
             type: path
             value: URL_FILE
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
           force:
             help: |-
               A fresh login even when the provider has a session
               (ForceAuthn)
+            type: enum
             value: FORCE
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
@@ -820,7 +865,7 @@ commands:
             - cli-client
             - cli-redirect
             - provider
-            - json
+            - output
           check assertion:
             about: |-
               Check a SAML response from the estate's SAML provider: the
@@ -832,7 +877,7 @@ commands:
             - response-file
             - request-id
             - unsolicited
-            - json
+            - output
           check assurance:
             about: |-
               Check whether the caller's assurance meets an action's
@@ -843,7 +888,7 @@ commands:
             - token-env
             - provider
             - cached
-            - json
+            - output
           check token:
             about: |-
               Check a provider's token against the token rules: the algorithm
@@ -858,7 +903,7 @@ commands:
             - issuer
             - audience
             - ca-file
-            - json
+            - output
           diff manifest:
             about: |-
               Compare the identity provider with the manifest (assisted mode,
@@ -874,39 +919,39 @@ commands:
             - cli-redirect
             - provider
             - fail-on-drift
-            - json
+            - output
           docs:
             about: The documents of idpr, or one of them
             parameters:
-            - json
+            - output
           info:
             about: What idpr is, and which of its commands are built
             parameters:
-            - json
+            - output
           list profiles:
             about: List the driver profiles and whether each is built
             parameters:
-            - json
+            - output
           list requirements:
             about: |-
               List the per-action requirements in force: the least level and
               the longest authentication age of each action or pattern, and
               the default
             parameters:
-            - json
+            - output
           login code:
             about: |-
               Log in with a browser: the authorization code with PKCE to the
               loopback redirect (RFC 8252) — idpr listens, the provider
               sends the browser back; the principal is shown and the token
-              kept for --cached
+              kept for --cached true
             parameters:
             - provider
             - min
             - max-age
             - timeout
             - url-file
-            - json
+            - output
           login device:
             about: |-
               Log in on any device: the device authorization grant (RFC 8628)
@@ -917,7 +962,7 @@ commands:
             - max-age
             - timeout
             - url-file
-            - json
+            - output
           login saml:
             about: |-
               Log in at the estate's SAML provider: an AuthnRequest
@@ -930,7 +975,7 @@ commands:
             - max-age
             - timeout
             - url-file
-            - json
+            - output
             - force
           logout:
             about: Drop the provider's token `aoex idpr login` kept
@@ -961,13 +1006,13 @@ commands:
             - token-env
             - provider
             - cached
-            - json
+            - output
           show config:
             about: |-
               Show idpr's configuration in force: the file, the provider, the
               issuer, the audience, the key cache's timing
             parameters:
-            - json
+            - output
           show principal:
             about: |-
               Show the caller as AO services see them: account, subject,
@@ -977,13 +1022,14 @@ commands:
             - token-env
             - provider
             - cached
-            - json
+            - output
           show profile:
             about: |-
               Show a driver profile: where the claims are, the assurance
               table, how the provider is asked for more
             parameters:
-            - json
+            - profile
+            - output
   show:
     about: |-
       Show: principal — the caller; assurance — their level;
@@ -1026,29 +1072,35 @@ commands:
               The provider's token `aoex idpr login` kept for the
               caller (absent = the AO session, or --token-file /
               --token-env)
+            type: enum
             value: CACHED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       config:
         about: |-
           Show idpr's configuration in force: the file, the provider, the
           issuer, the audience, the key cache's timing
         parameters:
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       principal:
         about: |-
           Show the caller as AO services see them: account, subject,
@@ -1089,33 +1141,39 @@ commands:
               The provider's token `aoex idpr login` kept for the
               caller (absent = the AO session, or --token-file /
               --token-env)
+            type: enum
             value: CACHED
+            default: 'false'
             possible_values:
             - 'true'
             - 'false'
-          json:
+          output:
             help: |-
-              As JSON
-            value: JSON
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
+            - text
+            - json
       profile:
         about: |-
           Show a driver profile: where the claims are, the assurance
           table, how the provider is asked for more
         parameters:
-          json:
+          profile:
             help: |-
-              As JSON
-            value: JSON
+              The profile (`aoex idpr list profiles`): keycloak, idra,
+              entra, zitadel, generic-oidc, saml
+            type: string
+            value: PROFILE
+            required: true
+          output:
+            help: |-
+              text | json
+            type: enum
+            value: OUTPUT
+            default: text
             possible_values:
-            - 'true'
-            - 'false'
-        positionals:
-        - name: name
-          help: |-
-            The profile (`aoex idpr list profiles`): keycloak, idra,
-            entra, zitadel, generic-oidc, saml
-          type: string
-          required: true
+            - text
+            - json

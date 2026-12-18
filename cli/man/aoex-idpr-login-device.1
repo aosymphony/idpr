@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-idpr\-login\-device \- Log in on any device: the device authorization grant (RFC 8628) — idpr shows a code and an address and waits for the approval
 .SH SYNOPSIS
-\fBaoex\-idpr\-login\-device\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-login\-device\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Log in on any device: the device authorization grant (RFC 8628) — idpr shows a code and an address and waits for the approval
 .SH OPTIONS
@@ -24,8 +24,18 @@ How long to wait for the browser or the approval, in seconds
 \fB\-\-url\-file\fR \fI<URL_FILE>\fR
 Also write the address to open to this file (0600; empty = only on standard error)
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

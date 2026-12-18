@@ -16,7 +16,7 @@ points:
     what: "a driver profile of one identity provider: where its tokens carry the name, the groups and the roles (the claim mapping), how its report of strength (acr, amr) becomes an AO assurance level AAL1 to AAL3, and how a step-up is asked of it"
     rust: idpr_core::profile::Profile
     protocol: {operations: [map, assess, step-up]}
-    selection: "the provider's kind in the identity configuration, or its `profile:` override (`aoex idpr show config`); `aoex idpr list profiles` lists the profiles, `aoex idpr show profile <name>` shows one"
+    selection: "the provider's kind in the identity configuration, or its `profile:` override (`aoex idpr show config`); `aoex idpr list profiles` lists the profiles, `aoex idpr show profile --profile <name>` shows one"
     external: false
   - id: idpr.manifest
     contract: 1

@@ -35,7 +35,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 1. `login code`: idpr binds the loopback redirect's port, prints the authorization address (state, nonce, S256 challenge, the step-up in the provider's words), takes the one callback whose state is its own, exchanges the code, checks the ID token (the client as audience, the nonce), builds the principal from the access token when it is a JWT for AO's audience and carries the name, else from the ID token.
 2. `login device`: the device authorization with a PKCE challenge (Keycloak asks it), the code and the address printed, the poll at the provider's interval (+5 s on `slow_down`), the same principal.
-3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached`.
+3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached true`.
 4. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
 
 ## A SAML response

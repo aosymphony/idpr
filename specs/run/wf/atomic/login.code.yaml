@@ -6,7 +6,7 @@ name: login code
 kind: atomic
 group: execute
 description: |-
-  Log in with a browser: the authorization code with PKCE to the loopback redirect (RFC 8252) — idpr listens, the provider sends the browser back; the principal is shown and the token kept for --cached
+  Log in with a browser: the authorization code with PKCE to the loopback redirect (RFC 8252) — idpr listens, the provider sends the browser back; the principal is shown and the token kept for --cached true
 runner: shell
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
@@ -16,11 +16,11 @@ variables:
   MAX_AGE: ''  # The longest time since the authentication (`15m`; empty = none asked)
   TIMEOUT: '300'  # How long to wait for the browser or the approval, in seconds
   URL_FILE: ''  # Also write the address to open to this file (0600; empty = only on standard error)
-  JSON: 'false'  # As JSON — true | false
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: code
   command: >-
-    aoex idpr login code --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}"
+    aoex idpr login code --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

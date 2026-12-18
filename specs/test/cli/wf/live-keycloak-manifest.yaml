@@ -6,7 +6,7 @@
 # client `ao-idpr-manage` — a service account limited to realm-management's
 # client, realm and group roles — but NOT AO's footprint): `diff manifest`
 # names what is missing (the clients ao-fleet and ao-cli, AO's realm roles,
-# the realm's acr.loa.map) and `--fail-on-drift` exits 1; `apply manifest`
+# the realm's acr.loa.map) and `--fail-on-drift true` exits 1; `apply manifest`
 # is a dry run by default and changes nothing; on a production estate (no
 # requirements.yaml) `--dry-run false` is refused for four eyes and audited;
 # on a laboratory estate (requirements.yaml `production: false`) it applies,
@@ -49,7 +49,7 @@ tasks:
     && grep -Eq '^ +roles.ao-admin +want present' "${WORK}/diff1.txt"
     && grep -Eq '^ +realm.acr.loa.map ' "${WORK}/diff1.txt"
     && ! grep -q 'groups.ao-users' "${WORK}/diff1.txt"
-    && { rc=0; aoex idpr diff manifest --fail-on-drift --json > "${WORK}/diff1.json" 2> "${WORK}/diff1.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr diff manifest --fail-on-drift true --output json > "${WORK}/diff1.json" 2> "${WORK}/diff1.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q '"path": "clients.ao-cli"' "${WORK}/diff1.json"
 - name: a-dry-run-changes-nothing
   depends_on: [the-drift]
@@ -75,7 +75,7 @@ tasks:
     && grep -q '^applied at ' "${WORK}/apply.txt"
     && grep -q 'client ao-cli: created (public, device grant)' "${WORK}/apply.txt"
     && grep -q 'role ao-admin: created' "${WORK}/apply.txt"
-    && aoex idpr diff manifest --fail-on-drift > "${WORK}/diff4.txt"
+    && aoex idpr diff manifest --fail-on-drift true > "${WORK}/diff4.txt"
     && grep -q '^no drift' "${WORK}/diff4.txt"
 - name: keycloak-says-the-same
   depends_on: [the-apply-on-a-laboratory-estate]
@@ -93,7 +93,7 @@ tasks:
     && aoex idpr diff manifest > "${WORK}/diff5.txt"
     && grep -Eq '^ +clients.ao-fleet.redirect_uris +want http://127.0.0.1:8975/callback +have https://evil.example/cb' "${WORK}/diff5.txt"
     && aoex idpr apply manifest --dry-run false > "${WORK}/apply2.txt" && grep -q 'client ao-fleet: flags, redirects' "${WORK}/apply2.txt"
-    && aoex idpr diff manifest --fail-on-drift > /dev/null
+    && aoex idpr diff manifest --fail-on-drift true > /dev/null
     && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-fleet redirectUris)" = '["http://127.0.0.1:8975/callback"]'
 - name: the-audit-chain
   depends_on: [a-change-behind-idprs-back]

@@ -16,12 +16,12 @@ variables:
   MAX_AGE: ''  # The longest time since the authentication (`15m`; empty = none asked)
   TIMEOUT: '300'  # How long to wait for the browser or the approval, in seconds
   URL_FILE: ''  # Also write the address to open to this file (0600; empty = only on standard error)
-  JSON: 'false'  # As JSON — true | false
-  FORCE: 'false'  # A fresh login even when the provider has a session (ForceAuthn) — true | false
+  OUTPUT: 'text'  # text | json — text | json
+  FORCE: 'false'  # A fresh login even when the provider has a session (ForceAuthn)
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: saml
   command: >-
-    aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --json "${JSON}" --force "${FORCE}"
+    aoex idpr login saml --provider "${PROVIDER}" --min "${MIN_LEVEL}" --max-age "${MAX_AGE}" --timeout "${TIMEOUT}" --url-file "${URL_FILE}" --output "${OUTPUT}" --force "${FORCE}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

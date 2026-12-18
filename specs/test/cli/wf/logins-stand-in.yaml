@@ -4,7 +4,7 @@
 # loopback (fixtures/oidc-stand-in.py: a test key made by this run; the person
 # approves at once): the device grant — refused when the person refuses, then
 # approved at the second poll; the token kept 0600 for the caller and handed to
-# `show principal --cached` and `check assurance --cached`; `logout` drops it;
+# `show principal --cached true` and `check assurance --cached true`; `logout` drops it;
 # the code login with PKCE to a loopback redirect (curl is the browser: it
 # follows the address idpr wrote to its url file back to idpr's listener); a
 # step-up the provider does not meet (`--min aal3` against a password+otp
@@ -12,7 +12,7 @@
 # live-zitadel, live-idra.
 name: logins-stand-in
 description: |-
-  Scenario: login device (refused, then approved), the kept token for show principal and check assurance --cached, logout, login code to a loopback redirect, a step-up the provider does not meet refused.
+  Scenario: login device (refused, then approved), the kept token for show principal and check assurance --cached true, logout, login code to a loopback redirect, a step-up the provider does not meet refused.
 runner: shell
 variables:
   WORK: ''   # the scratch for captures. Required.
@@ -58,20 +58,20 @@ tasks:
 - name: the-kept-token-is-the-caller
   depends_on: [the-device-login]
   command: >-
-    aoex idpr show principal --cached --json > "${WORK}/cached.json"
+    aoex idpr show principal --cached true --output json > "${WORK}/cached.json"
     && grep -q '"username": "anna"' "${WORK}/cached.json"
-    && aoex idpr check assurance --action proj.read --cached > "${WORK}/allowed.out"
+    && aoex idpr check assurance --action proj.read --cached true > "${WORK}/allowed.out"
     && grep -q '^allowed: proj.read needs aal1' "${WORK}/allowed.out"
-    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached true 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'insufficient_user_authentication' "${WORK}/stepup.err"
-    && { rc=0; aoex idpr show principal --cached --token-env X 2> "${WORK}/twice.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr show principal --cached true --token-env X 2> "${WORK}/twice.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'name the token once' "${WORK}/twice.err"
 - name: logout-drops-it
   depends_on: [the-kept-token-is-the-caller]
   command: >-
     aoex idpr logout > "${WORK}/logout.out" && grep -q '^logged out of op' "${WORK}/logout.out"
     && test ! -e "${AO_IDPR_TOKEN_DIR}/op.json"
-    && { rc=0; aoex idpr show principal --cached 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; }
+    && { rc=0; aoex idpr show principal --cached true 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'no kept token of .op.' "${WORK}/gone.err"
 - name: the-code-login
   depends_on: [logout-drops-it]

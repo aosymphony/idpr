@@ -4,16 +4,26 @@
 .SH NAME
 aoex\-idpr\-show\-profile \- Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
 .SH SYNOPSIS
-\fBaoex\-idpr\-show\-profile\fR [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] <\fINAME\fR> 
+\fBaoex\-idpr\-show\-profile\fR <\fB\-\-profile\fR> [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
 .SH OPTIONS
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-profile\fR \fI<PROFILE>\fR
+The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic\-oidc, saml
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help
-.TP
-<\fINAME\fR>
-The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic\-oidc, saml

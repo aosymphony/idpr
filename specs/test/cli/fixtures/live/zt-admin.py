@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The live ZITADEL's own Management API, as the scenarios' independent check
 and the person's side (never idpr's code): zt-admin.py DIR VERB …
-  ids DIFF_JSON            print `PROJECT CLI_CLIENT_ID GUI_CLIENT_ID` from `aoex idpr diff manifest --json`
+  ids DIFF_JSON            print `PROJECT CLI_CLIENT_ID GUI_CLIENT_ID` from `aoex idpr diff manifest --output json`
   grant PROJECT ROLE       give anna a role of the project (a user grant)
   app PROJECT NAME FIELD   print an app's OIDC field (redirectUris, grantTypes, …)
   set-redirects PROJECT NAME URI   change an app's redirects behind idpr's back

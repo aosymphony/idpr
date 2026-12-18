@@ -19,7 +19,7 @@ topic: plans
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
 | diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |
 | the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |
-| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached`); op/usrm turning it into an AO session is proposal P6 |
+| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached true`); op/usrm turning it into an AO session is proposal P6 |
 | an encrypted SAML assertion, a signed AuthnRequest | refused by name; the providers proven sign the assertion and accept unsigned requests |
 | the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/usrm's link writes (P2) |
 

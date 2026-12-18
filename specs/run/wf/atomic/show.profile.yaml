@@ -9,16 +9,16 @@ description: |-
   Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
 runner: shell
 parameters:
-  NAME: {required: true}
+  PROFILE: {required: true}
 variables:
   WORKFLOW: 'wfen'  # wfen | queue — the workflow engine that runs this card
   WORKLOAD: 'wlen'  # wlen | slurm — the workload engine that places its work
-  NAME: ''  # The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic-oidc, saml
-  JSON: 'false'  # As JSON — true | false
+  PROFILE: ''  # The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic-oidc, saml
+  OUTPUT: 'text'  # text | json — text | json
   TIME_LIMIT: ''  # the step's time limit (90s, 30m, 2h); empty = none — wlen ends the step at it
   MEMORY_LIMIT: ''  # the step's memory limit (512MiB, 8GiB); empty = none
 tasks:
 - name: profile
   command: >-
-    aoex idpr show profile "${NAME}" --json "${JSON}"
+    aoex idpr show profile --profile "${PROFILE}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

@@ -20,7 +20,7 @@ variables:
   TOKEN_FILE: '${WORK}/carol.jwt'   # --token-file: carol's token (minted below)
   VAR: ''                           # --token-env: empty — the token comes from the file
   PROVIDER: 'sso'                   # --provider: the identity file's generic OIDC provider
-  JSON: 'false'                     # --json: text
+  JSON: 'false'                     # --output json: text
   ACTION: 'prot.keys.rotate'        # check assurance --action: needs aal3 within 5 minutes
   WORK: ''                          # the run's scratch (bound by the sandbox)
 sandbox:
@@ -65,7 +65,7 @@ tasks:
   depends_on: [carols-token]
   # wiki-editors is filtered out: only ao-* groups reach AO
   command: >-
-    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --json "${JSON}"
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output json "${JSON}"
     | tee "${WORK}/principal.txt";
     aoex util check text --file "${WORK}/principal.txt" --matches '^groups *ao-viewers$' && aoex util check text --file "${WORK}/principal.txt" --matches '^assurance aal3'
 - name: an-unknown-authentication-time

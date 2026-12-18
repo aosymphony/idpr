@@ -53,6 +53,6 @@ tasks:
 - name: idpr-finds-what-the-manifest-names
   depends_on: [render-and-apply-with-opentofu]
   command: >-
-    IDPR_KC_ADMIN_TOKEN="$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" token)" aoex idpr diff manifest --realm ao-tf --cli-client ao-cli --redirect http://127.0.0.1:8975/callback --json > "${WORK}/diff.json"
+    IDPR_KC_ADMIN_TOKEN="$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" token)" aoex idpr diff manifest --realm ao-tf --cli-client ao-cli --redirect http://127.0.0.1:8975/callback --output json > "${WORK}/diff.json"
     && python3 -c 'import json,sys; d=json.load(open(sys.argv[1]))["drift"]; p=[i["path"] for i in d]; assert p==["realm.acr.loa.map"], p' "${WORK}/diff.json"
     && bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

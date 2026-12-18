@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-idpr\-login\-saml \- Log in at the estate\*(Aqs SAML provider: an AuthnRequest (HTTP\-Redirect) — idpr listens on the loopback assertion consumer address for the browser\*(Aqs POST, checks the response and shows the principal
 .SH SYNOPSIS
-\fBaoex\-idpr\-login\-saml\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-json\fR] [\fB\-\-force\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-login\-saml\fR [\fB\-\-provider\fR] [\fB\-\-min\fR] [\fB\-\-max\-age\fR] [\fB\-\-timeout\fR] [\fB\-\-url\-file\fR] [\fB\-\-output\fR] [\fB\-\-force\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Log in at the estate\*(Aqs SAML provider: an AuthnRequest (HTTP\-Redirect) — idpr listens on the loopback assertion consumer address for the browser\*(Aqs POST, checks the response and shows the principal
 .SH OPTIONS
@@ -24,11 +24,31 @@ How long to wait for the browser or the approval, in seconds
 \fB\-\-url\-file\fR \fI<URL_FILE>\fR
 Also write the address to open to this file (0600; empty = only on standard error)
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
-\fB\-\-force\fR
+\fB\-\-force\fR [\fI<FORCE>\fR] [default: false]
 A fresh login even when the provider has a session (ForceAuthn)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

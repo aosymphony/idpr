@@ -42,7 +42,7 @@ printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    real
 bin="aoex-$fam"
 "$bin" check token --token-file "$work/token"
 "$bin" show principal --token-file "$work/token"
-"$bin" show assurance --token-file "$work/token" --json | grep -q '"level": "aal1"'
+"$bin" show assurance --token-file "$work/token" --output json | grep -q '"level": "aal1"'
 if "$bin" check assurance --action prot.backup.delete --token-file "$work/token" 2> "$work/stepup"; then
     echo "a password login was allowed to delete a backup"; exit 1
 fi

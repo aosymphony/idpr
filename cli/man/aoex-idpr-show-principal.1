@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-idpr\-show\-principal \- Show the caller as AO services see them: account, subject, groups, provider roles, assurance, session
 .SH SYNOPSIS
-\fBaoex\-idpr\-show\-principal\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-show\-principal\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Show the caller as AO services see them: account, subject, groups, provider roles, assurance, session.
 .PP
@@ -20,11 +20,31 @@ Read the provider\*(Aqs token from this environment variable (empty = no variabl
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider whose token it is (default: idpr\*(Aqs configured provider, else the only Keycloak provider)
 .TP
-\fB\-\-cached\fR
+\fB\-\-cached\fR [\fI<CACHED>\fR] [default: false]
 The provider\*(Aqs token `aoex idpr login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

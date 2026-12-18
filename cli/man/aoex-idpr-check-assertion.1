@@ -4,7 +4,7 @@
 .SH NAME
 aoex\-idpr\-check\-assertion \- Check a SAML response from the estate\*(Aqs SAML provider: the signature by the provider\*(Aqs configured certificate covering the assertion, the issuer, the destination, the audience, the time window, the bearer confirmation, a first use — then the principal
 .SH SYNOPSIS
-\fBaoex\-idpr\-check\-assertion\fR <\fB\-\-response\-file\fR> [\fB\-\-request\-id\fR] [\fB\-\-unsolicited\fR] [\fB\-\-json\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-check\-assertion\fR <\fB\-\-response\-file\fR> [\fB\-\-request\-id\fR] [\fB\-\-unsolicited\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
 Check a SAML response from the estate\*(Aqs SAML provider: the signature by the provider\*(Aqs configured certificate covering the assertion, the issuer, the destination, the audience, the time window, the bearer confirmation, a first use — then the principal.
 .PP
@@ -15,13 +15,33 @@ Exit 0: valid (the principal is shown); exit 1: refused, with the rule it broke.
 The SAMLResponse (base64, as the HTTP\-POST form carries it, or the XML; `\-`: standard input)
 .TP
 \fB\-\-request\-id\fR \fI<REQUEST_ID>\fR
-The id of the AuthnRequest it answers (empty = none: an IdP\-initiated response, refused unless \-\-unsolicited)
+The id of the AuthnRequest it answers (empty = none: an IdP\-initiated response, refused unless \-\-unsolicited true)
 .TP
-\fB\-\-unsolicited\fR
+\fB\-\-unsolicited\fR [\fI<UNSOLICITED>\fR] [default: false]
 Accept a response that answers no request (IdP\-initiated)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
-\fB\-\-json\fR
-As JSON
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help (see a summary with \*(Aq\-h\*(Aq)

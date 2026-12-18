@@ -138,7 +138,7 @@ fn code(r: Result<(), Fail>) -> u8 {
 fn check_token_validates_against_the_providers_published_keys() {
     let (_g, d) = sandbox();
     std::env::set_var("IDPR_UNIT_T", format!("Bearer {}", token("aal2", 10)));
-    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--json"])), 0, "issuer and audience from the identity file");
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--output", "json"])), 0, "issuer and audience from the identity file");
     assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--issuer", issuer(), "--audience", "ao-fleet"])), 0);
     assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T", "--issuer", issuer(), "--audience", "another-client"])), 1, "another audience");
     // a token signed by another key, a token file, and none at all
@@ -157,7 +157,7 @@ fn check_token_validates_against_the_providers_published_keys() {
 fn a_providers_token_becomes_the_principal_with_its_assurance_and_link() {
     let (_g, _d) = sandbox();
     std::env::set_var("IDPR_UNIT_T", token("aal3", 10));
-    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T", "--json"])), 0);
+    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T", "--output", "json"])), 0);
     assert_eq!(code(idpr(&["show", "assurance", "--token-env", "IDPR_UNIT_T"])), 0);
     let src = TokenSource { token_file: None, token_env: Some("IDPR_UNIT_T".into()), provider: None, cached: false };
     let (p, link) = runtime().unwrap_or_else(|Fail(_, m)| panic!("{m}")).block_on(principal(&src)).unwrap_or_else(|Fail(_, m)| panic!("{m}"));
@@ -173,12 +173,12 @@ fn a_providers_token_becomes_the_principal_with_its_assurance_and_link() {
 #[test]
 fn check_assurance_allows_or_asks_for_a_step_up_by_the_requirements() {
     let (_g, d) = sandbox();
-    assert_eq!(code(idpr(&["list", "requirements", "--json"])), 0);
+    assert_eq!(code(idpr(&["list", "requirements", "--output", "json"])), 0);
     std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
     assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--token-env", "IDPR_UNIT_T"])), 0, "aal1 needed, aal2 held");
     assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.backup.delete", "--token-env", "IDPR_UNIT_T"])), 1, "aal3 needed: a step-up");
     std::env::set_var("IDPR_UNIT_T", token("aal3", 3600));
-    assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDPR_UNIT_T", "--json"])), 1, "aal3 an hour ago: too old for 5 minutes");
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDPR_UNIT_T", "--output", "json"])), 1, "aal3 an hour ago: too old for 5 minutes");
     std::env::set_var("IDPR_UNIT_T", token("aal3", 30));
     assert_eq!(code(idpr(&["check", "assurance", "--action", "prot.keys.rotate", "--token-env", "IDPR_UNIT_T"])), 0);
     // the estate raises a requirement: the file decides
@@ -193,11 +193,11 @@ fn check_assurance_allows_or_asks_for_a_step_up_by_the_requirements() {
 #[test]
 fn profiles_and_the_configuration_in_force_show() {
     let (_g, _d) = sandbox();
-    assert_eq!(code(idpr(&["list", "profiles", "--json"])), 0);
-    assert_eq!(code(idpr(&["show", "profile", "keycloak"])), 0);
-    assert_eq!(code(idpr(&["show", "profile", "no-such-profile"])), 1);
+    assert_eq!(code(idpr(&["list", "profiles", "--output", "json"])), 0);
+    assert_eq!(code(idpr(&["show", "profile", "--profile", "keycloak"])), 0);
+    assert_eq!(code(idpr(&["show", "profile", "--profile", "no-such-profile"])), 1);
     assert!(profile::by_name("keycloak").unwrap().built);
-    assert_eq!(code(idpr(&["show", "config", "--json"])), 0);
+    assert_eq!(code(idpr(&["show", "config", "--output", "json"])), 0);
     std::fs::write(config_path(), "jwks: [broken\n").unwrap();
     assert_eq!(code(idpr(&["show", "config"])), 1, "a broken configuration is refused");
 }
@@ -246,7 +246,7 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
     let port = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
     std::fs::write(d.path().join("home/config/idpr/idpr.yaml"), format!("provider: sso\nprofile: keycloak\ncli: {{ client_id: ao-cli, redirect_uri: 'http://127.0.0.1:{port}/callback' }}\n")).unwrap();
     // the device grant: the stand-in approves at the first poll
-    assert_eq!(code(idpr(&["login", "device", "--timeout", "30", "--json"])), 0);
+    assert_eq!(code(idpr(&["login", "device", "--timeout", "30", "--output", "json"])), 0);
     let kept = d.path().join("tokens/sso.json");
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
@@ -327,7 +327,7 @@ fn saml_needs_its_configuration_and_refuses_what_it_cannot_verify() {
 #[test]
 fn info_and_docs_describe_the_family() {
     let (_g, _d) = sandbox();
-    assert_eq!(code(idpr(&["info", "--json"])), 0);
+    assert_eq!(code(idpr(&["info", "--output", "json"])), 0);
     assert_eq!(code(idpr(&["docs"])), 0);
     assert_eq!(code(idpr(&["docs", "--name", "commands"])), 0);
     assert_eq!(code(idpr(&["docs", "--name", "no-such-document"])), 1);

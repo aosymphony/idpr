@@ -64,30 +64,30 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 | Command | What it does |
 |---|---|
-| `show principal [--token-file F \| --token-env V \| --cached] [--provider P] [--json]` | the caller: the AO session, or a provider's token checked, mapped and linked |
-| `show assurance [--token-file F \| --token-env V \| --cached] [--json]` | the level (aal1–3), the methods, when, the provider's words |
-| `show profile <name> [--json]` | a driver profile: claim paths, assurance table, step-up method, footprint |
-| `show config [--json]` | idpr's configuration in force: the file, the provider, issuer, audience, key cache, the command line's client, SAML, the management account |
-| `check token [--token-file F \| --token-env V \| --cached] [--issuer URL] [--audience A] [--ca-file F] [--json]` | the token rules; exit 0 valid, 1 refused with the rule |
-| `check assurance --action A [--token-file F \| --token-env V \| --cached] [--json]` | exit 0 allowed, 1 with the step-up answer in the provider's words |
-| `check assertion --response-file F [--request-id ID] [--unsolicited] [--json]` | a SAML response: the signature by the provider's configured certificate over the assertion, every protocol rule, a first use — the principal |
-| `login code [--provider P] [--min L] [--max-age A] [--timeout S] [--url-file F] [--json]` | the code with PKCE to the loopback redirect: idpr listens, prints the address, keeps the token |
+| `show principal [--token-file F \| --token-env V \| --cached true] [--provider P] [--output json]` | the caller: the AO session, or a provider's token checked, mapped and linked |
+| `show assurance [--token-file F \| --token-env V \| --cached true] [--output json]` | the level (aal1–3), the methods, when, the provider's words |
+| `show profile <name> [--output json]` | a driver profile: claim paths, assurance table, step-up method, footprint |
+| `show config [--output json]` | idpr's configuration in force: the file, the provider, issuer, audience, key cache, the command line's client, SAML, the management account |
+| `check token [--token-file F \| --token-env V \| --cached true] [--issuer URL] [--audience A] [--ca-file F] [--output json]` | the token rules; exit 0 valid, 1 refused with the rule |
+| `check assurance --action A [--token-file F \| --token-env V \| --cached true] [--output json]` | exit 0 allowed, 1 with the step-up answer in the provider's words |
+| `check assertion --response-file F [--request-id ID] [--unsolicited true] [--output json]` | a SAML response: the signature by the provider's configured certificate over the assertion, every protocol rule, a first use — the principal |
+| `login code [--provider P] [--min L] [--max-age A] [--timeout S] [--url-file F] [--output json]` | the code with PKCE to the loopback redirect: idpr listens, prints the address, keeps the token |
 | `login device [same]` | the device grant (RFC 8628, with PKCE): idpr prints the code and the address, polls, keeps the token |
-| `login saml [--min L] [--max-age A] [--force] [--timeout S] [--url-file F] [--json]` | SP-initiated SAML: the AuthnRequest, the response posted to the loopback consumer address |
+| `login saml [--min L] [--max-age A] [--force true] [--timeout S] [--url-file F] [--output json]` | SP-initiated SAML: the AuthnRequest, the response posted to the loopback consumer address |
 | `logout [--provider P]` | the kept token dropped |
-| `list requirements [--json]` | the per-action requirements in force |
-| `list profiles [--json]` | the driver profiles with their footprint |
+| `list requirements [--output json]` | the per-action requirements in force |
+| `list profiles [--output json]` | the driver profiles with their footprint |
 | `render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--cli-redirect URI]… [--format yaml\|terraform\|metadata] [--out F]` | AO's footprint in the provider, with its SHA-256; Terraform for Keycloak and ZITADEL; the SAML SP metadata |
-| `diff manifest [the app flags] [--fail-on-drift] [--json]` | the drift between the provider and the manifest (Keycloak, ZITADEL), audited |
-| `apply manifest [the app flags] [--dry-run false] [--json]` | a dry run by default; `--dry-run false` creates what is missing and changes what differs — four eyes on a production estate, audited |
-| `info [--json]` | what idpr is, and which of its commands are built |
-| `docs [--name N] [--json]` | idpr's documents (installed, else the checkout's), or one of them |
+| `diff manifest [the app flags] [--fail-on-drift true] [--output json]` | the drift between the provider and the manifest (Keycloak, ZITADEL), audited |
+| `apply manifest [the app flags] [--dry-run false] [--output json]` | a dry run by default; `--dry-run false` creates what is missing and changes what differs — four eyes on a production estate, audited |
+| `info [--output json]` | what idpr is, and which of its commands are built |
+| `docs [--name N] [--output json]` | idpr's documents (installed, else the checkout's), or one of them |
 | `set policy`, `get policy` | the fleet's parameter policies |
 | `serve [--listen ADDR]` | the family's REST API |
 
 ## Tokens on the command line
 
-- A token is read from `--token-file F` (`-`: standard input), `--token-env V` or the kept login (`--cached`); a leading `Bearer ` is cut.
+- A token is read from `--token-file F` (`-`: standard input), `--token-env V` or the kept login (`--cached true`); a leading `Bearer ` is cut.
 - The token itself is never printed; `check token` shows the verified claims' summary.
 - Without a token, `show principal`, `show assurance` and `check assurance` use the caller's AO session (`aoex usrm login`, `AO_SESSION`, the session file).
 - A login keeps the provider's tokens in `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory; `AO_IDPR_TOKEN_DIR` names another).
@@ -107,5 +107,5 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | code | meaning |
 |---|---|
 | 0 | done: allowed, valid, applied |
-| 1 | refused: an invalid token or assertion, a step-up needed, a login refused or short, no session, four eyes, drift with `--fail-on-drift` or left after an apply, a wrong configuration, the provider unreachable |
+| 1 | refused: an invalid token or assertion, a step-up needed, a login refused or short, no session, four eyes, drift with `--fail-on-drift true` or left after an apply, a wrong configuration, the provider unreachable |
 | 2 | a Later part: diff and apply for Entra ID and idra, Terraform for Entra ID, idra and generic providers, an encrypted SAML assertion |

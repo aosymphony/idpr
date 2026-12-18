@@ -77,7 +77,7 @@ struct TokenSource {
     provider: Option<String>,
     /// The provider's token `aoex idpr login` kept for the caller (absent =
     /// the AO session, or --token-file / --token-env).
-    #[arg(long)]
+    #[arg(long, value_name = "CACHED", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
     cached: bool,
 }
 
@@ -126,8 +126,8 @@ enum Top {
     },
     /// What idpr is, and which of its commands are built.
     Info {
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// The documents of idpr, or one of them.
@@ -135,8 +135,8 @@ enum Top {
         /// One document by its name (commands, design …); empty = the list.
         #[arg(long, value_name = "NAME")]
         name: Option<String>,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Write the man pages (`aoex-idpr.1`, `aoex-idpr-<verb>.1`).
@@ -167,8 +167,8 @@ enum ShowCmd {
     Principal {
         #[command(flatten)]
         token: TokenSource,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Show the caller's assurance: the level (aal1–3), the methods, when
@@ -179,8 +179,8 @@ enum ShowCmd {
     Assurance {
         #[command(flatten)]
         token: TokenSource,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Show a driver profile: where the claims are, the assurance table,
@@ -188,17 +188,18 @@ enum ShowCmd {
     #[command(name = "profile")]
     Profile {
         /// The profile (`aoex idpr list profiles`): keycloak, idra, entra, zitadel, generic-oidc, saml.
+        #[arg(long = "profile", value_name = "PROFILE")]
         name: String,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Show idpr's configuration in force: the file, the provider, the
     /// issuer, the audience, the key cache's timing.
     #[command(name = "config")]
     Config {
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -226,8 +227,8 @@ enum CheckCmd {
         /// A PEM bundle of the provider's private CA (default: the provider's `ca_file`).
         #[arg(long, value_name = "FILE")]
         ca_file: Option<PathBuf>,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Check whether the caller's assurance meets an action's requirement;
@@ -242,8 +243,8 @@ enum CheckCmd {
         action: String,
         #[command(flatten)]
         token: TokenSource,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// Check a SAML response from the estate's SAML provider: the
@@ -258,14 +259,14 @@ enum CheckCmd {
         /// The SAMLResponse (base64, as the HTTP-POST form carries it, or the XML; `-`: standard input).
         #[arg(long, value_name = "RESPONSE_FILE")]
         response_file: PathBuf,
-        /// The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited).
+        /// The id of the AuthnRequest it answers (empty = none: an IdP-initiated response, refused unless --unsolicited true).
         #[arg(long, value_name = "REQUEST_ID")]
         request_id: Option<String>,
         /// Accept a response that answers no request (IdP-initiated).
-        #[arg(long)]
+        #[arg(long, value_name = "UNSOLICITED", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
         unsolicited: bool,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -288,8 +289,8 @@ struct LoginFlags {
     /// Also write the address to open to this file (0600; empty = only on standard error).
     #[arg(long, value_name = "URL_FILE")]
     url_file: Option<PathBuf>,
-    /// As JSON.
-    #[arg(long)]
+    /// text | json
+    #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
     json: bool,
 }
 
@@ -297,7 +298,7 @@ struct LoginFlags {
 enum LoginCmd {
     /// Log in with a browser: the authorization code with PKCE to the
     /// loopback redirect (RFC 8252) — idpr listens, the provider sends the
-    /// browser back; the principal is shown and the token kept for --cached.
+    /// browser back; the principal is shown and the token kept for --cached true.
     #[command(name = "code")]
     Code {
         #[command(flatten)]
@@ -318,7 +319,7 @@ enum LoginCmd {
         #[command(flatten)]
         flags: LoginFlags,
         /// A fresh login even when the provider has a session (ForceAuthn).
-        #[arg(long)]
+        #[arg(long, value_name = "FORCE", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
         force: bool,
     },
 }
@@ -340,8 +341,8 @@ enum ApplyCmd {
         /// Show what would change and change nothing (`--dry-run false` applies).
         #[arg(long, value_name = "DRY_RUN", num_args = 0..=1, default_value = "true", default_missing_value = "true", action = clap::ArgAction::Set)]
         dry_run: String,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -355,15 +356,15 @@ enum ListCmd {
     /// an estate may raise a requirement, never lower it.
     #[command(name = "requirements")]
     Requirements {
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
     /// List the driver profiles and whether each is built.
     #[command(name = "profiles")]
     Profiles {
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -393,16 +394,16 @@ enum DiffCmd {
     /// only): AO's clients, roles, groups, claim mappers and realm settings
     /// as the provider holds them against the manifest (Keycloak, ZITADEL).
     ///
-    /// Exit 0 with the drift listed (`--fail-on-drift`: exit 1 when there is any).
+    /// Exit 0 with the drift listed (`--fail-on-drift true`: exit 1 when there is any).
     #[command(name = "manifest")]
     Manifest {
         #[command(flatten)]
         app: manage::AppFlags,
         /// Exit 1 when the provider differs from the manifest.
-        #[arg(long)]
+        #[arg(long, value_name = "FAIL_ON_DRIFT", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
         fail_on_drift: bool,
-        /// As JSON.
-        #[arg(long)]
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
     },
 }
@@ -608,7 +609,7 @@ fn print_json(v: &Value) {
 /// The token a source names (trimmed), or none.
 fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
     let raw = match (&t.token_file, &t.token_env, t.cached) {
-        (Some(_), Some(_), _) | (Some(_), _, true) | (_, Some(_), true) => return Err(Fail(1, "name the token once: --token-file, --token-env or --cached".into())),
+        (Some(_), Some(_), _) | (Some(_), _, true) | (_, Some(_), true) => return Err(Fail(1, "name the token once: --token-file, --token-env or --cached true".into())),
         (Some(f), None, false) if f.as_os_str() == "-" => {
             let mut s = String::new();
             std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| Fail(1, format!("standard input: {e}")))?;
@@ -657,7 +658,7 @@ async fn principal(t: &TokenSource) -> Result<(AoPrincipal, &'static str), Fail>
             Ok((principal, link))
         }
         None => {
-            let token = usrl_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex usrm login`, or name a provider's token (--token-file, --token-env, --cached)".into()))?;
+            let token = usrl_lib::current_session().ok_or_else(|| Fail(1, "no AO session — `aoex usrm login`, or name a provider's token (--token-file, --token-env, --cached true)".into()))?;
             let p = AoSessionResolver::from_env().resolve(&token).await?;
             Ok((p, "ao account"))
         }
@@ -840,3 +841,9 @@ mod command_tests;
 mod prim_roots_diff;
 #[cfg(test)]
 mod prim_place_diff;
+
+/// `--output text|json` read as "JSON wanted" (the commands that took `--json`).
+fn output_json() -> impl clap::builder::TypedValueParser<Value = bool> {
+    use clap::builder::TypedValueParser as _;
+    clap::builder::PossibleValuesParser::new(["text", "json"]).map(|v| v == "json")
+}

@@ -54,9 +54,9 @@ tasks:
 - name: the-kept-token
   depends_on: [the-device-login]
   command: >-
-    aoex idpr check token --cached > "${WORK}/token.txt" && grep -q '^valid: issuer .*/realms/ao subject .* audience ao-fleet' "${WORK}/token.txt"
-    && aoex idpr check assurance --action proj.read --cached > /dev/null
-    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
+    aoex idpr check token --cached true > "${WORK}/token.txt" && grep -q '^valid: issuer .*/realms/ao subject .* audience ao-fleet' "${WORK}/token.txt"
+    && aoex idpr check assurance --action proj.read --cached true > /dev/null
+    && { rc=0; aoex idpr check assurance --action prot.backup.delete --cached true 2> "${WORK}/stepup.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q 'acr_values="urn:ao:acr:aal3"' "${WORK}/stepup.err" && grep -q 'max_age=900' "${WORK}/stepup.err"
 - name: the-code-login
   depends_on: [the-kept-token]

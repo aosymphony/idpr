@@ -72,7 +72,7 @@ pub fn env_renamed(what: &str) -> Option<String> {
 /// on stderr): a file or directory still under the family's old name.
 pub fn path_renamed(new: std::path::PathBuf, old: std::path::PathBuf) -> std::path::PathBuf {
     if !new.exists() && old.exists() {
-        eprintln!("aoex {FAMILY}: {} is still under the family's old name ({}) — read for this release only; `aoex install {FAMILY}` moves it", new.display(), old.display());
+        eprintln!("aoex {FAMILY}: {} is still under the family's old name ({}) — read for this release only; `aoex install --family {FAMILY}` moves it", new.display(), old.display());
         return old;
     }
     new

@@ -256,7 +256,7 @@ pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(Strin
     let canonical = usrl_lib::approvals::canonical_command(idpr_core::FAMILY, &verbs, &params);
     let Some(id) = approval else {
         return Err(Fail(1, format!(
-            "four eyes: on a production estate `apply manifest` changes the provider only with a second person's approval of exactly this command —\n  aoex usrm request approval --for '{canonical}'\nthen, granted by another account (`aoex usrm grant approval <id>`), run it again with --approval <id> (requirements.yaml `production: false` marks a laboratory estate)"
+            "four eyes: on a production estate `apply manifest` changes the provider only with a second person's approval of exactly this command —\n  aoex usrm request approval --for '{canonical}'\nthen, granted by another account (`aoex usrm grant approval --request <id>`), run it again with --approval <id> (requirements.yaml `production: false` marks a laboratory estate)"
         )));
     };
     let env = |k: &str| std::env::var(k).ok();

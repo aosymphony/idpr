@@ -24,7 +24,7 @@ Every value pair, proposition and maxim of [the idpr manifesto](manifesto.md) is
 | 3.1 | An asymmetric algorithm on the allowlist, a key the provider published, the issuer and the audience exact, the time window with a fixed skew. | kept | `lib/oidc/tests/tokens.rs` | — |
 | 3.2 | A key the token brings along is never used. | kept | test `a_key_the_token_brings_along_is_never_used` | — |
 | 3.3 | An unknown key id costs at most one fetch of the keys per interval. | kept | `JwksCache::key`; tests `an_unknown_kid_storm_costs_one_fetch`, `a_concurrent_storm_costs_one_fetch` | — |
-| 4 | An action names what it needs; a session that falls short is asked to step up once. | partly kept | the step-up answer (`StepUp::www_authenticate`); op/usrm's requirements, `aoex usrm login --step-up` and its step-up login at a provider; the GUI does not restart a login from the answer yet | P5 and phase 1 |
+| 4 | An action names what it needs; a session that falls short is asked to step up once. | partly kept | the step-up answer (`StepUp::www_authenticate`); op/usrm's requirements, `aoex usrm login --step-up true` and its step-up login at a provider; the GUI does not restart a login from the answer yet | P5 and phase 1 |
 | 4.1 | An estate may raise a requirement, never lower it. | kept | `ActionPolicy::raise_only`; test `an_estate_may_only_raise`; scenario `profiles-requirements-manifest` | — |
 | 5 | The default management mode changes nothing in the provider. | kept | only `render manifest` is built | — |
 | 6 | Authorisation stays in AO: idpr supplies facts, AO's rights decide. | kept | idpr decides only assurance; rights stay op/usrm's | — |

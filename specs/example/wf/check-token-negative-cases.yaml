@@ -20,7 +20,7 @@ runner: shell
 variables:
   AUDIENCE: 'ao-fleet'   # --audience: the client every token below is checked for
   FILE: ''               # --ca-file: empty — the loopback issuer is plain http
-  JSON: 'false'          # --output json: the refusal reason is the text on stderr
+  OUTPUT: 'text'         # --output: the refusal reason is the text on stderr
   PROVIDER: ''           # --provider: empty — the issuer and audience are named, no identity file
   WORK: ''               # the run's scratch (bound by the sandbox)
 sandbox:
@@ -69,7 +69,7 @@ tasks:
   # exit 1 and the rule broken, never the token; a check that passed would fail this example
   command: >-
     set -e; iss="$(aoex util show file --file "${WORK}/kc/url")";
-    refused() { rc=0; aoex idpr check token --token-file "${WORK}/tok/$1" --issuer "$iss" --audience "${AUDIENCE}" --ca-file "${FILE}" --provider "${PROVIDER}" --output json "${JSON}" 2> "${WORK}/$1.err" || rc=$?;
+    refused() { rc=0; aoex idpr check token --token-file "${WORK}/tok/$1" --issuer "$iss" --audience "${AUDIENCE}" --ca-file "${FILE}" --provider "${PROVIDER}" --output "${OUTPUT}" 2> "${WORK}/$1.err" || rc=$?;
     printf '%-18s exit %s  %s\n' "$1" "$rc" "$(aoex util show file --file "${WORK}/$1.err")"; aoex util check value --value "$rc" --eq 1 && aoex util check text --file "${WORK}/$1.err" --contains "$2"; };
     refused alg-none          'signed with none — not on the allowlist';
     refused hmac-public-key   'signed with HS256 — not on the allowlist';

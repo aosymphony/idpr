@@ -17,7 +17,7 @@ description: |-
   The per-action requirements: the built-in table, an estate idpr.yaml that raises two of them, and one that tries to lower the default — refused.
 runner: shell
 variables:
-  JSON: 'false'  # --output json: the table; a later step shows the JSON
+  OUTPUT: 'text'  # --output: the table; a later step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -37,7 +37,7 @@ tasks:
   depends_on: [a-scratch-estate]
   # a key rotation: aal3 within 5 minutes; anything not listed: aal2
   command: >-
-    aoex idpr list requirements --output json "${JSON}" > "${WORK}/builtin.txt" && aoex util show file --file "${WORK}/builtin.txt";
+    aoex idpr list requirements --output "${OUTPUT}" > "${WORK}/builtin.txt" && aoex util show file --file "${WORK}/builtin.txt";
     aoex util check text --file "${WORK}/builtin.txt" --matches '^prot.keys.rotate +aal3 +5m' && aoex util check text --file "${WORK}/builtin.txt" --matches '^default +aal2'
 - name: the-estate-raises
   depends_on: [the-built-in-table]

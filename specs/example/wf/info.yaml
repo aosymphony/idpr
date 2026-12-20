@@ -13,7 +13,7 @@ description: |-
   What idpr is and which of its commands are built (11 of 12), as text and as JSON.
 runner: shell
 variables:
-  JSON: 'false'  # --output json: text; the second step shows the JSON
+  OUTPUT: 'text'  # --output: text; the second step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -32,7 +32,7 @@ tasks:
 - name: info
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr info --output json "${JSON}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt";
+    aoex idpr info --output "${OUTPUT}" > "${WORK}/info.txt" && aoex util show file --file "${WORK}/info.txt";
     aoex util check text --file "${WORK}/info.txt" --matches 'check token  *built' && aoex util check text --file "${WORK}/info.txt" --matches 'diff manifest  *built'
 - name: as-json
   depends_on: [info]

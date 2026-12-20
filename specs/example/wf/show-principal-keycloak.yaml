@@ -20,7 +20,7 @@ variables:
   TOKEN_FILE: '${WORK}/alice.jwt'   # --token-file: alice's access token (minted below)
   VAR: ''                           # --token-env: empty — the token comes from the file
   PROVIDER: 'kc'                    # --provider: the identity file's Keycloak provider
-  JSON: 'false'                     # --output json: text first, then the JSON form
+  OUTPUT: 'text'                    # --output: text first, then the JSON form
   WORK: ''                          # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -63,7 +63,7 @@ tasks:
 - name: show-principal
   depends_on: [alices-token]
   command: >-
-    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output json "${JSON}"
+    aoex idpr show principal --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output "${OUTPUT}"
     | tee "${WORK}/principal.txt";
     grep -q '^account *alice (first login' "${WORK}/principal.txt" && aoex util check text --file "${WORK}/principal.txt" --matches '^groups *ao-operators ao-users'
     && aoex util check text --file "${WORK}/principal.txt" --matches '^assurance aal2'

@@ -15,7 +15,7 @@ description: |-
   The driver profiles per identity-provider kind — keycloak, idra, entra, zitadel, generic-oidc and saml, each built, with its footprint — as a table and as JSON.
 runner: shell
 variables:
-  JSON: 'false'  # --output json: the table; the second step shows the JSON
+  OUTPUT: 'text'  # --output: the table; the second step shows the JSON
   WORK: ''       # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -34,7 +34,7 @@ tasks:
 - name: list-profiles
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr list profiles --output json "${JSON}" > "${WORK}/profiles.txt" && aoex util show file --file "${WORK}/profiles.txt";
+    aoex idpr list profiles --output "${OUTPUT}" > "${WORK}/profiles.txt" && aoex util show file --file "${WORK}/profiles.txt";
     aoex util check text --file "${WORK}/profiles.txt" --matches '^keycloak +yes' && aoex util check text --file "${WORK}/profiles.txt" --matches '^entra +yes'
 - name: as-json
   depends_on: [list-profiles]

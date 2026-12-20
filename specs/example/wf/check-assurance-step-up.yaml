@@ -22,7 +22,7 @@ variables:
   TOKEN_FILE: '${WORK}/aal3.jwt'  # --token-file: alice's token after a hardware-key login just now
   VAR: ''                         # --token-env: empty — the token comes from the file
   PROVIDER: 'kc'                  # --provider: the identity file's Keycloak provider
-  JSON: 'false'                   # --output json: text; the last step shows the JSON
+  OUTPUT: 'text'                  # --output: text; the last step shows the JSON
   WORK: ''                        # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -64,7 +64,7 @@ tasks:
   depends_on: [three-logins]
   # aal3, authenticated seconds ago: the rotation may go on
   command: >-
-    aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output json "${JSON}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt";
+    aoex idpr check assurance --action "${ACTION}" --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output "${OUTPUT}" > "${WORK}/allowed.txt" && aoex util show file --file "${WORK}/allowed.txt";
     aoex util check text --file "${WORK}/allowed.txt" --matches '^allowed: prot.keys.rotate needs aal3 within 5m'
 - name: the-level-is-too-low
   depends_on: [allowed]

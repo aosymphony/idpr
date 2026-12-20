@@ -17,7 +17,7 @@ description: |-
 runner: shell
 variables:
   NAME: 'keycloak'  # the profile to show (positional). A must
-  JSON: 'false'     # --output json: text; a later step shows the JSON
+  OUTPUT: 'text'    # --output: text; a later step shows the JSON
   WORK: ''          # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -36,7 +36,7 @@ tasks:
 - name: show-profile
   depends_on: [a-scratch-estate]
   command: >-
-    aoex idpr show profile --profile "${NAME}" --output json "${JSON}" > "${WORK}/kc.txt" && aoex util show file --file "${WORK}/kc.txt";
+    aoex idpr show profile --profile "${NAME}" --output "${OUTPUT}" > "${WORK}/kc.txt" && aoex util show file --file "${WORK}/kc.txt";
     aoex util check text --file "${WORK}/kc.txt" --matches 'realm_access.roles' && aoex util check text --file "${WORK}/kc.txt" --contains 'urn:ao:acr:aal3→aal3'
 - name: as-json
   depends_on: [show-profile]

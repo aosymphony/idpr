@@ -21,7 +21,7 @@ variables:
   TOKEN_FILE: '${WORK}/aal3.jwt'  # --token-file: the provider's token; the steps below read four
   VAR: ''                         # --token-env: empty — the token comes from the file
   PROVIDER: 'kc'                  # --provider: the identity file's Keycloak provider
-  JSON: 'false'                   # --output json: text; the last step shows the JSON
+  OUTPUT: 'text'                  # --output: text; the last step shows the JSON
   WORK: ''                        # the run's scratch (bound by the sandbox)
 sandbox:
   env:
@@ -64,7 +64,7 @@ tasks:
   depends_on: [four-logins]
   # the level, the methods, when — and the provider's own words with what each was read as
   command: >-
-    aoex idpr show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output json "${JSON}" > "${WORK}/aal3.txt" && aoex util show file --file "${WORK}/aal3.txt";
+    aoex idpr show assurance --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --output "${OUTPUT}" > "${WORK}/aal3.txt" && aoex util show file --file "${WORK}/aal3.txt";
     aoex util check text --file "${WORK}/aal3.txt" --matches '^assurance aal3 — methods hardware-key user'
 - name: the-lower-levels
   depends_on: [show-assurance]

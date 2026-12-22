@@ -268,7 +268,13 @@ pub fn four_eyes_of(words: &[String], approval: Option<String>) -> Result<(Strin
     let token = usrl_lib::current_session().ok_or_else(|| Fail(1, "four eyes: an approval is used by the AO account that asked for it — `aoex usrm login` first".into()))?;
     let auth = idpr_user::AoSessionResolver::from_env().auth;
     let who = auth.session(&token).ok_or_else(|| Fail(1, "four eyes: the AO session is not valid — `aoex usrm login`".into()))?;
-    auth.approval_consume(&who.user, &id, &canonical).map_err(|e| Fail(1, format!("four eyes: {e}")))?;
+    // THE FLEET'S FOUR EYES (usrl_lib::gate): the approval is another
+    // account's, for exactly this command, used once (a dry run only looks
+    // at it). Strict: asked here whatever the estate's access mode says —
+    // a production estate's provider changes with two people only.
+    let gate = usrl_lib::gate::Gate::strict(idpr_core::FAMILY);
+    let caller = usrl_lib::gate::Caller::verified(who.user, who.roles, "session");
+    gate.dual_control("apply manifest", &caller, Some(&id), &canonical, &|w| w.to_vec()).map_err(|e| Fail(1, e.reason()))?;
     Ok((canonical, id))
 }
 

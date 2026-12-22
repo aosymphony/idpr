@@ -251,11 +251,11 @@ fn the_logins_keep_the_token_for_the_reads_and_logout_drops_it() {
     use std::os::unix::fs::PermissionsExt;
     assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
     assert!(!std::fs::read_to_string(&kept).unwrap().is_empty());
-    assert_eq!(code(idpr(&["show", "principal", "--cached"])), 0, "the kept token is the caller");
-    assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--cached"])), 0);
+    assert_eq!(code(idpr(&["show", "principal", "--cached", "true"])), 0, "the kept token is the caller");
+    assert_eq!(code(idpr(&["check", "assurance", "--action", "proj.read", "--cached", "true"])), 0);
     assert_eq!(code(idpr(&["logout"])), 0);
     assert!(!kept.exists());
-    assert_eq!(code(idpr(&["show", "principal", "--cached"])), 1, "logged out");
+    assert_eq!(code(idpr(&["show", "principal", "--cached", "true"])), 1, "logged out");
     // the code login: idpr listens on the loopback; a browser follows the address it wrote
     let url_file = d.path().join("url");
     let uf = url_file.clone();

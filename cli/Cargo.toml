@@ -28,6 +28,7 @@ command-spec = { workspace = true, features = ["rest"] }
 usrl-lib.workspace = true
 clap.workspace = true
 clap_mangen.workspace = true
+base64 = "0.22"
 serde_json.workspace = true
 serde_yaml.workspace = true
 time.workspace = true

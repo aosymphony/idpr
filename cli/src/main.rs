@@ -246,6 +246,9 @@ enum CheckCmd {
         /// The request's address the DPoP proof must name (needed with --dpop-proof-file).
         #[arg(long, value_name = "URL")]
         url: Option<String>,
+        /// The TLS client certificate (PEM) the token was presented with: a certificate-bound token (`cnf.x5t#S256`, RFC 8705) must be bound to it (empty = none: a bound token is reported as bound).
+        #[arg(long, value_name = "CERT_FILE")]
+        client_cert_file: Option<PathBuf>,
         /// text | json
         #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
@@ -584,8 +587,8 @@ fn run(cli: Cli) -> Result<(), Fail> {
             Ok(())
         }
         Top::Show { cmd: ShowCmd::Config { json } } => show_config(json),
-        Top::Check { cmd: CheckCmd::Token { token, issuer, audience, ca_file, dpop_proof_file, method, url, json } } => {
-            let proof = Proof { file: dpop_proof_file, method, url };
+        Top::Check { cmd: CheckCmd::Token { token, issuer, audience, ca_file, dpop_proof_file, method, url, client_cert_file, json } } => {
+            let proof = Proof { file: dpop_proof_file, method, url, cert: client_cert_file };
             runtime()?.block_on(check_token(&token, issuer, audience, ca_file, &proof, json))
         }
         Top::Check { cmd: CheckCmd::Assurance { action, token, json } } => {
@@ -760,6 +763,28 @@ struct Proof {
     file: Option<PathBuf>,
     method: String,
     url: Option<String>,
+    /// the TLS client certificate (RFC 8705)
+    cert: Option<PathBuf>,
+}
+
+/// A certificate-bound token's binding (RFC 8705): to the certificate given, else said.
+fn check_cert_binding(claims: &Value, p: &Proof) -> Result<Value, Fail> {
+    let bound = claims.get("cnf").and_then(|c| c.get("x5t#S256")).and_then(Value::as_str).map(str::to_string);
+    let Some(f) = p.cert.as_ref().filter(|f| !f.as_os_str().is_empty()) else {
+        return Ok(json!({"x5t#S256": bound, "certificate": Value::Null}));
+    };
+    let text = std::fs::read_to_string(f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
+    let b64: String = text.split("-----BEGIN CERTIFICATE-----").nth(1).and_then(|x| x.split("-----END CERTIFICATE-----").next()).unwrap_or("").chars().filter(|c| !c.is_whitespace()).collect();
+    let der = {
+        use base64::Engine;
+        base64::engine::general_purpose::STANDARD.decode(b64.as_bytes()).map_err(|_| Fail(1, format!("{}: no PEM certificate", f.display())))?
+    };
+    let have = idpr_core::x5t_s256(&der);
+    match &bound {
+        Some(b) if *b == have => Ok(json!({"x5t#S256": bound, "certificate": "bound"})),
+        Some(_) => Err(Fail(1, "cnf.x5t#S256: the token is bound to another client certificate (RFC 8705)".into())),
+        None => Ok(json!({"x5t#S256": Value::Null, "certificate": "the token is not certificate-bound"})),
+    }
 }
 
 /// The token's binding: checked against the proof when one is given, else said.
@@ -803,7 +828,8 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
         return Err(Fail(1, format!("the session ended at the provider ({}) — the token is refused (`aoex idpr list revocations`)", r.reason)));
     }
     let c = &raw.claims;
-    let binding = check_binding(c, &token, proof)?;
+    let mut binding = check_binding(c, &token, proof)?;
+    binding["certificate"] = check_cert_binding(c, proof)?;
     let pick = |k: &str| c.get(k).cloned().unwrap_or(Value::Null);
     let summary = json!({
         "valid": true, "checked_by": how, "binding": binding, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
@@ -816,6 +842,12 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
         println!("valid: issuer {} subject {} audience {} — {} ({how})", raw.issuer, raw.subject, audience, c.get("preferred_username").or(c.get("username")).and_then(Value::as_str).unwrap_or("(no name)"));
         if let Some(e) = c.get("exp").and_then(Value::as_i64) {
             println!("expires {}", time::OffsetDateTime::from_unix_timestamp(e).map(rfc3339).unwrap_or_default());
+        }
+        if let Some(x) = binding["certificate"]["x5t#S256"].as_str() {
+            match binding["certificate"]["certificate"].as_str() {
+                Some("bound") => println!("bound   TLS client certificate {x} — the certificate given is it"),
+                _ => println!("bound   TLS client certificate {x} — a service takes it only over a TLS connection of that certificate (--client-cert-file)"),
+            }
         }
         if let Some(j) = binding["dpop_jkt"].as_str() {
             match binding["proof"].as_str() {

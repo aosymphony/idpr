@@ -140,7 +140,7 @@ impl Estate {
     pub fn cli_client(&self, disc: Discovery) -> Result<OidcClient, Fail> {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());
         let cli = &self.cfg.cli;
-        let key_auth = cli.token_auth.as_deref() == Some("private_key_jwt");
+        let key_auth = matches!(cli.token_auth.as_deref(), Some("private_key_jwt" | "tls_client_auth"));
         let secret = if id == self.provider.client_id && !key_auth { self.provider.client_secret()? } else { None };
         let auth = match cli.token_auth.as_deref() {
             Some("client_secret_post") => TokenAuth::Post,
@@ -148,7 +148,12 @@ impl Estate {
             _ => self.token_auth(),
         };
         let mut c = OidcClient::new(self.http()?, disc, &id, secret, auth)?;
-        if key_auth {
+        if let (Some(cert), Some(key)) = (&cli.tls_client_cert_file, &cli.tls_client_key_file) {
+            // RFC 8705: the TLS client certificate — the tokens bound to it; with tls_client_auth the client's authentication
+            let http = idpr_oidc::http_client_with_identity(self.provider.ca_file.as_deref(), cert, key, Duration::from_secs(self.provider.oidc.timeout_secs.max(5)))?;
+            c = c.with_mtls(http, cli.token_auth.as_deref() == Some("tls_client_auth"));
+        }
+        if cli.token_auth.as_deref() == Some("private_key_jwt") {
             // RFC 7523: the client's private key (a secret file, 0600 checked)
             let f = cli.private_key_file.as_ref().ok_or_else(|| Fail(1, "cli: private_key_jwt needs private_key_file".into()))?;
             let pem = fndn_prim::secret::secret_text(f).map_err(|e| Fail(1, format!("cli.private_key_file: {e}")))?;

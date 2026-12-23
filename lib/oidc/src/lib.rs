@@ -75,7 +75,7 @@ pub use discovery::Discovery;
 #[cfg(feature = "http")]
 pub use backchannel::{verify_logout_token, LogoutToken};
 #[cfg(feature = "http")]
-pub use discovery::{discover, http_client};
+pub use discovery::{discover, http_client, http_client_with_identity};
 #[cfg(feature = "http")]
 pub use dpop::{DpopKey, DpopVerifier, ProofRequest};
 #[cfg(feature = "http")]

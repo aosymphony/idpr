@@ -94,9 +94,11 @@ impl Fapi2 {
     /// Whether `client` may log in under the profile; the reasons it may not.
     pub fn check_client(client: &OidcClient, mtls: bool) -> Result<()> {
         let mut why = Vec::new();
-        if !(client.token_auth == TokenAuth::PrivateKeyJwt && client.assertion_key.is_some()) && !mtls {
+        let mtls_auth = client.mtls && client.token_auth == TokenAuth::TlsClientAuth;
+        if !(client.token_auth == TokenAuth::PrivateKeyJwt && client.assertion_key.is_some()) && !mtls_auth && !mtls {
             why.push("client authentication by private_key_jwt or mutual TLS (no shared secret)");
         }
+        let mtls = mtls || client.mtls;
         if client.dpop.is_none() && !mtls {
             why.push("sender-constrained tokens (DPoP or mutual TLS)");
         }

@@ -189,7 +189,9 @@ impl PrincipalResolver for OidcAuthenticator {
 
     /// THE BINDINGS: a token bound to a key (`cnf.jkt`, RFC 9449) only with
     /// the DPoP scheme and a valid proof of that key for this request; a
-    /// token presented with the DPoP scheme must be bound.
+    /// token presented with the DPoP scheme must be bound; a token bound to
+    /// a client certificate (`cnf.x5t#S256`, RFC 8705) only over a TLS
+    /// connection authenticated by that certificate.
     async fn resolve_presented(&self, p: &Presented) -> Result<AoPrincipal> {
         if !p.is_bearer() && !p.is_dpop() {
             return Err(IdprError::NoCredential);
@@ -199,6 +201,14 @@ impl PrincipalResolver for OidcAuthenticator {
             return Err(IdprError::NoCredential);
         }
         let raw = self.raw(&p.token).await?;
+        // RFC 8705 §3: a certificate-bound token only over the TLS connection of that certificate
+        if let Some(want) = raw.claims.get("cnf").and_then(|c| c.get("x5t#S256")).and_then(Value::as_str) {
+            match p.client_cert_sha256.as_deref() {
+                Some(have) if constant_eq(have.as_bytes(), want.as_bytes()) => {}
+                Some(_) => return Err(IdprError::Claim("cnf.x5t#S256: the token is bound to another client certificate (RFC 8705)".into())),
+                None => return Err(IdprError::Claim("cnf.x5t#S256: a certificate-bound token without the client certificate it is bound to (RFC 8705)".into())),
+            }
+        }
         let bound = crate::dpop::bound_jkt(&raw.claims).is_some();
         if p.is_dpop() {
             let proof = p.dpop_proof.as_deref().ok_or_else(|| IdprError::DpopProof("the DPoP scheme without a DPoP header".into()))?;
@@ -209,4 +219,9 @@ impl PrincipalResolver for OidcAuthenticator {
         }
         self.principal_of(&raw).await
     }
+}
+
+/// Equal bytes, compared in time independent of where they differ.
+fn constant_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }

@@ -15,7 +15,7 @@ topic: plans
 
 | part | why later |
 |---|---|
-| a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation |
+| a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
 | diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |
 | the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |

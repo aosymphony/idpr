@@ -10,7 +10,7 @@ use idpr_core::config::{config_path, IdprConfig};
 use idpr_core::profile::{self, Profile};
 use idpr_core::{IdpKind, LinkStore};
 use idpr_entra::{Graph, GraphConfig};
-use idpr_oidc::{discover, http_client, Discovery, HttpJwks, JwksCache, OidcAuthenticator, OidcClient, TokenAuth, TokenValidator, ValidatorConfig};
+use idpr_oidc::{discover, http_client, AccessProfile, Discovery, HttpJwks, Introspector, JwksCache, OidcAuthenticator, OidcClient, TokenAuth, TokenValidator, ValidatorConfig};
 use idpr_user::{estate_provider, users_file, EstateProvider, UserLinkStore};
 
 use crate::Fail;
@@ -74,7 +74,30 @@ impl Estate {
     pub async fn validator(&self, disc: &Discovery, audiences: &[&str]) -> Result<Arc<TokenValidator>, Fail> {
         let (min_refresh, default_ttl, max_ttl) = self.cfg.jwks.durations()?;
         let cache = JwksCache::new(Box::new(HttpJwks { client: self.http()?, uri: disc.jwks_uri.clone() }), min_refresh, default_ttl, max_ttl);
-        Ok(Arc::new(TokenValidator::new(ValidatorConfig::new(&self.provider.issuer, audiences)?, Arc::new(cache))))
+        let mut vc = ValidatorConfig::new(&self.provider.issuer, audiences)?;
+        vc.access_profile = if self.cfg.tokens.rfc9068()? { AccessProfile::Rfc9068 } else { AccessProfile::Lenient };
+        Ok(Arc::new(TokenValidator::new(vc, Arc::new(cache))))
+    }
+
+    /// The introspection of opaque access tokens (RFC 7662) with the
+    /// provider's login client (its secret) — none unless `tokens.introspection`.
+    pub fn introspector(&self, disc: &Discovery) -> Result<Option<Arc<Introspector>>, Fail> {
+        if !self.cfg.tokens.introspection {
+            return Ok(None);
+        }
+        let client = OidcClient::new(self.http()?, disc.clone(), &self.provider.client_id, self.provider.client_secret()?, self.token_auth())?;
+        let audience = self.audience();
+        let mut i = Introspector::new(client, &self.provider.issuer, &[audience.as_str()])?;
+        i.ttl = idpr_core::policy::parse_duration(&self.cfg.tokens.introspection_ttl)?;
+        i.require_audience = self.cfg.tokens.introspection_requires_audience;
+        Ok(Some(Arc::new(i)))
+    }
+
+    fn token_auth(&self) -> TokenAuth {
+        match self.provider.oidc.token_auth {
+            usrl_lib::identity::TokenAuth::Post => TokenAuth::Post,
+            _ => TokenAuth::Basic,
+        }
     }
 
     /// The link table: op/usrm's subject links.
@@ -115,11 +138,7 @@ impl Estate {
     pub fn cli_client(&self, disc: Discovery) -> Result<OidcClient, Fail> {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());
         let secret = if id == self.provider.client_id { self.provider.client_secret()? } else { None };
-        let auth = match self.provider.oidc.token_auth {
-            usrl_lib::identity::TokenAuth::Post => TokenAuth::Post,
-            _ => TokenAuth::Basic,
-        };
-        Ok(OidcClient::new(self.http()?, disc, &id, secret, auth)?)
+        Ok(OidcClient::new(self.http()?, disc, &id, secret, self.token_auth())?)
     }
 
     /// The loopback address a code login listens on.

@@ -58,12 +58,14 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 1. The handler takes `Principal` or `RequireAssurance<A>`; the router's state is an `Idpr` (a resolver and the per-action requirements).
 2. The extractor reads `Authorization: Bearer`; none → 401 `Bearer realm="ao"`.
-3. A `ChainResolver` tries each resolver: an AO session (`<payload>.<signature>`) goes to `AoSessionResolver`, a JWT (three parts) to `OidcAuthenticator`; "not mine" passes to the next.
+3. A `ChainResolver` tries each resolver: an AO session (`<payload>.<signature>`) goes to `AoSessionResolver`, a JWT (three parts) to `OidcAuthenticator`; "not mine" passes to the next. With introspection on, `OidcAuthenticator` also takes an opaque token: it stands last in the chain, after the AO session.
 4. `TokenValidator` checks the token:
    - the header's `alg` on the allowlist by its exact name (RS256, PS256, ES256, EdDSA; HMAC cannot be configured), before any key is fetched;
    - `crit` refused; `jwk`, `jku`, `x5u` in the header ignored;
    - the key: the provider's published key by `kid` (no `kid`: only when exactly one key is published); its `alg` must be the token's;
-   - signature, `iss` exact, `aud` among the token's, `exp` and `nbf` with ±60 s, `iat` not ahead by more than 60 s, `sub` not empty.
+   - signature, `iss` exact, `aud` among the token's, `exp` and `nbf` with ±60 s, `iat` not ahead by more than 60 s, `sub` not empty;
+   - the kind (`validate_access`, RFC 9068 §4, RFC 8725 §3.11): `typ` `at+jwt` passes; another explicit kind (`logout+jwt`, `dpop+jwt` …) is refused; a token reading as an ID token (Keycloak's `typ` claim `ID`, `nonce`, `at_hash`, `c_hash`, `s_hash`) is refused; `tokens.access_profile: rfc9068` passes only `at+jwt`. An ID token at a login is checked the other way round (`at+jwt` or Keycloak's `Bearer` is no ID token).
+   - an opaque token (`tokens.introspection: true`): `Introspector` asks the provider's introspection endpoint (RFC 7662) with the provider's login client — `active`, the issuer exact when named, `aud` one of the service's (none named: refused unless `introspection_requires_audience: false`), `exp`, `nbf`, `sub`; an active answer is cached by the token's SHA-256 for `introspection_ttl`, never beyond `exp`; an inactive one is never cached.
 5. `JwksCache` holds the keys:
    - fresh for the provider's `Cache-Control: max-age` (default 5 min, at most 24 h);
    - an unknown `kid` refreshes once, and only when the last fetch is 30 s or older — a storm of made-up key ids costs nothing;

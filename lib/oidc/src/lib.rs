@@ -19,6 +19,14 @@
 //!   8628), each with the step-up parameters; [`verify_id_token`] checks
 //!   the ID token (the client as audience, the nonce).
 //!
+//! - [`Introspector`]: an opaque access token (no JWT) checked at the
+//!   provider's introspection endpoint (RFC 7662) with the service's own
+//!   client — active, the issuer, the audience, the expiry — the answer
+//!   cached by the token's SHA-256 for at most the token's life.
+//! - The kinds: an access token is no ID token and the other way round
+//!   ([`check_access_token`], RFC 9068 `typ` `at+jwt`, strict on request:
+//!   [`AccessProfile::Rfc9068`]; [`check_id_token_kind`]).
+//!
 //! - [`rules`] (no transport, always built): THE TOKEN RULES every relying
 //!   party of the fleet applies — [`TokenValidator`] here, and op/usrm's
 //!   OpenID Connect and Keycloak providers (`check_with_key`,
@@ -35,6 +43,8 @@
 mod authenticator;
 mod discovery;
 #[cfg(feature = "http")]
+mod introspect;
+#[cfg(feature = "http")]
 mod jwks;
 #[cfg(feature = "http")]
 mod login;
@@ -48,9 +58,11 @@ pub use discovery::Discovery;
 #[cfg(feature = "http")]
 pub use discovery::{discover, http_client};
 #[cfg(feature = "http")]
+pub use introspect::Introspector;
+#[cfg(feature = "http")]
 pub use jwks::{HttpJwks, JwksCache, JwksSource, KeySet};
 #[cfg(feature = "http")]
 pub use login::{callback_query, random_token, verify_id_token, CodeStart, DeviceAuthorization, OidcClient, TokenAuth, TokenSet};
-pub use rules::{check_id_token, check_with_key, find_key, pkce_challenge, Rules, DEFAULT_ALGORITHMS, DEFAULT_SKEW};
+pub use rules::{check_access_token, check_id_token, check_id_token_kind, check_with_key, find_key, pkce_challenge, AccessProfile, Rules, DEFAULT_ALGORITHMS, DEFAULT_SKEW};
 #[cfg(feature = "http")]
 pub use validate::{TokenValidator, ValidatorConfig};

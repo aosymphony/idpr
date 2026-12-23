@@ -47,7 +47,7 @@ impl IdpDriver for OidcDriver {
     }
 
     async fn validate_token(&self, token: &str, aud: &Audience) -> Result<RawIdentity> {
-        let raw = self.validator.validate(token).await?;
+        let raw = self.validator.validate_access(token).await?;
         let auds: Vec<&str> = match raw.claims.get("aud") {
             Some(Value::String(s)) => vec![s.as_str()],
             Some(Value::Array(a)) => a.iter().filter_map(Value::as_str).collect(),
@@ -99,6 +99,9 @@ pub struct OidcAuthenticator {
     /// the groups the token cannot carry (Entra ID's overage, through
     /// Microsoft Graph); none: the token's own
     pub groups: Option<Arc<dyn GroupSource>>,
+    /// opaque access tokens (no JWT) checked at the provider (RFC 7662);
+    /// none: an opaque token is "not mine" (a chain tries the next resolver)
+    pub introspection: Option<Arc<crate::Introspector>>,
 }
 
 /// Where the groups come from when the token carries only a pointer to them.
@@ -112,13 +115,26 @@ pub trait GroupSource: Send + Sync {
 impl OidcAuthenticator {
     /// From a profile (its mapping for this client, its assurance table).
     pub fn from_profile(validator: Arc<TokenValidator>, profile: &Profile, client_id: &str, links: Arc<dyn LinkStore>, provider: Option<String>) -> Self {
-        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None }
+        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None, introspection: None }
     }
 
-    /// A token → the principal.
+    /// A token → the principal: a JWT by the token rules and the access
+    /// token's kind; an opaque token by the provider's introspection (when
+    /// configured).
     pub async fn principal(&self, token: &str) -> Result<AoPrincipal> {
-        let raw = self.validator.validate(token).await?;
+        let raw = self.raw(token).await?;
         self.principal_of(&raw).await
+    }
+
+    /// A token → its verified claims (JWT or introspected).
+    pub async fn raw(&self, token: &str) -> Result<RawIdentity> {
+        if token.matches('.').count() == 2 {
+            return self.validator.validate_access(token).await;
+        }
+        match &self.introspection {
+            Some(i) => i.introspect(token).await,
+            None => Err(IdprError::NoCredential),
+        }
     }
 
     /// Verified claims → the principal.
@@ -157,8 +173,8 @@ impl OidcAuthenticator {
 #[async_trait]
 impl PrincipalResolver for OidcAuthenticator {
     async fn resolve(&self, bearer: &str) -> Result<AoPrincipal> {
-        // not a JWT: not this resolver's
-        if bearer.matches('.').count() != 2 {
+        // not a JWT and no introspection: not this resolver's
+        if bearer.matches('.').count() != 2 && self.introspection.is_none() {
             return Err(IdprError::NoCredential);
         }
         self.principal(bearer).await

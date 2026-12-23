@@ -31,6 +31,10 @@
 //!   client: ao-fleet
 //!   redirects: [https://ao.example/api/v1/auth/sso/callback]
 //!   cli_client: ao-cli
+//! tokens:                   # the kinds of token a service accepts
+//!   access_profile: lenient # rfc9068: only typ at+jwt
+//!   introspection: true     # opaque tokens checked at the provider (RFC 7662)
+//!   introspection_ttl: 60s
 //! manage:                   # the management account (diff: read only; apply: AO's footprint)
 //!   client_id: ao-idpr-manage           # Keycloak: a service-account client of the realm
 //!   client_secret_file: /appl/ao/config/idpr/manage.secret
@@ -74,6 +78,41 @@ pub struct IdprConfig {
     pub app: AppSettings,
     /// the management account
     pub manage: Option<ManageSettings>,
+    /// the kinds of token a service accepts
+    pub tokens: TokenSettings,
+}
+
+/// The kinds of token a service accepts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct TokenSettings {
+    /// `lenient` (default): an RFC 9068 token or a plain JWT that is no ID
+    /// token; `rfc9068`: only the header's `typ` `at+jwt`
+    pub access_profile: String,
+    /// an opaque access token (no JWT) checked at the provider's
+    /// introspection endpoint (RFC 7662) with the provider's login client
+    pub introspection: bool,
+    /// how long an active introspection answer is believed
+    pub introspection_ttl: String,
+    /// an introspection answer without `aud` refused
+    pub introspection_requires_audience: bool,
+}
+
+impl Default for TokenSettings {
+    fn default() -> Self {
+        TokenSettings { access_profile: "lenient".into(), introspection: false, introspection_ttl: "60s".into(), introspection_requires_audience: true }
+    }
+}
+
+impl TokenSettings {
+    /// Whether only RFC 9068 access tokens pass.
+    pub fn rfc9068(&self) -> Result<bool> {
+        match self.access_profile.as_str() {
+            "lenient" | "" => Ok(false),
+            "rfc9068" => Ok(true),
+            o => Err(IdprError::Config(format!("tokens.access_profile {o}: lenient or rfc9068"))),
+        }
+    }
 }
 
 /// The command line's logins (`aoex idpr login code | device`).
@@ -214,6 +253,8 @@ impl IdprConfig {
 
     pub fn validate(&self) -> Result<()> {
         self.jwks.durations()?;
+        self.tokens.rfc9068()?;
+        parse_duration(&self.tokens.introspection_ttl)?;
         if let Some(m) = &self.mapping {
             m.validate()?;
         }
@@ -275,6 +316,11 @@ mod tests {
         assert_eq!(c.cli.scopes, vec!["openid", "profile", "email"]);
         assert!(c.entra.resolve_group_names && c.entra.group_overage);
         assert_eq!(c.app.cli_client.as_deref(), Some("ao-cli"));
+        std::fs::write(&p, "tokens: { access_profile: rfc9068, introspection: true, introspection_ttl: 2m }\n").unwrap();
+        let c = IdprConfig::load(&p).unwrap();
+        assert!(c.tokens.rfc9068().unwrap() && c.tokens.introspection && c.tokens.introspection_requires_audience);
+        std::fs::write(&p, "tokens: { access_profile: strict }\n").unwrap();
+        assert!(IdprConfig::load(&p).is_err(), "lenient or rfc9068");
         std::fs::write(&p, "manage: { token_file: /t, token_env: T }\n").unwrap();
         assert!(IdprConfig::load(&p).is_err());
     }

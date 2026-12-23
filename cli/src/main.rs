@@ -209,10 +209,12 @@ enum ShowCmd {
 
 #[derive(Subcommand)]
 enum CheckCmd {
-    /// Check a provider's token against the token rules: the algorithm on
-    /// the allowlist (RS256, PS256, ES256, EdDSA), a key the provider
-    /// published, the issuer and the audience exact, exp/nbf/iat within
-    /// ±60 s.
+    /// Check a provider's access token against the token rules: the
+    /// algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the
+    /// provider published, the issuer and the audience exact, exp/nbf/iat
+    /// within ±60 s, its kind (no ID token; `typ` `at+jwt` under
+    /// `tokens.access_profile: rfc9068`) — an opaque token at the provider's
+    /// introspection endpoint (RFC 7662, `tokens.introspection: true`).
     ///
     /// Exit 0: valid (the verified claims' summary is shown, never the
     /// token); exit 1: refused, with the rule it broke.
@@ -641,7 +643,9 @@ async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, c
     let disc = discover(&client, issuer).await?;
     let (min_refresh, default_ttl, max_ttl) = cfg.jwks.durations()?;
     let cache = JwksCache::new(Box::new(HttpJwks { client, uri: disc.jwks_uri }), min_refresh, default_ttl, max_ttl);
-    Ok(Arc::new(TokenValidator::new(ValidatorConfig::new(issuer, &[audience])?, Arc::new(cache))))
+    let mut vc = ValidatorConfig::new(issuer, &[audience])?;
+    vc.access_profile = if cfg.tokens.rfc9068()? { idpr_oidc::AccessProfile::Rfc9068 } else { idpr_oidc::AccessProfile::Lenient };
+    Ok(Arc::new(TokenValidator::new(vc, Arc::new(cache))))
 }
 
 /// The caller: a provider's token when one is given, else the AO session.
@@ -652,7 +656,8 @@ async fn principal(t: &TokenSource) -> Result<(AoPrincipal, &'static str), Fail>
             let disc = e.discovery().await?;
             let audience = e.audience();
             let v = e.validator(&disc, &[audience.as_str()]).await?;
-            let auth = e.authenticator(v)?;
+            let mut auth = e.authenticator(v)?;
+            auth.introspection = e.introspector(&disc)?;
             let principal = auth.principal(&token).await?;
             let link = match e.links().resolve(&principal.tenant, &principal.subject, &principal.username).await? {
                 LinkOutcome::Linked(_) => "linked",
@@ -676,27 +681,39 @@ fn step_up_profile() -> Profile {
 
 async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, json: bool) -> Result<(), Fail> {
     let token = read_token(t).await?.ok_or_else(|| Fail(1, "no token: --token-file FILE (or -) or --token-env VAR".into()))?;
-    let (issuer, audience, ca, cfg) = match (issuer, audience) {
-        (Some(i), Some(a)) => (i, a, ca, IdprConfig::load(&config_path())?),
-        (i, a) => {
+    let opaque = token.matches('.').count() != 2;
+    let (raw, audience, how) = match (issuer, audience, opaque) {
+        (Some(i), Some(a), false) => {
+            let cfg = IdprConfig::load(&config_path())?;
+            let v = validator(&i, &a, ca.as_deref(), &cfg).await?;
+            (v.validate_access(&token).await?, a, "the token rules")
+        }
+        (i, a, opaque) => {
             let e = provider::estate(t.provider.as_deref())?;
             let aud = a.unwrap_or_else(|| e.audience());
-            (i.unwrap_or(e.provider.issuer.clone()), aud, ca.or(e.provider.ca_file.clone()), e.cfg)
+            if opaque {
+                // an opaque token: the provider's introspection (RFC 7662), when the estate turned it on
+                let disc = e.discovery().await?;
+                let intro = e.introspector(&disc)?.ok_or_else(|| Fail(1, "the token is no JWT — an opaque token is checked at the provider's introspection endpoint: `tokens: { introspection: true }` in idpr's configuration".into()))?;
+                (intro.introspect(&token).await?, aud, "introspection (RFC 7662)")
+            } else {
+                let iss = i.unwrap_or(e.provider.issuer.clone());
+                let v = validator(&iss, &aud, ca.or(e.provider.ca_file.clone()).as_deref(), &e.cfg).await?;
+                (v.validate_access(&token).await?, aud, "the token rules")
+            }
         }
     };
-    let v = validator(&issuer, &audience, ca.as_deref(), &cfg).await?;
-    let raw = v.validate(&token).await?;
     let c = &raw.claims;
     let pick = |k: &str| c.get(k).cloned().unwrap_or(Value::Null);
     let summary = json!({
-        "valid": true, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
+        "valid": true, "checked_by": how, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
         "expires": pick("exp"), "issued": pick("iat"), "auth_time": pick("auth_time"), "acr": pick("acr"), "amr": pick("amr"),
         "username": pick("preferred_username"), "client": pick("azp"),
     });
     if json {
         print_json(&summary);
     } else {
-        println!("valid: issuer {} subject {} audience {} — {}", raw.issuer, raw.subject, audience, c.get("preferred_username").and_then(Value::as_str).unwrap_or("(no name)"));
+        println!("valid: issuer {} subject {} audience {} — {} ({how})", raw.issuer, raw.subject, audience, c.get("preferred_username").or(c.get("username")).and_then(Value::as_str).unwrap_or("(no name)"));
         if let Some(e) = c.get("exp").and_then(Value::as_i64) {
             println!("expires {}", time::OffsetDateTime::from_unix_timestamp(e).map(rfc3339).unwrap_or_default());
         }

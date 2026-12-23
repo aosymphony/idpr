@@ -175,6 +175,60 @@ pub fn check_id_token(claims: &Value, client_id: &str, nonce: Option<&str>) -> R
     Ok(())
 }
 
+/// How strictly an access token's kind is checked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum AccessProfile {
+    /// an RFC 9068 token (`typ` `at+jwt`) or a plain JWT (`typ` `JWT` or
+    /// none) that is no ID token — what Keycloak, ZITADEL and Entra ID issue
+    #[default]
+    Lenient,
+    /// RFC 9068 only: the header's `typ` is `at+jwt`
+    Rfc9068,
+}
+
+fn typ_of(head: &Value) -> Option<String> {
+    head.get("typ").and_then(Value::as_str).map(|t| {
+        let t = t.trim().to_ascii_lowercase();
+        t.strip_prefix("application/").map(str::to_string).unwrap_or(t)
+    })
+}
+
+/// AN ACCESS TOKEN'S KIND (RFC 9068 §4, RFC 8725 §3.11 — no token of
+/// another kind passes for an access token): the header's `typ` `at+jwt`
+/// passes; another explicit kind (`logout+jwt`, `dpop+jwt`, `secevent+jwt`
+/// …) is refused; under [`AccessProfile::Rfc9068`] only `at+jwt` passes;
+/// otherwise a token that reads as an ID token is refused — Keycloak's
+/// `typ` claim `ID`, a `nonce`, an `at_hash`, a `c_hash` or an `s_hash`.
+pub fn check_access_token(head: &Value, claims: &Value, profile: AccessProfile) -> Result<()> {
+    let typ = typ_of(head);
+    match typ.as_deref() {
+        Some("at+jwt") => return Ok(()),
+        Some("jwt") | None if profile == AccessProfile::Lenient => {}
+        Some("jwt") | None => return Err(IdprError::Claim("typ: not an RFC 9068 access token (the header's typ is not at+jwt)".into())),
+        Some(other) => return Err(IdprError::Claim(format!("typ: a {other} token is no access token"))),
+    }
+    if claims.get("typ").and_then(Value::as_str).is_some_and(|t| t.eq_ignore_ascii_case("ID")) {
+        return Err(IdprError::Claim("typ: an ID token is no access token".into()));
+    }
+    if let Some(k) = ["nonce", "at_hash", "c_hash", "s_hash"].iter().find(|k| claims.get(**k).is_some()) {
+        return Err(IdprError::Claim(format!("{k}: an ID token is no access token")));
+    }
+    Ok(())
+}
+
+/// AN ID TOKEN'S KIND: an access token (`typ` `at+jwt`, Keycloak's `typ`
+/// claim `Bearer`) or another explicit kind is no ID token.
+pub fn check_id_token_kind(head: &Value, claims: &Value) -> Result<()> {
+    match typ_of(head).as_deref() {
+        Some("jwt") | None => {}
+        Some(other) => return Err(IdprError::Claim(format!("typ: a {other} token is no ID token"))),
+    }
+    if claims.get("typ").and_then(Value::as_str).is_some_and(|t| !t.eq_ignore_ascii_case("ID")) {
+        return Err(IdprError::Claim("typ: an access or refresh token is no ID token".into()));
+    }
+    Ok(())
+}
+
 /// PKCE (RFC 7636): the S256 challenge of a verifier.
 pub fn pkce_challenge(verifier: &str) -> String {
     use sha2::Digest;
@@ -211,6 +265,38 @@ mod tests {
         let no_azp = serde_json::json!({"aud": ["ao", "other"]});
         assert!(check_id_token(&no_azp, "ao", None).is_err(), "several audiences, no azp");
         assert!(check_id_token(&serde_json::json!({"aud": "ao"}), "ao", None).is_ok());
+    }
+
+    #[test]
+    fn an_access_token_is_no_id_token_and_the_other_way_round() {
+        use serde_json::json;
+        let jwt = json!({"alg": "RS256", "typ": "JWT"});
+        let at = json!({"alg": "RS256", "typ": "at+jwt"});
+        let at2 = json!({"alg": "RS256", "typ": "application/AT+JWT"});
+        let none = json!({"alg": "RS256"});
+        let access = json!({"sub": "u", "typ": "Bearer", "scope": "openid"});
+        let id = json!({"sub": "u", "nonce": "n"});
+        let kc_id = json!({"sub": "u", "typ": "ID"});
+        // lenient: at+jwt, JWT and none pass when the claims are no ID token's
+        for h in [&jwt, &at, &at2, &none] {
+            assert!(check_access_token(h, &access, AccessProfile::Lenient).is_ok(), "{h}");
+        }
+        assert!(check_access_token(&jwt, &id, AccessProfile::Lenient).is_err());
+        assert!(check_access_token(&jwt, &kc_id, AccessProfile::Lenient).is_err());
+        assert!(check_access_token(&none, &json!({"sub": "u", "at_hash": "x"}), AccessProfile::Lenient).is_err());
+        // another explicit kind never passes
+        for t in ["logout+jwt", "dpop+jwt", "secevent+jwt"] {
+            assert!(check_access_token(&json!({"typ": t}), &access, AccessProfile::Lenient).is_err(), "{t}");
+        }
+        // RFC 9068 strict: only at+jwt
+        assert!(check_access_token(&at, &access, AccessProfile::Rfc9068).is_ok());
+        assert!(check_access_token(&jwt, &access, AccessProfile::Rfc9068).is_err());
+        assert!(check_access_token(&none, &access, AccessProfile::Rfc9068).is_err());
+        // an ID token's kind
+        assert!(check_id_token_kind(&jwt, &kc_id).is_ok());
+        assert!(check_id_token_kind(&none, &id).is_ok());
+        assert!(check_id_token_kind(&at, &id).is_err(), "an at+jwt is no ID token");
+        assert!(check_id_token_kind(&jwt, &access).is_err(), "Keycloak's Bearer is no ID token");
     }
 
     #[test]

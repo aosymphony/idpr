@@ -49,6 +49,7 @@ async fn the_client_certificate_is_presented() {
     let without = http_client(Some(&pki.ca_pem), Duration::from_secs(10)).unwrap();
     assert!(without.get(&url).send().await.is_err(), "no certificate: the handshake fails");
     let _ = srv.kill();
+    let _ = srv.wait();
     // a key others may read is refused
     std::fs::set_permissions(&pki.key_pem, std::fs::Permissions::from_mode(0o644)).unwrap();
     assert!(http_client_with_identity(Some(&pki.ca_pem), &pki.cert_pem, &pki.key_pem, Duration::from_secs(10)).is_err());

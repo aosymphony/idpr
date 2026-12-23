@@ -15,6 +15,7 @@ topic: plans
 
 | part | why later |
 |---|---|
+| the recorded run of the token-hardening parts at Keycloak (the refresh, the revocation at logout, PAR, a DPoP-bound login) | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-tokens.yaml`), not yet recorded; the introspection, `private_key_jwt`, mutual TLS and the token exchange are proven against stand-ins only (they need Keycloak clients configured for them) |
 | a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
 | diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |

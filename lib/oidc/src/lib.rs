@@ -85,7 +85,7 @@ pub use introspect::Introspector;
 #[cfg(feature = "http")]
 pub use jwks::{HttpJwks, JwksCache, JwksSource, KeySet};
 #[cfg(feature = "http")]
-pub use login::{callback_query, random_token, verify_id_token, CodeStart, DeviceAuthorization, OidcClient, TokenAuth, TokenSet};
+pub use login::{callback_query, random_token, token_type_uri, verify_id_token, CodeStart, DeviceAuthorization, Exchange, OidcClient, TokenAuth, TokenSet, GRANT_TOKEN_EXCHANGE, TOKEN_TYPE_ACCESS, TOKEN_TYPE_ID, TOKEN_TYPE_JWT, TOKEN_TYPE_REFRESH};
 pub use rules::{check_access_token, check_id_token, check_id_token_kind, check_with_key, find_key, pkce_challenge, AccessProfile, Rules, DEFAULT_ALGORITHMS, DEFAULT_SKEW};
 #[cfg(feature = "http")]
 pub use validate::{TokenValidator, ValidatorConfig};

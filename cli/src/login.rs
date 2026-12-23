@@ -53,7 +53,7 @@ pub fn token_file(provider: &str) -> PathBuf {
     token_dir().join(format!("{provider}.json"))
 }
 
-fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
+pub fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     if let Some(d) = f.parent() {
         if !d.exists() {

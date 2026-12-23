@@ -123,6 +123,11 @@ enum Top {
         #[command(subcommand)]
         cmd: RevokeCmd,
     },
+    /// Request: token — exchange a token at the provider for one of another audience (RFC 8693).
+    Request {
+        #[command(subcommand)]
+        cmd: RequestCmd,
+    },
     /// Revoke the provider's tokens `aoex idpr login` kept (RFC 7009) and drop them.
     Logout {
         /// The identity file's provider (default: idpr's configured provider, else the only one).
@@ -343,6 +348,56 @@ enum LoginCmd {
         /// A fresh login even when the provider has a session (ForceAuthn).
         #[arg(long, value_name = "FORCE", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = false)]
         force: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum RequestCmd {
+    /// Exchange a token at the provider for one of another audience,
+    /// resource or kind (OAuth 2.0 Token Exchange, RFC 8693): a service
+    /// calling another for its caller (delegation, with --actor-token-file)
+    /// or in its name (impersonation, the provider's policy permitting).
+    ///
+    /// The subject token is read like the other commands' (--token-file,
+    /// --token-env, --cached true); the client is idpr's command line
+    /// client with its own authentication. The issued token is written to
+    /// --out (0600) and never printed; the output names its kind, type,
+    /// life and scope. `--dry-run true` shows the request (no token) and
+    /// sends nothing.
+    #[command(name = "token")]
+    Token {
+        #[command(flatten)]
+        token: TokenSource,
+        /// The subject token's kind: access_token, refresh_token, id_token, jwt or a URI.
+        #[arg(long, value_name = "SUBJECT_TOKEN_TYPE", default_value = "access_token")]
+        subject_token_type: String,
+        /// The acting party's token (delegation; `-`: standard input is not taken — a file; empty = none: impersonation).
+        #[arg(long, value_name = "ACTOR_TOKEN_FILE")]
+        actor_token_file: Option<PathBuf>,
+        /// The actor token's kind: access_token, id_token, jwt or a URI.
+        #[arg(long, value_name = "ACTOR_TOKEN_TYPE", default_value = "access_token")]
+        actor_token_type: String,
+        /// The audience the new token is for (a client id or a service's name; repeat for several).
+        #[arg(long, value_name = "AUDIENCE")]
+        audience: Vec<String>,
+        /// The resource the new token is for (an absolute URI; repeat for several).
+        #[arg(long, value_name = "RESOURCE")]
+        resource: Vec<String>,
+        /// A scope of the new token (repeat for several).
+        #[arg(long, value_name = "SCOPE")]
+        scope: Vec<String>,
+        /// The kind asked: access_token, refresh_token, id_token, jwt or a URI (empty = the provider's choice).
+        #[arg(long, value_name = "REQUESTED_TOKEN_TYPE")]
+        requested_token_type: Option<String>,
+        /// The file the issued token is written to (0600; replaced).
+        #[arg(long, value_name = "OUT")]
+        out: Option<PathBuf>,
+        /// Show the request and send nothing.
+        #[arg(long, value_name = "DRY_RUN", num_args = 0..=1, default_value = "false", default_missing_value = "true", action = clap::ArgAction::Set)]
+        dry_run: String,
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
+        json: bool,
     },
 }
 
@@ -678,6 +733,15 @@ fn run(cli: Cli) -> Result<(), Fail> {
             runtime()?.block_on(revoke_session(logout_token_file, sub, sid, provider, &keep, reason, dry, json))
         }
         Top::List { cmd: ListCmd::Revocations { json } } => list_revocations(json),
+        Top::Request { cmd: RequestCmd::Token { token, subject_token_type, actor_token_file, actor_token_type, audience, resource, scope, requested_token_type, out, dry_run, json } } => {
+            let dry = match dry_run.as_str() {
+                "true" => true,
+                "false" | "" => false,
+                other => return Err(Fail(1, format!("--dry-run {other}: true or false"))),
+            };
+            let x = ExchangeArgs { subject_token_type, actor_token_file, actor_token_type, audience, resource, scope, requested_token_type, out };
+            runtime()?.block_on(request_token(&token, x, dry, json))
+        }
         Top::Logout { provider, revoke } => login::logout(provider.as_deref(), revoke),
     }
 }
@@ -834,7 +898,7 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
     let summary = json!({
         "valid": true, "checked_by": how, "binding": binding, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
         "expires": pick("exp"), "issued": pick("iat"), "auth_time": pick("auth_time"), "acr": pick("acr"), "amr": pick("amr"),
-        "username": pick("preferred_username"), "client": pick("azp"),
+        "username": pick("preferred_username"), "client": pick("azp"), "actor": pick("act"),
     });
     if json {
         print_json(&summary);
@@ -842,6 +906,9 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
         println!("valid: issuer {} subject {} audience {} — {} ({how})", raw.issuer, raw.subject, audience, c.get("preferred_username").or(c.get("username")).and_then(Value::as_str).unwrap_or("(no name)"));
         if let Some(e) = c.get("exp").and_then(Value::as_i64) {
             println!("expires {}", time::OffsetDateTime::from_unix_timestamp(e).map(rfc3339).unwrap_or_default());
+        }
+        if let Some(a) = c.get("act").and_then(|a| a.get("sub")).and_then(Value::as_str) {
+            println!("acting  {a} for the subject (a token exchange's delegation, RFC 8693)");
         }
         if let Some(x) = binding["certificate"]["x5t#S256"].as_str() {
             match binding["certificate"]["certificate"].as_str() {
@@ -904,6 +971,77 @@ async fn revoke_session(file: Option<PathBuf>, sub: Option<String>, sid: Option<
         let who = [r.sub.as_ref().map(|s| format!("subject {s}")), r.sid.as_ref().map(|s| format!("session {s}"))].into_iter().flatten().collect::<Vec<_>>().join(", ");
         let until = time::OffsetDateTime::from_unix_timestamp(r.until).map(rfc3339).unwrap_or_default();
         println!("{} {who} of {} — tokens issued before {} refused until {until} ({})", if dry { "would revoke" } else { "revoked" }, r.iss, time::OffsetDateTime::from_unix_timestamp(r.at).map(rfc3339).unwrap_or_default(), r.reason);
+    }
+    Ok(())
+}
+
+struct ExchangeArgs {
+    subject_token_type: String,
+    actor_token_file: Option<PathBuf>,
+    actor_token_type: String,
+    audience: Vec<String>,
+    resource: Vec<String>,
+    scope: Vec<String>,
+    requested_token_type: Option<String>,
+    out: Option<PathBuf>,
+}
+
+/// `request token`.
+async fn request_token(src: &TokenSource, a: ExchangeArgs, dry: bool, json: bool) -> Result<(), Fail> {
+    let out = a.out.filter(|f| !f.as_os_str().is_empty());
+    if out.is_none() && !dry {
+        return Err(Fail(1, "--out FILE: the issued token is written to a file (0600), never printed".into()));
+    }
+    if a.audience.is_empty() && a.resource.is_empty() && a.scope.is_empty() && a.requested_token_type.is_none() {
+        return Err(Fail(1, "nothing asked: --audience, --resource, --scope or --requested-token-type".into()));
+    }
+    let subject = read_token(src).await?.ok_or_else(|| Fail(1, "no subject token: --token-file, --token-env or --cached true".into()))?;
+    let actor = match a.actor_token_file.filter(|f| !f.as_os_str().is_empty()) {
+        Some(f) => Some(std::fs::read_to_string(&f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?.trim().to_string()),
+        None => None,
+    };
+    let x = idpr_oidc::Exchange {
+        subject_token: subject,
+        subject_token_type: a.subject_token_type,
+        actor_token_type: actor.as_ref().map(|_| a.actor_token_type.clone()),
+        actor_token: actor,
+        audience: a.audience,
+        resource: a.resource,
+        scopes: a.scope,
+        requested_token_type: a.requested_token_type,
+    };
+    // the request without its tokens: what a dry run shows
+    let form = x.form()?;
+    let shown: Vec<Value> = form.iter().filter(|(k, _)| k != "subject_token" && k != "actor_token").map(|(k, v)| json!({k: v})).collect();
+    let e = provider::estate(src.provider.as_deref())?;
+    if dry {
+        if json {
+            print_json(&json!({"dry_run": true, "provider": e.provider.name, "request": shown, "out": out}));
+        } else {
+            println!("would exchange at {} (RFC 8693):", e.provider.name);
+            for (k, v) in form.iter().filter(|(k, _)| k != "subject_token" && k != "actor_token") {
+                println!("  {k:<22} {v}");
+            }
+            println!("  {:<22} {}", "subject_token", "(given, not shown)");
+            if x.actor_token.is_some() {
+                println!("  {:<22} {}", "actor_token", "(given, not shown)");
+            }
+        }
+        return Ok(());
+    }
+    let out = out.unwrap_or_default();
+    let disc = e.discovery().await?;
+    let client = e.cli_client(disc)?;
+    let t = client.exchange(&x).await?;
+    login::write_private(&out, &format!("{}\n", t.access_token))?;
+    let issued = t.issued_token_type.clone().unwrap_or_default();
+    if json {
+        print_json(&json!({"provider": e.provider.name, "issued_token_type": issued, "token_type": t.token_type, "expires_in": t.expires_in, "scope": t.scope, "refresh_token": t.refresh_token.is_some(), "out": out}));
+    } else {
+        println!("exchanged at {}: a {} ({}){} → {} (0600)", e.provider.name, issued.rsplit(':').next().unwrap_or(&issued), t.token_type.as_deref().unwrap_or("-"), t.expires_in.map(|s| format!(", {s} s")).unwrap_or_default(), out.display());
+        if let Some(s) = &t.scope {
+            println!("scope   {s}");
+        }
     }
     Ok(())
 }

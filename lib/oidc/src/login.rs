@@ -91,6 +91,87 @@ pub struct TokenSet {
     pub token_type: Option<String>,
     #[serde(default)]
     pub scope: Option<String>,
+    /// the token exchange's answer: the kind of token issued (RFC 8693 §2.2.1)
+    #[serde(default)]
+    pub issued_token_type: Option<String>,
+}
+
+/// The token kinds of a token exchange (RFC 8693 §3).
+pub const TOKEN_TYPE_ACCESS: &str = "urn:ietf:params:oauth:token-type:access_token";
+pub const TOKEN_TYPE_REFRESH: &str = "urn:ietf:params:oauth:token-type:refresh_token";
+pub const TOKEN_TYPE_ID: &str = "urn:ietf:params:oauth:token-type:id_token";
+pub const TOKEN_TYPE_JWT: &str = "urn:ietf:params:oauth:token-type:jwt";
+/// The token exchange's grant (RFC 8693 §2.1).
+pub const GRANT_TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+
+/// A token kind by its short name (`access_token`, `refresh_token`,
+/// `id_token`, `jwt`) or its URI.
+pub fn token_type_uri(s: &str) -> Result<String> {
+    Ok(match s {
+        "access_token" => TOKEN_TYPE_ACCESS.into(),
+        "refresh_token" => TOKEN_TYPE_REFRESH.into(),
+        "id_token" => TOKEN_TYPE_ID.into(),
+        "jwt" => TOKEN_TYPE_JWT.into(),
+        u if u.starts_with("urn:") || u.starts_with("https://") => u.into(),
+        o => return Err(IdprError::Config(format!("the token type {o}: access_token, refresh_token, id_token, jwt or a URI"))),
+    })
+}
+
+/// A TOKEN EXCHANGE (RFC 8693): the token presented (`subject_token`), the
+/// party acting for it (`actor_token`: delegation; none: impersonation),
+/// and what is asked — the audience and resources the new token is for, its
+/// scopes, its kind.
+#[derive(Clone, Default)]
+pub struct Exchange {
+    pub subject_token: String,
+    pub subject_token_type: String,
+    pub actor_token: Option<String>,
+    pub actor_token_type: Option<String>,
+    pub audience: Vec<String>,
+    pub resource: Vec<String>,
+    pub scopes: Vec<String>,
+    pub requested_token_type: Option<String>,
+}
+
+impl std::fmt::Debug for Exchange {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Exchange").field("subject_token_type", &self.subject_token_type).field("actor", &self.actor_token.is_some()).field("audience", &self.audience).field("resource", &self.resource).field("scopes", &self.scopes).field("requested_token_type", &self.requested_token_type).finish()
+    }
+}
+
+impl Exchange {
+    /// The request's form (RFC 8693 §2.1), checked.
+    pub fn form(&self) -> Result<Vec<(String, String)>> {
+        if self.subject_token.trim().is_empty() {
+            return Err(IdprError::Config("the token exchange: no subject token".into()));
+        }
+        let mut f = vec![("grant_type".to_string(), GRANT_TOKEN_EXCHANGE.to_string()), ("subject_token".into(), self.subject_token.clone()), ("subject_token_type".into(), token_type_uri(&self.subject_token_type)?)];
+        match (&self.actor_token, &self.actor_token_type) {
+            (Some(t), Some(k)) if !t.trim().is_empty() => {
+                f.push(("actor_token".into(), t.clone()));
+                f.push(("actor_token_type".into(), token_type_uri(k)?));
+            }
+            (None, None) => {}
+            _ => return Err(IdprError::Config("the token exchange: an actor token goes with its type (actor_token_type)".into())),
+        }
+        for r in &self.resource {
+            // §2.1: an absolute URI without a fragment
+            if !(r.starts_with("https://") || r.starts_with("http://")) || r.contains('#') {
+                return Err(IdprError::Config(format!("the token exchange: resource {r}: an absolute URI without a fragment")));
+            }
+            f.push(("resource".into(), r.clone()));
+        }
+        for a in &self.audience {
+            f.push(("audience".into(), a.clone()));
+        }
+        if !self.scopes.is_empty() {
+            f.push(("scope".into(), scope_line(&self.scopes)));
+        }
+        if let Some(t) = &self.requested_token_type {
+            f.push(("requested_token_type".into(), token_type_uri(t)?));
+        }
+        Ok(f)
+    }
 }
 
 impl std::fmt::Debug for TokenSet {
@@ -365,6 +446,22 @@ impl OidcClient {
         })
     }
 
+    /// EXCHANGE A TOKEN (RFC 8693) at the token endpoint with the client's
+    /// own authentication: the answer must name the kind it issued
+    /// (`issued_token_type`); a token that is no access token may say
+    /// `token_type` `N_A`.
+    pub async fn exchange(&self, x: &Exchange) -> Result<TokenSet> {
+        let mut form = x.form()?;
+        let t = self.token_request(&mut form).await.map_err(|e| match e {
+            IdprError::Provider(m) => IdprError::Provider(format!("the token exchange: {m}")),
+            e => e,
+        })?;
+        if t.issued_token_type.as_deref().is_none_or(str::is_empty) {
+            return Err(IdprError::Provider("the token exchange: the answer names no issued_token_type (RFC 8693 §2.2.1)".into()));
+        }
+        Ok(t)
+    }
+
     /// REVOKE A TOKEN at the provider (RFC 7009) — `hint` `refresh_token` or
     /// `access_token`. `Ok(false)`: the provider names no revocation endpoint
     /// (nothing was sent). The provider answers 200 for a token it does not
@@ -463,7 +560,7 @@ impl OidcClient {
             if t.access_token.is_empty() {
                 return Err(IdprError::Provider("the token endpoint gave no access token".into()));
             }
-            if self.dpop.is_some() && !t.token_type.as_deref().is_some_and(|tt| tt.eq_ignore_ascii_case("dpop")) {
+            if self.dpop.is_some() && !t.token_type.as_deref().is_some_and(|tt| tt.eq_ignore_ascii_case("dpop") || tt == "N_A") {
                 return Err(IdprError::Provider(format!("DPoP was asked, the provider issued a {} token — refused (the provider does not bind tokens to the key)", t.token_type.as_deref().unwrap_or("bearer"))));
             }
             return Ok(t);

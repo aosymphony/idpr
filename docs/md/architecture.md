@@ -41,6 +41,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 6. With `cli.dpop: true` every token request carries a DPoP proof of an ephemeral P-256 key (a provider asking `use_dpop_nonce` is answered once with its nonce); a provider answering a bearer token is refused; the key is kept with the tokens and proves the renewal.
 7. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
 8. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes; with `saml.sign_requests` the query signed, `SigAlg` RSA-SHA256 or ECDSA-SHA256), the POST on the loopback consumer, `consume` (below), the replay guard.
+9. `request token` (RFC 8693): the subject token (a file, a variable, the kept login) and an actor's for delegation, exchanged at the token endpoint with the command line client's own authentication for the audience, resource, scope and kind asked; the answer must name `issued_token_type`; the issued token is written to `--out` (0600) only; `check token` shows a token's `act` acting for its subject.
 
 ## A SAML response
 

@@ -1,0 +1,26 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-list-revocations 1  "aoex-idpr-list-revocations " 
+.SH NAME
+aoex\-idpr\-list\-revocations \- List the revocations in force on the token path: the subjects and sessions the provider ended (back\-channel logout) or an operator revoked, when, until when, why
+.SH SYNOPSIS
+\fBaoex\-idpr\-list\-revocations\fR [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+List the revocations in force on the token path: the subjects and sessions the provider ended (back\-channel logout) or an operator revoked, when, until when, why
+.SH OPTIONS
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help

@@ -1,0 +1,20 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-request 1  "aoex-idpr-request " 
+.SH NAME
+aoex\-idpr\-request \- Request: token — exchange a token at the provider for one of another audience (RFC 8693)
+.SH SYNOPSIS
+\fBaoex\-idpr\-request\fR [\fB\-h\fR|\fB\-\-help\fR] <\fIsubcommands\fR>
+.SH DESCRIPTION
+Request: token — exchange a token at the provider for one of another audience (RFC 8693)
+.SH OPTIONS
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help
+.SH SUBCOMMANDS
+.TP
+aoex\-idpr\-request\-token(1)
+Exchange a token at the provider for one of another audience, resource or kind (OAuth 2.0 Token Exchange, RFC 8693): a service calling another for its caller (delegation, with \-\-actor\-token\-file) or in its name (impersonation, the provider\*(Aqs policy permitting)
+.TP
+aoex\-idpr\-request\-help(1)
+Print this message or the help of the given subcommand(s)

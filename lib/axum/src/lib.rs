@@ -33,7 +33,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use axum::extract::{FromRef, FromRequestParts};
-use axum::http::header::{AUTHORIZATION, WWW_AUTHENTICATE};
+use axum::http::header::WWW_AUTHENTICATE;
 use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -60,8 +60,7 @@ pub struct Idpr {
 
 /// The TLS client certificate of the request (DER), put in the request's
 /// extensions by the service's TLS layer (RFC 8705).
-#[derive(Debug, Clone)]
-pub struct ClientCertificate(pub Vec<u8>);
+pub use idpr_tower::ClientCertificate;
 
 impl Idpr {
     pub fn new(resolver: Arc<dyn PrincipalResolver>, policy: ActionPolicy) -> Self {
@@ -81,8 +80,8 @@ impl Idpr {
     }
 }
 
-/// The DPoP algorithms the `WWW-Authenticate: DPoP` answer names.
-const DPOP_ALGS: &str = "ES256 PS256 EdDSA RS256";
+// The DPoP algorithms the `WWW-Authenticate: DPoP` answer names.
+use idpr_tower::DPOP_ALGS;
 
 /// An AO action, named once in the code (`idpr_axum::action!`).
 pub trait Action: Send + Sync + 'static {
@@ -145,7 +144,9 @@ impl IntoResponse for Rejection {
             Rejection::Credential(IdprError::NoCredential) => {
                 let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized", "message": IdprError::NoCredential.to_string()}))).into_response();
                 r.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer realm=\"ao\""));
-                r.headers_mut().append(WWW_AUTHENTICATE, HeaderValue::from_static("DPoP algs=\"ES256 PS256 EdDSA RS256\""));
+                if let Ok(v) = HeaderValue::from_str(&format!("DPoP algs=\"{DPOP_ALGS}\"")) {
+                    r.headers_mut().append(WWW_AUTHENTICATE, v);
+                }
                 r
             }
             Rejection::Credential(e) if e.is_credential() => {
@@ -176,74 +177,9 @@ impl IntoResponse for Rejection {
     }
 }
 
-/// The request's credential: `Authorization: Bearer <token>` or
-/// `Authorization: DPoP <token>` with exactly one `DPoP` header, and the
-/// request a proof must name.
+/// The request's credential (idpr-tower's one reading of it).
 fn presented(parts: &Parts, public_url: Option<&str>, cert_header: Option<&str>) -> Result<Presented, Rejection> {
-    let v = parts.headers.get(AUTHORIZATION).ok_or(Rejection::Credential(IdprError::NoCredential))?;
-    let v = v.to_str().map_err(|_| Rejection::Credential(IdprError::Malformed("the Authorization header is not text".into())))?;
-    let (scheme, token) = v.split_once(' ').ok_or(Rejection::Credential(IdprError::NoCredential))?;
-    let token = token.trim();
-    if token.is_empty() || !(scheme.eq_ignore_ascii_case("bearer") || scheme.eq_ignore_ascii_case("dpop")) {
-        return Err(Rejection::Credential(IdprError::NoCredential));
-    }
-    let proofs: Vec<_> = parts.headers.get_all("dpop").iter().collect();
-    if proofs.len() > 1 {
-        return Err(Rejection::Credential(IdprError::DpopProof("more than one DPoP header".into())));
-    }
-    let dpop_proof = match proofs.first() {
-        Some(p) => Some(p.to_str().map_err(|_| Rejection::Credential(IdprError::DpopProof("the DPoP header is not text".into())))?.trim().to_string()),
-        None => None,
-    };
-    let path = parts.uri.path();
-    let url = match public_url {
-        Some(base) => format!("{base}{path}"),
-        None => {
-            let host = parts.headers.get(axum::http::header::HOST).and_then(|h| h.to_str().ok()).or(parts.uri.host()).unwrap_or("localhost");
-            format!("https://{host}{path}")
-        }
-    };
-    let client_cert_sha256 = match parts.extensions.get::<ClientCertificate>() {
-        Some(c) => Some(idpr_core::x5t_s256(&c.0)),
-        None => match cert_header.and_then(|h| parts.headers.get(h)) {
-            Some(v) => Some(idpr_core::x5t_s256(&cert_der(v.to_str().unwrap_or("")).ok_or_else(|| Rejection::Credential(IdprError::Malformed("the client certificate header is no certificate".into())))?)),
-            None => None,
-        },
-    };
-    Ok(Presented { scheme: scheme.to_ascii_lowercase(), token: token.to_string(), dpop_proof, method: parts.method.as_str().to_string(), url, client_cert_sha256 })
-}
-
-/// A certificate as a proxy names it: URL-escaped PEM (nginx
-/// `$ssl_client_escaped_cert`), PEM, or base64 DER → its DER.
-fn cert_der(v: &str) -> Option<Vec<u8>> {
-    use base64::Engine;
-    let unescaped = percent_decode(v.trim());
-    let body: String = if unescaped.contains("-----BEGIN CERTIFICATE-----") {
-        unescaped.split("-----BEGIN CERTIFICATE-----").nth(1)?.split("-----END CERTIFICATE-----").next()?.chars().filter(|c| !c.is_whitespace()).collect()
-    } else {
-        unescaped.chars().filter(|c| !c.is_whitespace()).collect()
-    };
-    let der = base64::engine::general_purpose::STANDARD.decode(body.as_bytes()).ok()?;
-    // a DER certificate is a SEQUENCE
-    (der.first() == Some(&0x30)).then_some(der)
-}
-
-fn percent_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() && s.is_char_boundary(i + 1) && s.is_char_boundary(i + 3) {
-            if let Ok(x) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(x);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
+    idpr_tower::presented(parts, public_url, cert_header).map_err(Rejection::Credential)
 }
 
 #[async_trait]

@@ -1,0 +1,23 @@
+[package]
+name = "idpr-tower"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+readme.workspace = true
+description = "idpr — a tower layer for AO's services not on axum (hyper, tonic, any http service): the caller resolved from Authorization (Bearer, or DPoP with its proof; a client certificate's binding) and put in the request's extensions, else 401 with WWW-Authenticate"
+publish = false
+
+[dependencies]
+idpr-core.workspace = true
+base64 = "0.22"
+http = "1"
+tower-layer = "0.3"
+tower-service = "0.3"
+
+[dev-dependencies]
+async-trait.workspace = true
+tokio.workspace = true
+tower.workspace = true
+serde_json.workspace = true

@@ -27,7 +27,8 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | `idpr-entra` | idpr-core, idpr-oidc, reqwest | `Graph` (the app's client-credentials token, `getMemberGroups`, `getByIds`) as the `GroupSource` of Entra tokens |
 | `idpr-saml` | idpr-core, bergshamra (aws-lc, no legacy algorithms), uppsala, flate2 | `SpConfig` (AuthnRequest, `consume`, metadata), `read_idp_metadata`, `SamlIdentity`, `consume_once` |
 | `idpr-mgmt` | idpr-core, reqwest, sha2 | `Manager` with `keycloak::Keycloak` and `zitadel::Zitadel`, `diff`, `apply`, `terraform::render`, `audit` |
-| `idpr-axum` | idpr-core, axum | `Idpr` (the state), `Principal`, `RequireAssurance<A>`, `action!` |
+| `idpr-axum` | idpr-core, idpr-tower, axum | `Idpr` (the state), `Principal`, `RequireAssurance<A>`, `action!`, `ClientCertificate` |
+| `idpr-tower` | idpr-core, http, tower-layer, tower-service | `IdprLayer` (any http service not on axum: hyper, tonic, tower-http stacks — the caller as `Authenticated` in the request's extensions, else 401 with `WWW-Authenticate`, 503 when the provider is out of reach; `optional()` lets the anonymous through, never the refused), `presented` (the one reading of a request's credential, used by idpr-axum too) |
 | `idpr-user` | idpr-core, usrl-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` (Keycloak, the presets, plain OIDC) |
 | `aoex-idpr` | all of the above, command-spec | the command |
 

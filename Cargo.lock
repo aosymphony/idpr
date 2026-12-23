@@ -1605,6 +1605,7 @@ dependencies = [
  "idpr-core 1.0.0",
  "jsonwebtoken",
  "reqwest",
+ "ring",
  "rustls-pki-types",
  "serde",
  "serde_json",

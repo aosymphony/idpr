@@ -124,9 +124,9 @@ fn percent_decode(s: &str) -> String {
 /// The answer to a refused credential: status and `WWW-Authenticate` values.
 pub fn challenge(e: &IdprError) -> (StatusCode, Vec<String>) {
     match e {
-        IdprError::DpopProof(m) => (StatusCode::UNAUTHORIZED, vec![format!("DPoP algs=\"{DPOP_ALGS}\", error=\"invalid_dpop_proof\", error_description=\"{}\"", m.replace('"', "'"))]),
+        IdprError::DpopProof(m) => (StatusCode::UNAUTHORIZED, vec![format!("DPoP algs=\"{DPOP_ALGS}\", error=\"invalid_dpop_proof\", error_description=\"{}\"", idpr_core::error::header_text(m))]),
         IdprError::NoCredential => (StatusCode::UNAUTHORIZED, vec!["Bearer realm=\"ao\"".into(), format!("DPoP algs=\"{DPOP_ALGS}\"")]),
-        e if e.is_credential() => (StatusCode::UNAUTHORIZED, vec![format!("Bearer realm=\"ao\", error=\"invalid_token\", error_description=\"{}\"", e.to_string().replace('"', "'"))]),
+        e if e.is_credential() => (StatusCode::UNAUTHORIZED, vec![format!("Bearer realm=\"ao\", error=\"invalid_token\", error_description=\"{}\"", idpr_core::error::header_text(&e.to_string()))]),
         _ => (StatusCode::SERVICE_UNAVAILABLE, Vec::new()),
     }
 }

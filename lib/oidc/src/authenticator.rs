@@ -104,6 +104,9 @@ pub struct OidcAuthenticator {
     pub introspection: Option<Arc<crate::Introspector>>,
     /// the DPoP proofs' check (RFC 9449) for tokens bound to a key
     pub dpop: Arc<crate::DpopVerifier>,
+    /// the people and sessions the provider ended (back-channel logout):
+    /// their tokens issued before the end are refused
+    pub revocations: Option<Arc<idpr_core::RevocationList>>,
 }
 
 /// Where the groups come from when the token carries only a pointer to them.
@@ -117,7 +120,7 @@ pub trait GroupSource: Send + Sync {
 impl OidcAuthenticator {
     /// From a profile (its mapping for this client, its assurance table).
     pub fn from_profile(validator: Arc<TokenValidator>, profile: &Profile, client_id: &str, links: Arc<dyn LinkStore>, provider: Option<String>) -> Self {
-        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None, introspection: None, dpop: Arc::new(crate::DpopVerifier::default()) }
+        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None, introspection: None, dpop: Arc::new(crate::DpopVerifier::default()), revocations: None }
     }
 
     /// A token → the principal: a JWT by the token rules and the access
@@ -141,6 +144,12 @@ impl OidcAuthenticator {
 
     /// Verified claims → the principal.
     pub async fn principal_of(&self, raw: &RawIdentity) -> Result<AoPrincipal> {
+        if let Some(rl) = &self.revocations {
+            if let Some(r) = rl.ended_claims(&raw.issuer, &raw.claims)? {
+                let when = time::OffsetDateTime::from_unix_timestamp(r.at).ok().and_then(|t| t.format(&time::format_description::well_known::Rfc3339).ok()).unwrap_or_default();
+                return Err(IdprError::Claim(format!("the session ended at the provider at {when} ({}) — the token is refused, log in again", r.reason)));
+            }
+        }
         let mut fetched = raw.clone();
         if let Some(src) = &self.groups {
             if let Some(g) = src.groups(raw).await? {

@@ -30,4 +30,5 @@ topic: plans
 - **P3** — op/usrm checks its tokens through `idpr_oidc::rules` (one implementation); it still passes a wider asymmetric allowlist than idpr's default (RS256, PS256, ES256, EdDSA) and fetches the keys with its own blocking client and cache, not `JwksCache`.
 - **P4** — taken by op/usrm: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
+- **P7** — op/usrm's back-channel logout handler records what it verified in idpr's revocation list (`idpr_core::RevocationList::record`, no transport needed), so the provider's logout ends the person's tokens at every AO service and not only the AO sessions; until then `aoex idpr revoke session --logout-token-file` records it.
 - **P6** — op/usrm admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex usrm login` where no browser runs.

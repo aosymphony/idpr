@@ -419,3 +419,67 @@ fn an_ended_kept_token_is_renewed_and_logout_revokes_it() {
     assert!(!kept.exists());
 }
 
+
+/// A back-channel logout token of the stand-in for the client `aud`.
+fn logout_token(sub: Option<&str>, sid: Option<&str>, nonce: bool) -> String {
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let mut c = json!({"iss": issuer(), "aud": "ao-fleet", "iat": now, "exp": now + 120, "jti": idpr_oidc::random_token(12).unwrap(),
+        "events": {"http://schemas.openid.net/event/backchannel-logout": {}}});
+    if let Some(s) = sub {
+        c["sub"] = json!(s);
+    }
+    if let Some(s) = sid {
+        c["sid"] = json!(s);
+    }
+    if nonce {
+        c["nonce"] = json!("n");
+    }
+    let mut h = Header::new(Algorithm::RS256);
+    h.kid = Some("rsa1".into());
+    h.typ = Some("logout+jwt".into());
+    jsonwebtoken::encode(&h, &c, &EncodingKey::from_rsa_pem(fixture("rsa1.pem").as_bytes()).unwrap()).unwrap()
+}
+
+// tests: revoke session, list revocations
+#[test]
+fn a_revoked_session_is_refused_on_the_token_path() {
+    let (_g, d) = sandbox();
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
+    assert_eq!(code(idpr(&["list", "revocations"])), 0, "none yet");
+    // a dry run records nothing
+    assert_eq!(code(idpr(&["revoke", "session", "--sid", "s-1", "--dry-run", "true"])), 0);
+    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T"])), 0);
+    // the session revoked: its tokens are refused by show principal and check token
+    assert_eq!(code(idpr(&["revoke", "session", "--sid", "s-1", "--reason", "incident 7", "--output", "json"])), 0);
+    match idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T"]) {
+        Err(Fail(1, m)) => assert!(m.contains("session ended at the provider") && m.contains("incident 7"), "{m}"),
+        _ => panic!("a revoked session's token must be refused"),
+    }
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T"])), 1);
+    assert_eq!(code(idpr(&["list", "revocations", "--output", "json"])), 0);
+    let list = std::fs::read_to_string(d.path().join("data/idpr/revoked.jsonl")).unwrap();
+    assert!(list.contains("\"sid\":\"s-1\"") && list.contains("incident 7"));
+    // nothing named, or named twice
+    assert_eq!(code(idpr(&["revoke", "session"])), 1);
+    std::env::remove_var("IDPR_UNIT_T");
+}
+
+// tests: revoke session
+#[test]
+fn a_back_channel_logout_token_revokes_its_subject() {
+    let (_g, d) = sandbox();
+    let f = d.path().join("logout.jwt");
+    // not a logout token: a nonce, neither sub nor sid, an access token
+    for bad in [logout_token(Some("f81d4fae"), None, true), logout_token(None, None, false), token("aal2", 10)] {
+        std::fs::write(&f, &bad).unwrap();
+        assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap()])), 1);
+    }
+    assert!(!d.path().join("data/idpr/revoked.jsonl").exists(), "nothing recorded for a refused token");
+    // the provider's form body as it posts it
+    std::fs::write(&f, format!("logout_token={}", logout_token(Some("f81d4fae"), None, false))).unwrap();
+    assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap()])), 0);
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
+    assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T"])), 1, "the subject's token issued before the logout");
+    assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap(), "--sub", "x"])), 1, "named twice");
+    std::env::remove_var("IDPR_UNIT_T");
+}

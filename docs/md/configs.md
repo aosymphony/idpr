@@ -14,6 +14,7 @@ topic: configs
 | `$AO_HOME/config/idpr/idpr.yaml` | the provider whose tokens are accepted, the audience, the key cache's timing, the estate's mapping, assurance table and raised requirements, the command line's client, Entra's Graph, a SAML provider, AO's footprint, the management account |
 | `$HOME/.ao/idpr/<provider>.json` | the person's kept provider tokens (`aoex idpr login`; 0600) |
 | `$AO_DATA/idpr/audit.jsonl` | the management plane's chained audit (0600) |
+| `$AO_DATA/idpr/revoked.jsonl` | the revocations of the token path (back-channel logout, `revoke session`; 0600, one per line, kept for the longest token life) |
 | `$AO_DATA/idpr/saml-seen` | the SAML assertions used once (the replay guard) |
 | `$AO_DATA/idpr/secrets/zitadel-<app>.secret` | a ZITADEL app's secret, given once at its creation (0600) |
 | `$AO_HOME/config/identity.yaml` | op/usrm's identity file: the providers (read by idpr) |

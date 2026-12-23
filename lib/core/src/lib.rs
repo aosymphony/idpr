@@ -32,6 +32,7 @@ pub mod mapping;
 pub mod model;
 pub mod policy;
 pub mod profile;
+pub mod revocation;
 pub mod traits;
 #[cfg(test)]
 mod prim_place_diff;
@@ -44,6 +45,7 @@ pub use link::{LinkOutcome, LinkStore, MemoryLinkStore};
 pub use mapping::{ClaimPathMapper, MappingProfile};
 pub use model::{AoPrincipal, AoUserId, Assurance, AssuranceLevel, AuthMethod, ExternalSubject, MappedIdentity, PrincipalKind, RawAssurance, RawIdentity, SessionRef, SessionSource, TenantId};
 pub use policy::{ActionPolicy, Decision, Requirement, StepUp};
+pub use revocation::{Revocation, RevocationList};
 pub use traits::{AssuranceMapper, ChainResolver, ClaimMapper, IdpDriver, IdpKind, IdpManager, Presented, PrincipalResolver};
 
 /// THE FAMILY'S NAME — the one place it is written (the binary is

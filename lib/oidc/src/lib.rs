@@ -31,6 +31,9 @@
 //!   [`ClientAssertionKey`]), the pushed authorization request (RFC 9126,
 //!   [`OidcClient::code_start_par`]), the authorization response's issuer
 //!   (RFC 9207) and the FAPI 2.0 security profile's rules ([`Fapi2`]).
+//! - [`backchannel`]: the provider's back-channel logout token verified;
+//!   its subject's or session's tokens refused on the token path through
+//!   the revocation list (`OidcAuthenticator::revocations`).
 //! - The kinds: an access token is no ID token and the other way round
 //!   ([`check_access_token`], RFC 9068 `typ` `at+jwt`, strict on request:
 //!   [`AccessProfile::Rfc9068`]; [`check_id_token_kind`]).
@@ -49,6 +52,8 @@
 
 #[cfg(feature = "http")]
 mod authenticator;
+#[cfg(feature = "http")]
+pub mod backchannel;
 mod discovery;
 #[cfg(feature = "http")]
 pub mod dpop;
@@ -67,6 +72,8 @@ mod validate;
 #[cfg(feature = "http")]
 pub use authenticator::{GroupSource, OidcAuthenticator, OidcDriver};
 pub use discovery::Discovery;
+#[cfg(feature = "http")]
+pub use backchannel::{verify_logout_token, LogoutToken};
 #[cfg(feature = "http")]
 pub use discovery::{discover, http_client};
 #[cfg(feature = "http")]

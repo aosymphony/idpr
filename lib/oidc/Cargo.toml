@@ -37,3 +37,4 @@ http = ["dep:async-trait", "dep:getrandom", "dep:ring", "dep:reqwest", "dep:fndn
 fndn-tls = { workspace = true, features = ["testkit"] }
 axum.workspace = true
 tokio = { workspace = true, features = ["test-util"] }
+tempfile.workspace = true

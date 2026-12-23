@@ -118,6 +118,11 @@ enum Top {
         #[command(subcommand)]
         cmd: LoginCmd,
     },
+    /// Revoke: session — a person's or a session's tokens refused on the token path (back-channel logout).
+    Revoke {
+        #[command(subcommand)]
+        cmd: RevokeCmd,
+    },
     /// Revoke the provider's tokens `aoex idpr login` kept (RFC 7009) and drop them.
     Logout {
         /// The identity file's provider (default: idpr's configured provider, else the only one).
@@ -339,6 +344,47 @@ enum LoginCmd {
 }
 
 #[derive(Subcommand)]
+enum RevokeCmd {
+    /// Refuse the provider's tokens of a person or a session on the token
+    /// path: every AO service refuses a token of that subject issued before
+    /// now, or any token of that session, though its expiry has not come.
+    ///
+    /// From the provider's back-channel logout token (`--logout-token-file`:
+    /// verified — the provider's key, the client as audience, the logout
+    /// event, a subject or a session, no nonce) or by hand (`--sub`,
+    /// `--sid`). Kept in `$AO_DATA/idpr/revoked.jsonl` for `--keep` (the
+    /// longest life of the provider's tokens). `--dry-run true` shows the
+    /// entry and records nothing.
+    #[command(name = "session")]
+    Session {
+        /// The provider's logout token (OpenID Connect Back-Channel Logout; `-`: standard input; empty = none: --sub / --sid).
+        #[arg(long, value_name = "LOGOUT_TOKEN_FILE")]
+        logout_token_file: Option<PathBuf>,
+        /// The provider's subject whose tokens issued before now are refused (empty = none).
+        #[arg(long, value_name = "SUB")]
+        sub: Option<String>,
+        /// The provider's session id whose tokens are refused (empty = none).
+        #[arg(long, value_name = "SID")]
+        sid: Option<String>,
+        /// The identity file's provider (default: idpr's configured provider, else the only one).
+        #[arg(long, value_name = "PROVIDER")]
+        provider: Option<String>,
+        /// How long the revocation is kept: the longest life of the provider's tokens.
+        #[arg(long, value_name = "KEEP", default_value = "24h")]
+        keep: String,
+        /// Why (kept with the entry; a logout token names its jti).
+        #[arg(long, value_name = "REASON")]
+        reason: Option<String>,
+        /// Show the entry and record nothing.
+        #[arg(long, value_name = "DRY_RUN", num_args = 0..=1, default_value = "false", default_missing_value = "true", action = clap::ArgAction::Set)]
+        dry_run: String,
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
+        json: bool,
+    },
+}
+
+#[derive(Subcommand)]
 enum ApplyCmd {
     /// Make AO's footprint so in the provider: create what the manifest
     /// names and the provider lacks, change what differs — never delete,
@@ -370,6 +416,15 @@ enum ListCmd {
     /// an estate may raise a requirement, never lower it.
     #[command(name = "requirements")]
     Requirements {
+        /// text | json
+        #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
+        json: bool,
+    },
+    /// List the revocations in force on the token path: the subjects and
+    /// sessions the provider ended (back-channel logout) or an operator
+    /// revoked, when, until when, why.
+    #[command(name = "revocations")]
+    Revocations {
         /// text | json
         #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
@@ -611,6 +666,15 @@ fn run(cli: Cli) -> Result<(), Fail> {
                 _ => login::saml(&o, saml_force),
             }
         }
+        Top::Revoke { cmd: RevokeCmd::Session { logout_token_file, sub, sid, provider, keep, reason, dry_run, json } } => {
+            let dry = match dry_run.as_str() {
+                "true" => true,
+                "false" | "" => false,
+                other => return Err(Fail(1, format!("--dry-run {other}: true or false"))),
+            };
+            runtime()?.block_on(revoke_session(logout_token_file, sub, sid, provider, &keep, reason, dry, json))
+        }
+        Top::List { cmd: ListCmd::Revocations { json } } => list_revocations(json),
         Top::Logout { provider, revoke } => login::logout(provider.as_deref(), revoke),
     }
 }
@@ -735,6 +799,9 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
             }
         }
     };
+    if let Some(r) = idpr_core::RevocationList::open(&idpr_core::revocation::default_path()).ended_claims(&raw.issuer, &raw.claims)? {
+        return Err(Fail(1, format!("the session ended at the provider ({}) — the token is refused (`aoex idpr list revocations`)", r.reason)));
+    }
     let c = &raw.claims;
     let binding = check_binding(c, &token, proof)?;
     let pick = |k: &str| c.get(k).cloned().unwrap_or(Value::Null);
@@ -755,6 +822,73 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
                 Some(_) => println!("bound   DPoP key {j} — the proof is valid for {} {}", proof.method, proof.url.as_deref().unwrap_or("")),
                 None => println!("bound   DPoP key {j} — a service takes it only with a proof of that key (--dpop-proof-file)"),
             }
+        }
+    }
+    Ok(())
+}
+
+/// `revoke session`.
+#[allow(clippy::too_many_arguments)]
+async fn revoke_session(file: Option<PathBuf>, sub: Option<String>, sid: Option<String>, provider: Option<String>, keep: &str, reason: Option<String>, dry: bool, json: bool) -> Result<(), Fail> {
+    let keep_secs = idpr_core::policy::parse_duration(keep)?.as_secs() as i64;
+    let file = file.filter(|f| !f.as_os_str().is_empty());
+    let (sub, sid) = (sub.filter(|s| !s.is_empty()), sid.filter(|s| !s.is_empty()));
+    let e = provider::estate(provider.as_deref())?;
+    let r = match (file, &sub, &sid) {
+        (Some(f), None, None) => {
+            let text = if f.as_os_str() == "-" {
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut std::io::stdin(), &mut s).map_err(|e| Fail(1, format!("standard input: {e}")))?;
+                s
+            } else {
+                std::fs::read_to_string(&f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?
+            };
+            // the provider posts `logout_token=<jwt>`; the bare token is read too
+            let t = text.trim();
+            let t = t.strip_prefix("logout_token=").unwrap_or(t).to_string();
+            let disc = e.discovery().await?;
+            let v = e.validator(&disc, &[e.provider.client_id.as_str()]).await?;
+            let lt = idpr_oidc::verify_logout_token(&v, &t, &idpr_oidc::dpop::ReplayGuard::default()).await?;
+            let mut r = lt.revocation(keep_secs);
+            if let Some(why) = reason {
+                r.reason = format!("{why} ({})", r.reason);
+            }
+            r
+        }
+        (None, s, d) if s.is_some() || d.is_some() => {
+            let now = time::OffsetDateTime::now_utc().unix_timestamp();
+            idpr_core::Revocation { iss: e.provider.issuer.clone(), sub: s.clone(), sid: d.clone(), at: now, until: now + keep_secs, reason: reason.unwrap_or_else(|| "revoked by an operator".into()) }
+        }
+        (Some(_), _, _) => return Err(Fail(1, "name the revocation once: --logout-token-file, or --sub / --sid".into())),
+        _ => return Err(Fail(1, "nothing to revoke: --logout-token-file F, --sub S or --sid X".into())),
+    };
+    let list = idpr_core::RevocationList::open(&idpr_core::revocation::default_path());
+    if !dry {
+        list.record(r.clone())?;
+    }
+    if json {
+        print_json(&json!({"revocation": r, "recorded": !dry, "list": list.path()}));
+    } else {
+        let who = [r.sub.as_ref().map(|s| format!("subject {s}")), r.sid.as_ref().map(|s| format!("session {s}"))].into_iter().flatten().collect::<Vec<_>>().join(", ");
+        let until = time::OffsetDateTime::from_unix_timestamp(r.until).map(rfc3339).unwrap_or_default();
+        println!("{} {who} of {} — tokens issued before {} refused until {until} ({})", if dry { "would revoke" } else { "revoked" }, r.iss, time::OffsetDateTime::from_unix_timestamp(r.at).map(rfc3339).unwrap_or_default(), r.reason);
+    }
+    Ok(())
+}
+
+/// `list revocations`.
+fn list_revocations(json: bool) -> Result<(), Fail> {
+    let list = idpr_core::RevocationList::open(&idpr_core::revocation::default_path());
+    let all = list.entries()?;
+    if json {
+        print_json(&serde_json::to_value(&all).unwrap_or_default());
+    } else if all.is_empty() {
+        println!("no revocations in force ({})", list.path().display());
+    } else {
+        println!("{:<24} {:<20} {:<20} {:<20} REASON", "SUBJECT", "SESSION", "ENDED", "KEPT UNTIL");
+        for r in all {
+            let t = |x: i64| time::OffsetDateTime::from_unix_timestamp(x).map(rfc3339).unwrap_or_default();
+            println!("{:<24} {:<20} {:<20} {:<20} {}", r.sub.as_deref().unwrap_or("-"), r.sid.as_deref().unwrap_or("-"), t(r.at), t(r.until), r.reason);
         }
     }
     Ok(())

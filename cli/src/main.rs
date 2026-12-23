@@ -1022,9 +1022,9 @@ async fn request_token(src: &TokenSource, a: ExchangeArgs, dry: bool, json: bool
             for (k, v) in form.iter().filter(|(k, _)| k != "subject_token" && k != "actor_token") {
                 println!("  {k:<22} {v}");
             }
-            println!("  {:<22} {}", "subject_token", "(given, not shown)");
+            println!("  {:<22} (given, not shown)", "subject_token");
             if x.actor_token.is_some() {
-                println!("  {:<22} {}", "actor_token", "(given, not shown)");
+                println!("  {:<22} (given, not shown)", "actor_token");
             }
         }
         return Ok(());

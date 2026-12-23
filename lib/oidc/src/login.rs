@@ -165,7 +165,7 @@ impl Exchange {
             f.push(("audience".into(), a.clone()));
         }
         if !self.scopes.is_empty() {
-            f.push(("scope".into(), scope_line(&self.scopes)));
+            f.push(("scope".into(), self.scopes.join(" ")));
         }
         if let Some(t) = &self.requested_token_type {
             f.push(("requested_token_type".into(), token_type_uri(t)?));

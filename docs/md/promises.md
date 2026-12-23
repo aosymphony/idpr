@@ -14,7 +14,7 @@ Every value pair, proposition and maxim of [the idpr manifesto](manifesto.md) is
 | V2 | **Strength proven** over strength assumed | kept | `lib/core/src/assurance.rs`; tests `nothing_reported_is_aal1`, `aal3_acr_without_amr_is_capped`, `acr_and_amr_disagree_the_lower_wins` | — |
 | V3 | **The requirement named by the action** over a strength demanded everywhere | kept | `lib/core/src/policy.rs` `ActionPolicy`; `lib/axum` `RequireAssurance<A>` | — |
 | V4 | **The provider's team in control** over changes made behind its back | kept | only the manifest is built (`render manifest`); no write to a provider exists | — |
-| 1 | Every AO service sees the same principal, whatever provider proved it. | partly kept | the Keycloak profile; the other drivers are not built | the drivers of phases 1 and 3 |
+| 1 | Every AO service sees the same principal, whatever provider proved it. | partly kept | every driver is built: Keycloak, ZITADEL and idra run live, the generic OIDC and Entra ID drivers on stand-ins ([README](../../README.md)) | the recorded run against a live Entra ID tenant (in preparation) |
 | 1.1 | Account, subject, groups, the provider's roles, assurance and session have one shape. | kept | `AoPrincipal` | — |
 | 1.2 | Adding a provider adds a driver and a profile; no AO service changes. | kept | services use `PrincipalResolver` and the extractors only | — |
 | 2 | A strength that cannot be established is the lowest level. | kept | `TableAssuranceMapper`; an AO session carries the level op/usrm recorded at its login (`session_assurance`), `aal1` when its record names no methods; a break-glass session is the lowest level here | — |

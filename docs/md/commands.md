@@ -112,4 +112,4 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 |---|---|
 | 0 | done: allowed, valid, applied |
 | 1 | refused: an invalid token or assertion, a step-up needed, a login refused or short, no session, four eyes, drift with `--fail-on-drift true` or left after an apply, a wrong configuration, the provider unreachable |
-| 2 | a Later part: diff and apply for Entra ID and idra, Terraform for Entra ID, idra and generic providers, an encrypted SAML assertion |
+| 2 | a Later part: diff and apply for Entra ID and idra, Terraform for Entra ID, idra and generic providers |

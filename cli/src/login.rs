@@ -464,6 +464,10 @@ pub fn saml_config(cfg: &idpr_core::config::IdprConfig) -> Result<idpr_saml::SpC
         idp_cert_files: s.idp_cert_files.clone(),
         name_id_format: s.name_id_format.clone().unwrap_or_else(idpr_saml::default_name_id_format),
         idp_cert_pems: pems,
+        sp_key_file: s.sp_key_file.clone(),
+        sp_cert_file: s.sp_cert_file.clone(),
+        sign_requests: s.sign_requests,
+        allow_cbc_encryption: s.allow_cbc_encryption,
     };
     c.validate()?;
     Ok(c)

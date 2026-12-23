@@ -50,6 +50,10 @@ topic: configs
 | `saml.sp_entity_id`, `saml.acs_url` | none | AO as the service provider (the consumer address on the loopback for `login saml`) |
 | `saml.idp_metadata_file` | none | the provider's metadata — or `idp_entity_id`, `idp_sso_url`, `idp_cert_files` |
 | `saml.name_id_format` | persistent | the NameID format asked |
+| `saml.sp_key_file` | none | AO's private key (PEM, 0600): decrypts an encrypted assertion, signs the AuthnRequest |
+| `saml.sp_cert_file` | none | AO's certificate of that key, named in the SP metadata (`use="signing"`, `use="encryption"`) |
+| `saml.sign_requests` | `false` | sign the AuthnRequest (the HTTP-Redirect query signature); the metadata says `AuthnRequestsSigned="true"` |
+| `saml.allow_cbc_encryption` | `false` | accept AES-CBC content encryption besides AES-GCM (a provider's older default) |
 | `app.realm`, `app.client`, `app.redirects`, `app.cli_client`, `app.cli_redirects` | the provider's realm and client, else `ao`, `ao-fleet`; no command-line client | AO's footprint for render, diff and apply |
 | `manage.client_id` + `client_secret_file` \| `client_secret_env` | none | Keycloak: a service-account client of the realm (realm-management's client, realm and group rights) |
 | `manage.token_file` \| `token_env` | none | ZITADEL: a machine user's personal access token; Keycloak: an admin token |

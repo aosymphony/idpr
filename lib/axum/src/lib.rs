@@ -120,7 +120,7 @@ impl IntoResponse for Rejection {
             Rejection::Credential(IdprError::DpopProof(m)) => {
                 let desc = m.replace('"', "'");
                 let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "invalid_dpop_proof", "message": desc}))).into_response();
-                if let Ok(v) = HeaderValue::from_str(&format!("DPoP algs=\"{DPOP_ALGS}\", error=\"invalid_dpop_proof\", error_description=\"{desc}\"")) {
+                if let Ok(v) = HeaderValue::from_str(&format!("DPoP algs=\"{DPOP_ALGS}\", error=\"invalid_dpop_proof\", error_description=\"{}\"", idpr_core::error::header_text(&desc))) {
                     r.headers_mut().insert(WWW_AUTHENTICATE, v);
                 }
                 r

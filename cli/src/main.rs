@@ -232,6 +232,15 @@ enum CheckCmd {
         /// A PEM bundle of the provider's private CA (default: the provider's `ca_file`).
         #[arg(long, value_name = "FILE")]
         ca_file: Option<PathBuf>,
+        /// A DPoP proof (RFC 9449) presented with the token: checked for --method and --url, the token's hash, and the token's binding (`cnf.jkt`) to its key (empty = none: a bound token is reported as bound).
+        #[arg(long, value_name = "PROOF_FILE")]
+        dpop_proof_file: Option<PathBuf>,
+        /// The request's method the DPoP proof must name.
+        #[arg(long, value_name = "METHOD", default_value = "GET")]
+        method: String,
+        /// The request's address the DPoP proof must name (needed with --dpop-proof-file).
+        #[arg(long, value_name = "URL")]
+        url: Option<String>,
         /// text | json
         #[arg(id = "output", long = "output", value_name = "OUTPUT", default_value = "text", value_parser = output_json(), action = clap::ArgAction::Set)]
         json: bool,
@@ -520,7 +529,10 @@ fn run(cli: Cli) -> Result<(), Fail> {
             Ok(())
         }
         Top::Show { cmd: ShowCmd::Config { json } } => show_config(json),
-        Top::Check { cmd: CheckCmd::Token { token, issuer, audience, ca_file, json } } => runtime()?.block_on(check_token(&token, issuer, audience, ca_file, json)),
+        Top::Check { cmd: CheckCmd::Token { token, issuer, audience, ca_file, dpop_proof_file, method, url, json } } => {
+            let proof = Proof { file: dpop_proof_file, method, url };
+            runtime()?.block_on(check_token(&token, issuer, audience, ca_file, &proof, json))
+        }
         Top::Check { cmd: CheckCmd::Assurance { action, token, json } } => {
             let cfg = IdprConfig::load(&config_path())?;
             let policy = cfg.action_policy()?;
@@ -679,7 +691,27 @@ fn step_up_profile() -> Profile {
     provider::estate(None).map(|e| e.profile).unwrap_or_else(|_| profile::keycloak())
 }
 
-async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, json: bool) -> Result<(), Fail> {
+/// A DPoP proof `check token` is given (RFC 9449).
+struct Proof {
+    file: Option<PathBuf>,
+    method: String,
+    url: Option<String>,
+}
+
+/// The token's binding: checked against the proof when one is given, else said.
+fn check_binding(claims: &Value, token: &str, p: &Proof) -> Result<Value, Fail> {
+    let bound = idpr_oidc::dpop::bound_jkt(claims).map(str::to_string);
+    let Some(f) = p.file.as_ref().filter(|f| !f.as_os_str().is_empty()) else {
+        return Ok(json!({"dpop_jkt": bound, "proof": Value::Null}));
+    };
+    let url = p.url.as_deref().filter(|u| !u.is_empty()).ok_or_else(|| Fail(1, "--dpop-proof-file needs --url (the request's address the proof names)".into()))?;
+    let proof = std::fs::read_to_string(f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
+    let jkt = idpr_oidc::DpopVerifier::default().verify(proof.trim(), &idpr_oidc::ProofRequest { method: &p.method, url, access_token: Some(token), nonce: None })?;
+    idpr_oidc::dpop::check_binding(claims, &jkt)?;
+    Ok(json!({"dpop_jkt": bound, "proof": "valid"}))
+}
+
+async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, proof: &Proof, json: bool) -> Result<(), Fail> {
     let token = read_token(t).await?.ok_or_else(|| Fail(1, "no token: --token-file FILE (or -) or --token-env VAR".into()))?;
     let opaque = token.matches('.').count() != 2;
     let (raw, audience, how) = match (issuer, audience, opaque) {
@@ -704,9 +736,10 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
         }
     };
     let c = &raw.claims;
+    let binding = check_binding(c, &token, proof)?;
     let pick = |k: &str| c.get(k).cloned().unwrap_or(Value::Null);
     let summary = json!({
-        "valid": true, "checked_by": how, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
+        "valid": true, "checked_by": how, "binding": binding, "issuer": raw.issuer, "subject": raw.subject, "audience": pick("aud"),
         "expires": pick("exp"), "issued": pick("iat"), "auth_time": pick("auth_time"), "acr": pick("acr"), "amr": pick("amr"),
         "username": pick("preferred_username"), "client": pick("azp"),
     });
@@ -716,6 +749,12 @@ async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<S
         println!("valid: issuer {} subject {} audience {} — {} ({how})", raw.issuer, raw.subject, audience, c.get("preferred_username").or(c.get("username")).and_then(Value::as_str).unwrap_or("(no name)"));
         if let Some(e) = c.get("exp").and_then(Value::as_i64) {
             println!("expires {}", time::OffsetDateTime::from_unix_timestamp(e).map(rfc3339).unwrap_or_default());
+        }
+        if let Some(j) = binding["dpop_jkt"].as_str() {
+            match binding["proof"].as_str() {
+                Some(_) => println!("bound   DPoP key {j} — the proof is valid for {} {}", proof.method, proof.url.as_deref().unwrap_or("")),
+                None => println!("bound   DPoP key {j} — a service takes it only with a proof of that key (--dpop-proof-file)"),
+            }
         }
     }
     Ok(())

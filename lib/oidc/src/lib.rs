@@ -23,6 +23,10 @@
 //!   provider's introspection endpoint (RFC 7662) with the service's own
 //!   client — active, the issuer, the audience, the expiry — the answer
 //!   cached by the token's SHA-256 for at most the token's life.
+//! - [`dpop`]: DPoP (RFC 9449) — the proofs checked for a request and a
+//!   token bound to their key (`cnf.jkt`); the command line's key and
+//!   proofs ([`DpopKey`]). A DPoP-bound token presented as a bearer token
+//!   is refused ([`OidcAuthenticator`]'s `resolve`).
 //! - The kinds: an access token is no ID token and the other way round
 //!   ([`check_access_token`], RFC 9068 `typ` `at+jwt`, strict on request:
 //!   [`AccessProfile::Rfc9068`]; [`check_id_token_kind`]).
@@ -43,6 +47,8 @@
 mod authenticator;
 mod discovery;
 #[cfg(feature = "http")]
+pub mod dpop;
+#[cfg(feature = "http")]
 mod introspect;
 #[cfg(feature = "http")]
 mod jwks;
@@ -57,6 +63,8 @@ pub use authenticator::{GroupSource, OidcAuthenticator, OidcDriver};
 pub use discovery::Discovery;
 #[cfg(feature = "http")]
 pub use discovery::{discover, http_client};
+#[cfg(feature = "http")]
+pub use dpop::{DpopKey, DpopVerifier, ProofRequest};
 #[cfg(feature = "http")]
 pub use introspect::Introspector;
 #[cfg(feature = "http")]

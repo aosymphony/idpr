@@ -1,0 +1,66 @@
+# AO workflow — scenario: dpop-stand-in
+#
+# DPoP (RFC 9449) ON THE COMMAND LINE against a stand-in OpenID Connect
+# provider on the loopback (fixtures/oidc-stand-in.py binds the tokens to the
+# key of a token request's proof): with `cli.dpop: true` the device login
+# proves an ephemeral key, the tokens come back bound to it (`cnf.jkt`) and
+# the key is kept with them (0600); `check token --cached true` reports the
+# binding; an ended token is renewed with the kept key and stays bound to it;
+# a bound token given to `check token` with a proof file that is no proof is
+# refused.
+name: dpop-stand-in
+description: |-
+  Scenario: login device with cli.dpop true keeps DPoP-bound tokens and their key; check token reports the binding; the renewal proves the kept key; a bad proof is refused.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single-fake
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    printf '%s' '{"sub":"0b6e-anna","preferred_username":"anna","acr":"urn:ao:acr:aal2","amr":["pwd","otp"],"aud":"ao-fleet"}' > "${WORK}/op/person.json";
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(cat "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n  dpop: true\n' > "${AO_HOME}/config/idpr/idpr.yaml"
+- name: the-login-binds-the-tokens
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idpr login device --timeout 30 --output json > "${WORK}/login.json" 2> "${WORK}/login.err"
+    && grep -q '"dpop": "' "${WORK}/login.json"
+    && grep -q '"token_type": "DPoP"' "${AO_IDPR_TOKEN_DIR}/op.json" && grep -q '"dpop_key": "' "${AO_IDPR_TOKEN_DIR}/op.json"
+    && test "$(stat -c %a "${AO_IDPR_TOKEN_DIR}/op.json")" = 600
+    && grep -o '"dpop_jkt": "[^"]*"' "${AO_IDPR_TOKEN_DIR}/op.json" > "${WORK}/jkt"
+- name: check-token-reports-the-binding
+  depends_on: [the-login-binds-the-tokens]
+  command: >-
+    aoex idpr check token --cached true > "${WORK}/check.out"
+    && grep -q '^bound   DPoP key .* only with a proof' "${WORK}/check.out"
+    && printf 'not-a-proof' > "${WORK}/bad.proof"
+    && { rc=0; aoex idpr check token --cached true --dpop-proof-file "${WORK}/bad.proof" --url https://api.example/r 2> "${WORK}/bad.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'DPoP proof refused' "${WORK}/bad.err"
+- name: the-renewal-proves-the-kept-key
+  depends_on: [check-token-reports-the-binding]
+  command: >-
+    printf '1' > "${WORK}/op/access-ttl"; aoex idpr login device --timeout 30 > /dev/null 2>&1;
+    grep -o '"dpop_jkt": "[^"]*"' "${AO_IDPR_TOKEN_DIR}/op.json" > "${WORK}/jkt2"; sleep 2;
+    aoex idpr show principal --cached true > "${WORK}/renewed.out" 2> "${WORK}/renewed.err"
+    && grep -q 'renewed with its refresh token' "${WORK}/renewed.err"
+    && grep -o '"dpop_jkt": "[^"]*"' "${AO_IDPR_TOKEN_DIR}/op.json" | cmp -s - "${WORK}/jkt2"
+    && grep -q '"token_type": "DPoP"' "${AO_IDPR_TOKEN_DIR}/op.json"
+- name: stop-the-stand-in
+  depends_on: [the-renewal-proves-the-kept-key]
+  command: >-
+    kill "$(cat "${WORK}/op/pid")" 2> /dev/null || true

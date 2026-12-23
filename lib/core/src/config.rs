@@ -19,6 +19,7 @@
 //!   client_id: ao-cli       # a public client (default: the provider's client id)
 //!   redirect_uri: http://127.0.0.1:8975/callback
 //!   scopes: [openid, profile, email]
+//!   dpop: true              # tokens bound to the command line's key (RFC 9449)
 //! entra:                    # an Entra ID provider's Microsoft Graph
 //!   graph_url: https://graph.microsoft.com
 //!   resolve_group_names: false
@@ -126,11 +127,14 @@ pub struct CliSettings {
     /// file's `cli_redirect_uri`, `http://127.0.0.1:8975/callback`)
     pub redirect_uri: Option<String>,
     pub scopes: Vec<String>,
+    /// DPoP (RFC 9449): the logins prove an ephemeral key, the provider
+    /// binds the tokens to it (kept with them, 0600)
+    pub dpop: bool,
 }
 
 impl Default for CliSettings {
     fn default() -> Self {
-        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()] }
+        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()], dpop: false }
     }
 }
 

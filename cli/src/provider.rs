@@ -138,7 +138,9 @@ impl Estate {
     pub fn cli_client(&self, disc: Discovery) -> Result<OidcClient, Fail> {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());
         let secret = if id == self.provider.client_id { self.provider.client_secret()? } else { None };
-        Ok(OidcClient::new(self.http()?, disc, &id, secret, self.token_auth())?)
+        let c = OidcClient::new(self.http()?, disc, &id, secret, self.token_auth())?;
+        // DPoP: a fresh key per login (RFC 9449); the renewal takes the kept one
+        Ok(if self.cfg.cli.dpop { c.with_dpop(Arc::new(idpr_oidc::DpopKey::generate()?)) } else { c })
     }
 
     /// The loopback address a code login listens on.

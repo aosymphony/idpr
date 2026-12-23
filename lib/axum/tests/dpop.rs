@@ -70,7 +70,7 @@ async fn a_bound_token_with_its_proof_is_the_principal() {
     let k = DpopKey::generate().unwrap();
     let t = token(Some(k.jkt()));
     let p = k.proof("GET", &format!("{BASE}/whoami"), Some(&t), None).unwrap();
-    let (s, _, body) = call(&app, format!("DPoP {t}"), &[p.clone()]).await;
+    let (s, _, body) = call(&app, format!("DPoP {t}"), std::slice::from_ref(&p)).await;
     assert_eq!(s, StatusCode::OK, "{body}");
     assert_eq!(body["id"], "anna");
     // the same proof again: a replay

@@ -45,6 +45,9 @@ pub enum TokenAuth {
     PrivateKeyJwt,
 }
 
+/// The authorization request's parameters, and what the callback is checked against.
+type Pending = BTreeMap<String, String>;
+
 /// A client of the provider.
 #[derive(Clone)]
 pub struct OidcClient {
@@ -186,7 +189,7 @@ impl OidcClient {
     /// The authorization request's parameters (state, nonce, the S256
     /// challenge, the step-up words; with DPoP its key's `dpop_jkt`) and
     /// what the caller keeps.
-    fn authorization_params(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<(Vec<(String, String)>, BTreeMap<String, String>)> {
+    fn authorization_params(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<(Vec<(String, String)>, Pending)> {
         let state = random_token(24)?;
         let nonce = random_token(24)?;
         let verifier = random_token(48)?;

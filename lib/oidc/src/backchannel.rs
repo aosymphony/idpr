@@ -50,9 +50,13 @@ pub async fn verify_logout_token(validator: &TokenValidator, token: &str, replay
     }
     let jwk = validator.keys.key(kid.as_deref()).await?;
     let mut rules: Rules = validator.rules();
-    // a logout token may name the session alone; iat is required (§2.4)
-    rules.required = ["exp", "iss", "aud", "iat"].iter().map(|r| r.to_string()).collect();
+    // a logout token may name the session alone (no sub required); iat is required (§2.4, below)
+    rules.required = ["exp", "iss", "aud"].iter().map(|r| r.to_string()).collect();
     let c = check_with_key(token, &jwk, &rules)?;
+    // jsonwebtoken checks the presence of exp, nbf, aud, iss, sub only: iat here
+    if c.get("iat").and_then(Value::as_i64).is_none() {
+        return Err(IdprError::Claim("iat: a logout token names when it was issued".into()));
+    }
     if !c.get("events").and_then(|e| e.get(BACKCHANNEL_LOGOUT_EVENT)).is_some_and(Value::is_object) {
         return Err(IdprError::Claim(format!("events: no {BACKCHANNEL_LOGOUT_EVENT} member — not a logout token")));
     }

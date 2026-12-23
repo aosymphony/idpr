@@ -127,7 +127,7 @@ async fn a_pushed_login_with_private_key_jwt() {
         let o = s.lock().unwrap();
         // the pushed request held the PKCE challenge, the step-up words and the DPoP key's thumbprint
         assert_eq!(o.jtis.len(), 1);
-        assert!(o.authorize_query.get("request_uri").is_some());
+        assert!(o.authorize_query.contains_key("request_uri"));
     }
     let t = c.code_finish(&q, &start.pending).await;
     // the stand-in issues a bearer token: a DPoP client refuses it (the code login's binding is the provider's)

@@ -29,5 +29,5 @@ topic: plans
 - **P2** — op/usrm offers the link of a provider's bearer subject at its first use (today only a login or a directory sync links), so idpr's `first login` becomes `linked`.
 - **P3** — op/usrm checks its tokens through `idpr_oidc::rules` (one implementation); it still passes a wider asymmetric allowlist than idpr's default (RS256, PS256, ES256, EdDSA) and fetches the keys with its own blocking client and cache, not `JwksCache`.
 - **P4** — taken by op/usrm: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
-- **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
+- **P5** — the guip daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
 - **P6** — op/usrm admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex usrm login` where no browser runs.

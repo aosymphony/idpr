@@ -23,7 +23,7 @@ idpr does three jobs:
 3. **Management plane (optional):** produce, check, or apply the configuration AO needs inside the IdP (clients, redirect URLs, roles, group mappings).
 
 ```
-AO services (prot, migr, disc, proj, aoex, fgui GUIs …)
+AO services (prot, migr, disc, proj, aoex, guip GUIs …)
         │  AoPrincipal { id, tenant, subject, groups, roles, assurance, auth_time }
         ▼
 idpr

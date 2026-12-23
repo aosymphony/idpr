@@ -20,6 +20,10 @@
 //!   redirect_uri: http://127.0.0.1:8975/callback
 //!   scopes: [openid, profile, email]
 //!   dpop: true              # tokens bound to the command line's key (RFC 9449)
+//!   token_auth: private_key_jwt         # RFC 7523: no shared secret
+//!   private_key_file: /appl/ao/config/idpr/ao-cli.key
+//!   par: true               # pushed authorization requests (RFC 9126)
+//!   fapi2: true             # the FAPI 2.0 security profile
 //! entra:                    # an Entra ID provider's Microsoft Graph
 //!   graph_url: https://graph.microsoft.com
 //!   resolve_group_names: false
@@ -130,11 +134,27 @@ pub struct CliSettings {
     /// DPoP (RFC 9449): the logins prove an ephemeral key, the provider
     /// binds the tokens to it (kept with them, 0600)
     pub dpop: bool,
+    /// how the command line's client authenticates: `client_secret_basic`,
+    /// `client_secret_post` (default: the identity file's), `private_key_jwt`
+    pub token_auth: Option<String>,
+    /// `private_key_jwt`: the client's private key (PEM, 0600 — as the
+    /// estate's secret store hands it out)
+    pub private_key_file: Option<PathBuf>,
+    /// the key id the provider knows its public half by
+    pub private_key_id: Option<String>,
+    /// PS256 (RSA, default), RS256, ES256 (P-256), EdDSA (Ed25519)
+    pub private_key_alg: Option<String>,
+    /// the code login by a pushed authorization request (RFC 9126)
+    pub par: bool,
+    /// the FAPI 2.0 security profile: PAR, private_key_jwt, DPoP, the
+    /// response's issuer, PS256/ES256/EdDSA — a login that cannot meet it
+    /// is refused; the device grant is not part of it
+    pub fapi2: bool,
 }
 
 impl Default for CliSettings {
     fn default() -> Self {
-        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()], dpop: false }
+        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()], dpop: false, token_auth: None, private_key_file: None, private_key_id: None, private_key_alg: None, par: false, fapi2: false }
     }
 }
 
@@ -258,6 +278,12 @@ impl IdprConfig {
     pub fn validate(&self) -> Result<()> {
         self.jwks.durations()?;
         self.tokens.rfc9068()?;
+        match self.cli.token_auth.as_deref() {
+            None | Some("client_secret_basic" | "client_secret_post") => {}
+            Some("private_key_jwt") if self.cli.private_key_file.is_some() => {}
+            Some("private_key_jwt") => return Err(IdprError::Config("cli: token_auth private_key_jwt needs private_key_file".into())),
+            Some(o) => return Err(IdprError::Config(format!("cli: token_auth {o}: client_secret_basic, client_secret_post or private_key_jwt"))),
+        }
         parse_duration(&self.tokens.introspection_ttl)?;
         if let Some(m) = &self.mapping {
             m.validate()?;

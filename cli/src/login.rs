@@ -331,7 +331,17 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
     let redirect = e.cli_redirect();
     let (bind, path) = loopback(&redirect, "the redirect")?;
     let l = TcpListener::bind(&bind).map_err(|err| Fail(1, format!("{bind}: {err} — another login may be listening")))?;
-    let start = client.code_start(&redirect, &e.cfg.cli.scopes, &extra(&e, &req))?;
+    let fapi2 = e.cfg.cli.fapi2;
+    if fapi2 {
+        idpr_oidc::Fapi2::check_client(&client, false)?;
+    }
+    // a pushed authorization request (RFC 9126): asked, required by FAPI 2.0, or by the provider
+    let par = e.cfg.cli.par || fapi2 || disc.require_pushed_authorization_requests;
+    let mut start = if par { rt.block_on(client.code_start_par(&redirect, &e.cfg.cli.scopes, &extra(&e, &req)))? } else { client.code_start(&redirect, &e.cfg.cli.scopes, &extra(&e, &req))? };
+    if fapi2 {
+        // RFC 9207: the response must name its issuer
+        start.pending.insert("require_iss".into(), "true".into());
+    }
     say_where(o.url_file, &start.url)?;
     eprintln!("open this address in a browser to log in at {} ({}):\n{}", e.provider.name, e.provider.issuer, start.url);
     let deadline = Instant::now() + Duration::from_secs(o.timeout.max(10));
@@ -353,7 +363,7 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
     let (p, link, from) = rt.block_on(principal_of_tokens(&e, &disc, &client.client_id, &tokens, start.pending.get("nonce").map(String::as_str)))?;
     meets(&p, &req)?;
     let f = keep(&e, &client, &tokens, "code")?;
-    show(&p, link, json!({"flow": "authorization code + PKCE", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some(), "dpop": client.dpop.as_ref().map(|k| k.jkt().to_string())}), o.json);
+    show(&p, link, json!({"flow": if fapi2 { "authorization code + PKCE, pushed (FAPI 2.0)" } else if par { "authorization code + PKCE, pushed (RFC 9126)" } else { "authorization code + PKCE" }, "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some(), "dpop": client.dpop.as_ref().map(|k| k.jkt().to_string())}), o.json);
     Ok(())
 }
 
@@ -364,6 +374,9 @@ pub fn device(o: &LoginOpts) -> Result<(), Fail> {
     let rt = crate::runtime()?;
     let disc = rt.block_on(e.discovery())?;
     let client = e.cli_client(disc.clone())?;
+    if e.cfg.cli.fapi2 {
+        return Err(Fail(1, "the FAPI 2.0 security profile has no device grant — `aoex idpr login code`".into()));
+    }
     let da = rt.block_on(client.device_start(&e.cfg.cli.scopes, &extra(&e, &req)))?;
     let complete = da.verification_uri_complete.clone().unwrap_or_else(|| format!("{}?user_code={}", da.verification_uri, da.user_code));
     say_where(o.url_file, &complete)?;

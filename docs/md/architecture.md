@@ -37,9 +37,10 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 2. `login device`: the device authorization with a PKCE challenge (Keycloak asks it), the code and the address printed, the poll at the provider's interval (+5 s on `slow_down`), the same principal.
 3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached true`, the refresh token and the client with them.
 4. `--cached true` with an ended access token: the refresh grant with the kept refresh token at the same client; the provider's rotated refresh token replaces the old one; the renewal is said on standard error.
-5. With `cli.dpop: true` every token request carries a DPoP proof of an ephemeral P-256 key (a provider asking `use_dpop_nonce` is answered once with its nonce); a provider answering a bearer token is refused; the key is kept with the tokens and proves the renewal.
-6. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
-7. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
+5. The client's authentication: a secret (basic or post), or `private_key_jwt` (RFC 7523) — a fresh assertion per request, `iss` = `sub` = the client, `aud` the issuer, 60 s; `cli.par` pushes the authorization request (RFC 9126: the browser carries only `client_id` and `request_uri`); a response naming another issuer is refused, one naming none too when the provider says it sends it or under FAPI 2.0 (RFC 9207); `cli.fapi2` checks the client against the FAPI 2.0 security profile before the login.
+6. With `cli.dpop: true` every token request carries a DPoP proof of an ephemeral P-256 key (a provider asking `use_dpop_nonce` is answered once with its nonce); a provider answering a bearer token is refused; the key is kept with the tokens and proves the renewal.
+7. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
+8. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
 
 ## A SAML response
 

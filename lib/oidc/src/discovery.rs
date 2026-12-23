@@ -22,6 +22,12 @@ pub struct Discovery {
     pub revocation_endpoint: Option<String>,
     /// RFC 7662: where an opaque access token is checked
     pub introspection_endpoint: Option<String>,
+    /// RFC 9126: where an authorization request is pushed
+    pub pushed_authorization_request_endpoint: Option<String>,
+    /// RFC 9126: the provider takes only pushed requests
+    pub require_pushed_authorization_requests: bool,
+    /// RFC 9207: the authorization response names its issuer
+    pub authorization_response_iss_parameter_supported: bool,
     pub acr_values_supported: Vec<String>,
     pub grant_types_supported: Vec<String>,
 }
@@ -46,6 +52,9 @@ impl Discovery {
             userinfo_endpoint: s("userinfo_endpoint"),
             revocation_endpoint: s("revocation_endpoint"),
             introspection_endpoint: s("introspection_endpoint"),
+            pushed_authorization_request_endpoint: s("pushed_authorization_request_endpoint"),
+            require_pushed_authorization_requests: d.get("require_pushed_authorization_requests").and_then(Value::as_bool).unwrap_or(false),
+            authorization_response_iss_parameter_supported: d.get("authorization_response_iss_parameter_supported").and_then(Value::as_bool).unwrap_or(false),
             acr_values_supported: list("acr_values_supported"),
             grant_types_supported: list("grant_types_supported"),
         })

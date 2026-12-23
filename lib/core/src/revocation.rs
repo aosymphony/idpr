@@ -71,10 +71,13 @@ impl Revocation {
     }
 }
 
+/// The file's size and change time when it was read, and its entries.
+type Cached = (Option<(u64, SystemTime)>, Vec<Revocation>);
+
 /// The list in its file, read again when the file changes.
 pub struct RevocationList {
     path: PathBuf,
-    cache: Mutex<(Option<(u64, SystemTime)>, Vec<Revocation>)>,
+    cache: Mutex<Cached>,
 }
 
 /// The list's file under AO_DATA.

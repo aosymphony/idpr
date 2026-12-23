@@ -87,7 +87,9 @@ async fn a_logout_token_is_verified_by_the_rules() {
 }
 
 fn access(sub: &str, sid: Option<&str>, iat: i64) -> String {
-    let mut c = json!({"iss": ISS, "aud": "ao-fleet", "sub": sub, "preferred_username": "anna", "iat": iat, "exp": now() + 300});
+    // one name per person: the link store binds a name to one subject
+    let name = if sub == "u-1" { "anna" } else { "bert" };
+    let mut c = json!({"iss": ISS, "aud": "ao-fleet", "sub": sub, "preferred_username": name, "iat": iat, "exp": now() + 300});
     if let Some(s) = sid {
         c["sid"] = json!(s);
     }

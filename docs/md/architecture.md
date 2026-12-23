@@ -35,8 +35,10 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 
 1. `login code`: idpr binds the loopback redirect's port, prints the authorization address (state, nonce, S256 challenge, the step-up in the provider's words), takes the one callback whose state is its own, exchanges the code, checks the ID token (the client as audience, the nonce), builds the principal from the access token when it is a JWT for AO's audience and carries the name, else from the ID token.
 2. `login device`: the device authorization with a PKCE challenge (Keycloak asks it), the code and the address printed, the poll at the provider's interval (+5 s on `slow_down`), the same principal.
-3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached true`.
-4. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
+3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached true`, the refresh token and the client with them.
+4. `--cached true` with an ended access token: the refresh grant with the kept refresh token at the same client; the provider's rotated refresh token replaces the old one; the renewal is said on standard error.
+5. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
+6. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
 
 ## A SAML response
 
@@ -79,7 +81,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | the identity link table | op/usrm's account store `$AO_DATA/ao/users.toml`, table `external` (account → provider + subject) | op/usrm, at the first login and at a directory sync; idpr reads it (`UserLinkStore`) |
 | the provider (issuer, client, secrets) | op/usrm's identity file `$AO_HOME/config/identity.yaml` | the operator, `aoex usrm` |
 | idpr's estate configuration | `$AO_HOME/config/idpr/idpr.yaml` (`AO_IDPR_CONFIG`) | the operator |
-| a person's provider tokens | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login` |
+| a person's provider tokens (access, ID, refresh) | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login`, the renewal of `--cached true` |
 | the management audit | `$AO_DATA/idpr/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
 | the SAML replay guard | `$AO_DATA/idpr/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idpr-oidc |

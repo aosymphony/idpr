@@ -10,6 +10,10 @@
 //! - The device login polls at the provider's interval, five seconds slower
 //!   on `slow_down`, and ends on `access_denied`, `expired_token` or the
 //!   code's lifetime.
+//! - A kept login is renewed with its refresh token ([`OidcClient::refresh`],
+//!   RFC 6749 §6; a rotated refresh token replaces the old one) and revoked
+//!   at logout ([`OidcClient::revoke`], RFC 7009) where the provider names
+//!   a revocation endpoint.
 //! - The step-up parameters (`acr_values`, `max_age`, `prompt`, `claims`)
 //!   ride on both starts.
 //! - A token or a secret is never printed or logged; errors carry the
@@ -239,6 +243,45 @@ impl OidcClient {
                 Err(e) => return Err(e),
             }
         }
+    }
+
+    /// RENEW A LOGIN with its refresh token (RFC 6749 §6): new tokens; the
+    /// provider may rotate the refresh token (the caller keeps the new one,
+    /// else the old). `invalid_grant` = the refresh token has ended or was
+    /// revoked: log in again.
+    pub async fn refresh(&self, refresh_token: &str, scopes: &[String]) -> Result<TokenSet> {
+        if refresh_token.trim().is_empty() {
+            return Err(IdprError::Config("no refresh token kept".into()));
+        }
+        let mut form = vec![("grant_type".to_string(), "refresh_token".to_string()), ("refresh_token".to_string(), refresh_token.to_string())];
+        if !scopes.is_empty() {
+            form.push(("scope".to_string(), scope_line(scopes)));
+        }
+        self.token_request(&mut form).await.map_err(|e| match e {
+            IdprError::Provider(m) => IdprError::Provider(format!("the refresh: {m}")),
+            e => e,
+        })
+    }
+
+    /// REVOKE A TOKEN at the provider (RFC 7009) — `hint` `refresh_token` or
+    /// `access_token`. `Ok(false)`: the provider names no revocation endpoint
+    /// (nothing was sent). The provider answers 200 for a token it does not
+    /// know too (RFC 7009 §2.2).
+    pub async fn revoke(&self, token: &str, hint: &str) -> Result<bool> {
+        let Some(ep) = self.disc.revocation_endpoint.clone() else { return Ok(false) };
+        check_url(&ep)?;
+        let mut form = vec![("token".to_string(), token.to_string()), ("token_type_hint".to_string(), hint.to_string())];
+        let rb = self.authed(self.http.post(&ep), &mut form);
+        let r = rb.form(&form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
+        let status = r.status();
+        if status.is_success() {
+            return Ok(true);
+        }
+        let v: Value = r.json().await.unwrap_or(Value::Null);
+        Err(match provider_error(&v, status) {
+            IdprError::Provider(m) => IdprError::Provider(format!("the revocation: {m}")),
+            e => e,
+        })
     }
 
     fn authed(&self, rb: reqwest::RequestBuilder, form: &mut Vec<(String, String)>) -> reqwest::RequestBuilder {

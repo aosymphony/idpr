@@ -1,0 +1,71 @@
+# AO workflow — scenario: kept-login-renewal
+#
+# THE KEPT LOGIN RENEWED AND REVOKED against a stand-in OpenID Connect provider
+# on the loopback (fixtures/oidc-stand-in.py; its access tokens live 1 s): the
+# device login keeps the access, ID and refresh token (0600); a read with
+# `--cached true` finds the access token ended and renews it with the refresh
+# token (RFC 6749 §6) — the refresh token rotates, the old one is dead at the
+# provider; `logout` revokes the refresh token, then the access token (RFC 7009)
+# and drops the file; `logout --revoke false` only drops it.
+name: kept-login-renewal
+description: |-
+  Scenario: login device keeps a refresh token; show principal --cached true renews an ended access token (the refresh token rotates); logout revokes the refresh and the access token at the provider (RFC 7009); logout --revoke false only drops the file.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single-fake
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    printf '%s' '{"sub":"0b6e-anna","preferred_username":"anna","groups":["ao-users"],"acr":"urn:ao:acr:aal2","amr":["pwd","otp"],"aud":"ao-fleet"}' > "${WORK}/op/person.json";
+    printf '1' > "${WORK}/op/access-ttl";
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$(cat "${WORK}/op/url")" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\ncli:\n  client_id: ao-cli\n' > "${AO_HOME}/config/idpr/idpr.yaml"
+- name: the-login-keeps-a-refresh-token
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idpr login device --timeout 30 --output json > "${WORK}/login.json" 2> "${WORK}/login.err"
+    && grep -q '"renewable": true' "${WORK}/login.json"
+    && grep -q '"refresh_token": "rt-' "${AO_IDPR_TOKEN_DIR}/op.json" && grep -q '"client": "ao-cli"' "${AO_IDPR_TOKEN_DIR}/op.json"
+    && test "$(stat -c %a "${AO_IDPR_TOKEN_DIR}/op.json")" = 600
+    && grep -o '"refresh_token": "[^"]*"' "${AO_IDPR_TOKEN_DIR}/op.json" > "${WORK}/rt1"
+- name: an-ended-token-is-renewed
+  depends_on: [the-login-keeps-a-refresh-token]
+  command: >-
+    sleep 2; aoex idpr show principal --cached true > "${WORK}/renewed.out" 2> "${WORK}/renewed.err"
+    && grep -q '^account *anna' "${WORK}/renewed.out" && grep -q 'renewed with its refresh token (the refresh token rotated)' "${WORK}/renewed.err"
+    && grep -q '^refresh' "${WORK}/op/refreshed.log"
+    && grep -o '"refresh_token": "[^"]*"' "${AO_IDPR_TOKEN_DIR}/op.json" > "${WORK}/rt2" && ! cmp -s "${WORK}/rt1" "${WORK}/rt2"
+    && ! grep -q 'eyJ' "${WORK}/renewed.out" "${WORK}/renewed.err"
+- name: logout-revokes
+  depends_on: [an-ended-token-is-renewed]
+  command: >-
+    aoex idpr logout > "${WORK}/logout.out"
+    && grep -q 'revoked at the provider: refresh token, access token' "${WORK}/logout.out"
+    && test ! -e "${AO_IDPR_TOKEN_DIR}/op.json"
+    && grep -qx 'refresh_token' "${WORK}/op/revoked.log" && grep -qx 'access_token' "${WORK}/op/revoked.log"
+- name: logout-without-revocation
+  depends_on: [logout-revokes]
+  command: >-
+    aoex idpr login device --timeout 30 > /dev/null 2>&1 && n=$(wc -l < "${WORK}/op/revoked.log")
+    && aoex idpr logout --revoke false > "${WORK}/norevoke.out"
+    && grep -q 'not revoked (--revoke false)' "${WORK}/norevoke.out" && test ! -e "${AO_IDPR_TOKEN_DIR}/op.json"
+    && test "$(wc -l < "${WORK}/op/revoked.log")" -eq "$n"
+- name: stop-the-stand-in
+  depends_on: [logout-without-revocation]
+  command: >-
+    kill "$(cat "${WORK}/op/pid")" 2> /dev/null || true

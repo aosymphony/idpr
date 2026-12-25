@@ -39,22 +39,22 @@ tasks:
     for v in ENTRA_TENANT_ID ENTRA_CLIENT_ID ENTRA_CLIENT_SECRET_FILE ENTRA_TOKEN_FILE; do
     if [ -z "$(printenv "$v")" ]; then echo "SKIP: $v is not set — the live Entra ID run needs a tenant and an app registration"; exit 77; fi; done;
     set -e; mkdir -p "${WORK}/record" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
-    test "$(stat -c %a "${ENTRA_CLIENT_SECRET_FILE}")" = 600;
-    printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    client_id: %s\n    client_secret_file: %s\n' "${ENTRA_TENANT_ID}" "${ENTRA_CLIENT_ID}" "${ENTRA_CLIENT_SECRET_FILE}" > "${AO_HOME}/config/identity.yaml";
+    test "$(stat -c %a "${ENTRA_CLIENT_SECRET_FILE:-}")" = 600;
+    printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    client_id: %s\n    client_secret_file: %s\n' "${ENTRA_TENANT_ID:-}" "${ENTRA_CLIENT_ID:-}" "${ENTRA_CLIENT_SECRET_FILE:-}" > "${AO_HOME}/config/identity.yaml";
     printf 'provider: entra\nprofile: entra\nentra:\n  group_overage: true\n  resolve_group_names: true\n' > "${AO_HOME}/config/idpr/idpr.yaml"
 - name: the-token-is-checked
   depends_on: [the-tenant]
   command: >-
-    aoex idpr check token --token-file "${ENTRA_TOKEN_FILE}" --audience "${ENTRA_AUDIENCE:-${ENTRA_CLIENT_ID}}" --output json > "${WORK}/record/check.json"
+    aoex idpr check token --token-file "${ENTRA_TOKEN_FILE:-}" --audience "${ENTRA_AUDIENCE:-${ENTRA_CLIENT_ID:-}}" --output json > "${WORK}/record/check.json"
     && grep -q '"valid": true' "${WORK}/record/check.json"
-    && grep -q "login.microsoftonline.com/${ENTRA_TENANT_ID}/v2.0" "${WORK}/record/check.json"
+    && grep -q "login.microsoftonline.com/${ENTRA_TENANT_ID:-}/v2.0" "${WORK}/record/check.json"
 - name: the-group-overage-through-graph
   depends_on: [the-token-is-checked]
   command: >-
-    aoex idpr show principal --token-file "${ENTRA_TOKEN_FILE}" --output json > "${WORK}/record/principal.json"
+    aoex idpr show principal --token-file "${ENTRA_TOKEN_FILE:-}" --output json > "${WORK}/record/principal.json"
     && python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["principal"]; assert len(p["groups"]) > 200, len(p["groups"]); print(len(p["groups"]), "groups")' "${WORK}/record/principal.json"
     && ! grep -q 'eyJ' "${WORK}/record/principal.json"
 - name: another-audience-is-refused
   depends_on: [the-group-overage-through-graph]
   command: >-
-    { rc=0; aoex idpr check token --token-file "${ENTRA_TOKEN_FILE}" --audience another-api > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }
+    { rc=0; aoex idpr check token --token-file "${ENTRA_TOKEN_FILE:-}" --audience another-api > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }

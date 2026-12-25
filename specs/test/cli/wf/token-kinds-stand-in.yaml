@@ -1,0 +1,79 @@
+# AO workflow — scenario: token-kinds-stand-in
+#
+# THE ACCESS TOKEN'S KIND AND OPAQUE TOKENS against a stand-in OpenID Connect
+# provider on the loopback (fixtures/oidc-stand-in.py): `check token` takes an
+# RFC 9068 token (`typ` `at+jwt`) and a plain JWT, refuses an ID token (its
+# nonce) and a logout token as access tokens; `tokens.access_profile: rfc9068`
+# takes only `at+jwt`; an opaque token is refused while introspection is off,
+# checked at the provider's introspection endpoint (RFC 7662) when it is on —
+# active and for AO's audience passes (show principal names the person), an
+# inactive one and one for another audience are refused.
+name: token-kinds-stand-in
+description: |-
+  Scenario: check token takes at+jwt and plain JWT access tokens, refuses an ID token and a logout token; rfc9068 strict; an opaque token introspected (RFC 7662) — active passes, inactive and another audience refused.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    OP_SECRET: s3cret
+tier: single-fake
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    iss="$(cat "${WORK}/op/url")";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n    client_secret_env: OP_SECRET\n' "$iss" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/op" --out "${WORK}/$1.jwt" --typ "$2" --claims "$3"; };
+    m at at+jwt "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"preferred_username\":\"anna\"}";
+    m plain JWT "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"preferred_username\":\"anna\"}";
+    m id JWT "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"nonce\":\"n-1\"}";
+    m logout logout+jwt "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"events\":{\"http://schemas.openid.net/event/backchannel-logout\":{}}}";
+    now=$(date +%s);
+    printf '{"op-anna":{"active":true,"aud":"ao-fleet","sub":"u-1","preferred_username":"anna","exp":%s},"op-billing":{"active":true,"aud":"billing","sub":"u-1","exp":%s}}' $((now+300)) $((now+300)) > "${WORK}/op/opaque.json";
+    printf 'op-anna' > "${WORK}/anna.opaque"; printf 'op-billing' > "${WORK}/billing.opaque"; printf 'op-gone' > "${WORK}/gone.opaque"
+- name: access-tokens-pass
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idpr check token --token-file "${WORK}/at.jwt" > "${WORK}/at.out" && grep -q '^valid: .*(the token rules)' "${WORK}/at.out"
+    && aoex idpr check token --token-file "${WORK}/plain.jwt" > /dev/null
+- name: other-kinds-are-refused
+  depends_on: [access-tokens-pass]
+  command: >-
+    { rc=0; aoex idpr check token --token-file "${WORK}/id.jwt" 2> "${WORK}/id.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'an ID token is no access token' "${WORK}/id.err"
+    && { rc=0; aoex idpr check token --token-file "${WORK}/logout.jwt" 2> "${WORK}/logout.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'a logout+jwt token is no access token' "${WORK}/logout.err"
+- name: rfc9068-strict
+  depends_on: [other-kinds-are-refused]
+  command: >-
+    printf 'provider: op\nprofile: generic-oidc\ntokens: { access_profile: rfc9068 }\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    aoex idpr check token --token-file "${WORK}/at.jwt" > /dev/null
+    && { rc=0; aoex idpr check token --token-file "${WORK}/plain.jwt" 2> "${WORK}/strict.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'not an RFC 9068 access token' "${WORK}/strict.err"
+- name: opaque-tokens-introspected
+  depends_on: [rfc9068-strict]
+  command: >-
+    printf 'provider: op\nprofile: generic-oidc\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    { rc=0; aoex idpr check token --token-file "${WORK}/anna.opaque" 2> "${WORK}/off.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'introspection: true' "${WORK}/off.err"
+    && printf 'provider: op\nprofile: generic-oidc\ntokens: { introspection: true }\n' > "${AO_HOME}/config/idpr/idpr.yaml"
+    && aoex idpr check token --token-file "${WORK}/anna.opaque" > "${WORK}/intro.out" && grep -q 'introspection (RFC 7662)' "${WORK}/intro.out"
+    && aoex idpr show principal --token-file "${WORK}/anna.opaque" > "${WORK}/p.out" && grep -q '^account *anna' "${WORK}/p.out"
+    && { rc=0; aoex idpr check token --token-file "${WORK}/gone.opaque" 2> "${WORK}/gone.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'inactive' "${WORK}/gone.err"
+    && { rc=0; aoex idpr check token --token-file "${WORK}/billing.opaque" 2> "${WORK}/aud.err" || rc=$?; test "$rc" -eq 1; } && grep -q 'not meant for this service' "${WORK}/aud.err"
+- name: stop-the-stand-in
+  depends_on: [opaque-tokens-introspected]
+  command: >-
+    kill "$(cat "${WORK}/op/pid")" 2> /dev/null || true

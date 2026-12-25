@@ -20,6 +20,8 @@ pub struct Discovery {
     pub userinfo_endpoint: Option<String>,
     /// RFC 7009: where a kept token is revoked at logout
     pub revocation_endpoint: Option<String>,
+    /// RFC 7662: where an opaque access token is checked
+    pub introspection_endpoint: Option<String>,
     pub acr_values_supported: Vec<String>,
     pub grant_types_supported: Vec<String>,
 }
@@ -43,6 +45,7 @@ impl Discovery {
             end_session_endpoint: s("end_session_endpoint"),
             userinfo_endpoint: s("userinfo_endpoint"),
             revocation_endpoint: s("revocation_endpoint"),
+            introspection_endpoint: s("introspection_endpoint"),
             acr_values_supported: list("acr_values_supported"),
             grant_types_supported: list("grant_types_supported"),
         })

@@ -8,7 +8,7 @@ use jsonwebtoken::Algorithm;
 use serde_json::Value;
 
 use crate::jwks::JwksCache;
-use crate::rules::{check_with_key, header, Rules};
+use crate::rules::{check_access_token, check_with_key, header, AccessProfile, Rules};
 pub use crate::rules::{DEFAULT_ALGORITHMS, DEFAULT_SKEW};
 
 
@@ -22,6 +22,8 @@ pub struct ValidatorConfig {
     pub audiences: Vec<String>,
     pub algorithms: Vec<Algorithm>,
     pub skew: Duration,
+    /// how strictly an access token's kind is checked (RFC 9068)
+    pub access_profile: AccessProfile,
 }
 
 impl ValidatorConfig {
@@ -47,7 +49,7 @@ impl ValidatorConfig {
         if algorithms.is_empty() {
             return Err(IdprError::Config("the algorithm allowlist is empty".into()));
         }
-        Ok(ValidatorConfig { issuer: issuer.to_string(), audiences: audiences.iter().map(|a| a.to_string()).collect(), algorithms: algorithms.to_vec(), skew: DEFAULT_SKEW })
+        Ok(ValidatorConfig { issuer: issuer.to_string(), audiences: audiences.iter().map(|a| a.to_string()).collect(), algorithms: algorithms.to_vec(), skew: DEFAULT_SKEW, access_profile: AccessProfile::default() })
     }
 }
 
@@ -88,6 +90,16 @@ impl TokenValidator {
         let iss = c.get("iss").and_then(Value::as_str).unwrap_or_default().to_string();
         let sub = c.get("sub").and_then(Value::as_str).filter(|s| !s.is_empty()).ok_or_else(|| IdprError::Claim("sub: empty".into()))?.to_string();
         Ok(RawIdentity { issuer: iss, subject: sub, claims: c })
+    }
+
+    /// CHECK AN ACCESS TOKEN: [`Self::validate`], then its kind — no ID
+    /// token, no logout token or proof passes for one; under
+    /// [`AccessProfile::Rfc9068`] only `typ` `at+jwt` (RFC 9068 §4).
+    pub async fn validate_access(&self, token: &str) -> Result<RawIdentity> {
+        let raw = self.validate(token).await?;
+        let (_, _, head) = header(token)?;
+        check_access_token(&head, &raw.claims, self.config.access_profile)?;
+        Ok(raw)
     }
 }
 

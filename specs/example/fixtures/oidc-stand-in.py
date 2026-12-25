@@ -7,7 +7,9 @@ browser is sent back with a code), the token endpoint (the code with its
 PKCE verifier, used once; the device code — pending at the first poll,
 approved at the second; refused when the device login asked the scope
 `deny`; a refresh token, used once and rotated), the revocation address
-(RFC 7009; DIR/revoked.log names each hint) and the device authorization
+(RFC 7009; DIR/revoked.log names each hint), the introspection address
+(RFC 7662; DIR/opaque.json maps an opaque token to its answer, any other
+is inactive) and the device authorization
 address. DIR/access-ttl, when the scenario writes it, is the access
 tokens' lifetime in seconds. The tokens carry the claims
 of DIR/person.json (the scenario writes it), the ID token the client as its
@@ -27,7 +29,7 @@ Three verbs, standard library + the openssl command only:
       its own process; it ends by itself after --ttl seconds (default 600),
       so a run that fails before its stop step leaves nothing behind.
 
-  oidc-stand-in.py mint DIR --claims JSON [--alg RS256|none|HS256]
+  oidc-stand-in.py mint DIR --claims JSON [--alg RS256|none|HS256] [--typ T]
                    [--kid K] [--exp-in SECONDS] [--iat-in SECONDS] [--out F]
       a test token signed with DIR/key.pem. iat/exp are filled in from the
       clock unless the claims carry them; --exp-in -600 makes an expired
@@ -115,6 +117,7 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                     "device_authorization_endpoint": f"{issuer}/device/auth",
                     "end_session_endpoint": f"{issuer}/logout",
                     "revocation_endpoint": f"{issuer}/revoke",
+                    "introspection_endpoint": f"{issuer}/introspect",
                     "response_types_supported": ["code"],
                     "subject_types_supported": ["public"],
                     "id_token_signing_alg_values_supported": ["RS256"],
@@ -145,6 +148,13 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                 devices[dc] = 0
                 body = {"device_code": dc, "user_code": "WDJB-MJHT", "verification_uri": f"{issuer}/device", "verification_uri_complete": f"{issuer}/device?user_code=WDJB-MJHT", "expires_in": 60, "interval": 1}
                 return self._send(200, json.dumps(body).encode(), "application/json")
+            if self.path == f"{path}/introspect":
+                # RFC 7662: DIR/opaque.json maps an opaque token to its answer; any other is inactive;
+                # only an authenticated client is answered
+                if "Authorization" not in self.headers and "client_secret" not in f:
+                    return self._send(401, json.dumps({"error": "invalid_client"}).encode(), "application/json")
+                table = json.loads((d / "opaque.json").read_text()) if (d / "opaque.json").exists() else {}
+                return self._send(200, json.dumps(table.get(f.get("token", ""), {"active": False})).encode(), "application/json")
             if self.path == f"{path}/revoke":
                 # RFC 7009: the token dead from now; 200 for any token; DIR/revoked.log names the hint
                 refreshes.pop(f.get("token", ""), None)
@@ -199,11 +209,11 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
     srv.serve_forever()
 
 
-def mint(d: pathlib.Path, claims: dict, alg: str, kid: str, exp_in: int, iat_in: int, out):
+def mint(d: pathlib.Path, claims: dict, alg: str, kid: str, exp_in: int, iat_in: int, out, typ="JWT"):
     now = int(time.time())
     claims.setdefault("iat", now + iat_in)
     claims.setdefault("exp", now + exp_in)
-    head = {"alg": alg, "typ": "JWT"}
+    head = {"alg": alg, "typ": typ}
     if alg != "none":
         head["kid"] = kid or (d / "kid").read_text().strip()
     signing = (b64u(json.dumps(head, separators=(",", ":")).encode()) + "." +
@@ -237,7 +247,7 @@ def main():
     m = sub.add_parser("mint"); m.add_argument("dir"); m.add_argument("--claims", required=True)
     m.add_argument("--alg", default="RS256"); m.add_argument("--kid", default="")
     m.add_argument("--exp-in", type=int, default=300); m.add_argument("--iat-in", type=int, default=0)
-    m.add_argument("--out", default="")
+    m.add_argument("--out", default=""); m.add_argument("--typ", default="JWT")
     a = p.parse_args()
     d = pathlib.Path(a.dir)
     if a.verb == "keygen":
@@ -245,7 +255,7 @@ def main():
     elif a.verb == "serve":
         serve(d, a.path, a.port, a.ttl)
     else:
-        mint(d, json.loads(a.claims), a.alg, a.kid, a.exp_in, a.iat_in, a.out or None)
+        mint(d, json.loads(a.claims), a.alg, a.kid, a.exp_in, a.iat_in, a.out or None, a.typ)
 
 
 if __name__ == "__main__":

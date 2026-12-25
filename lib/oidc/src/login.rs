@@ -284,6 +284,26 @@ impl OidcClient {
         })
     }
 
+    /// ASK THE PROVIDER ABOUT A TOKEN (RFC 7662): the introspection answer,
+    /// with this client's authentication (a confidential client: the
+    /// provider answers only those). No endpoint in the discovery document:
+    /// refused.
+    pub async fn introspect(&self, token: &str) -> Result<Value> {
+        let ep = self.endpoint("introspection_endpoint", &self.disc.introspection_endpoint)?;
+        let mut form = vec![("token".to_string(), token.to_string()), ("token_type_hint".to_string(), "access_token".to_string())];
+        let rb = self.authed(self.http.post(&ep), &mut form).header("Accept", "application/json");
+        let r = rb.form(&form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
+        let status = r.status();
+        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: the introspection: {e}")))?;
+        if !status.is_success() {
+            return Err(match provider_error(&v, status) {
+                IdprError::Provider(m) => IdprError::Provider(format!("the introspection: {m}")),
+                e => e,
+            });
+        }
+        Ok(v)
+    }
+
     fn authed(&self, rb: reqwest::RequestBuilder, form: &mut Vec<(String, String)>) -> reqwest::RequestBuilder {
         match (&self.client_secret, self.token_auth) {
             (Some(s), TokenAuth::Basic) => {
@@ -339,6 +359,8 @@ fn url_encode(s: &str) -> String {
 /// when the token names several audiences.
 pub async fn verify_id_token(validator: &TokenValidator, id_token: &str, client_id: &str, nonce: Option<&str>) -> Result<RawIdentity> {
     let raw = validator.validate(id_token).await?;
+    let (_, _, head) = crate::rules::header(id_token)?;
+    crate::rules::check_id_token_kind(&head, &raw.claims)?;
     crate::rules::check_id_token(&raw.claims, client_id, nonce)?;
     Ok(raw)
 }

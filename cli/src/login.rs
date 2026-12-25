@@ -164,7 +164,7 @@ async fn principal_of_tokens(e: &Estate, disc: &idpr_oidc::Discovery, client_id:
     let audience = e.audience();
     let av = e.validator(disc, &[audience.as_str()]).await?;
     let auth = e.authenticator(av.clone())?;
-    let (raw, from) = match av.validate(&tokens.access_token).await {
+    let (raw, from) = match av.validate_access(&tokens.access_token).await {
         Ok(raw) => (raw, "access token"),
         Err(err) => match id_raw.clone() {
             Some(r) => {

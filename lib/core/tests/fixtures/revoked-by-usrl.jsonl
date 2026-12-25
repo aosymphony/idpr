@@ -1,0 +1,2 @@
+{"iss":"https://kc/realms/ao","sub":"u-1","sid":"s-1","at":1000,"until":87400,"reason":"back-channel logout j-1"}
+{"iss":"https://kc/realms/ao","sub":"u-2","at":2000,"until":87400,"reason":"back-channel logout (no jti)"}

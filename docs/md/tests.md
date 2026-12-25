@@ -17,7 +17,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 14 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 7 |
 | unit tests | `#[test]` in the crates' `src/` | 129 |
-| integration tests | `#[test]` in the crates' `tests/` | 84 |
+| integration tests | `#[test]` in the crates' `tests/` | 87 |
 
 ### Rust tests per crate
 
@@ -25,7 +25,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|---|
 | `aoex-idpr` | 22 | 1 | 0 |
 | `idpr-axum` | 0 | 13 | 0 |
-| `idpr-core` | 57 | 0 | 0 |
+| `idpr-core` | 57 | 3 | 0 |
 | `idpr-entra` | 3 | 5 | 0 |
 | `idpr-mgmt` | 11 | 0 | 0 |
 | `idpr-oidc` | 21 | 50 | 1 |

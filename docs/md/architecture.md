@@ -91,7 +91,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | idpr's estate configuration | `$AO_HOME/config/idpr/idpr.yaml` (`AO_IDPR_CONFIG`) | the operator |
 | a person's provider tokens (access, ID, refresh) and their DPoP key | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login`, the renewal of `--cached true` |
 | the management audit | `$AO_DATA/idpr/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
-| the revocations of the token path | `$AO_DATA/idpr/revoked.jsonl` (0600) | op/usrm's back-channel logout, `aoex idpr revoke session` |
+| the revocations of the token path | `$AO_DATA/idpr/revoked.jsonl` (0600) | the estate's back-channel logout route (op/usrl), `aoex idpr revoke session` |
 | the SAML replay guard | `$AO_DATA/idpr/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idpr-oidc |
 | AO sessions | op/usrm (`session.key`, session records) | op/usrm |

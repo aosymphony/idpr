@@ -28,6 +28,8 @@ pub struct Discovery {
     pub require_pushed_authorization_requests: bool,
     /// RFC 9207: the authorization response names its issuer
     pub authorization_response_iss_parameter_supported: bool,
+    /// RFC 8705 §5: the endpoints a client with a TLS certificate calls
+    pub mtls_endpoint_aliases: std::collections::BTreeMap<String, String>,
     pub acr_values_supported: Vec<String>,
     pub grant_types_supported: Vec<String>,
 }
@@ -55,6 +57,7 @@ impl Discovery {
             pushed_authorization_request_endpoint: s("pushed_authorization_request_endpoint"),
             require_pushed_authorization_requests: d.get("require_pushed_authorization_requests").and_then(Value::as_bool).unwrap_or(false),
             authorization_response_iss_parameter_supported: d.get("authorization_response_iss_parameter_supported").and_then(Value::as_bool).unwrap_or(false),
+            mtls_endpoint_aliases: d.get("mtls_endpoint_aliases").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect()).unwrap_or_default(),
             acr_values_supported: list("acr_values_supported"),
             grant_types_supported: list("grant_types_supported"),
         })
@@ -87,6 +90,49 @@ pub fn http_client(ca_file: Option<&Path>, timeout: Duration) -> Result<reqwest:
         .use_preconfigured_tls(fndn_tls::http_client_config(roots))
         .build()
         .map_err(|e| IdprError::Config(e.to_string()))
+}
+
+#[cfg(feature = "http")]
+/// AN HTTP CLIENT WITH A TLS CLIENT CERTIFICATE (RFC 8705): mutual TLS
+/// client authentication and certificate-bound tokens. The certificate
+/// chain and its key are PEM files (the key a secret: 0600).
+pub fn http_client_with_identity(ca_file: Option<&Path>, cert_file: &Path, key_file: &Path, timeout: Duration) -> Result<reqwest::Client> {
+    use rustls_pki_types::pem::PemObject;
+    let mut roots = fndn_tls::webpki_roots();
+    if let Some(ca) = ca_file {
+        for c in rustls_pki_types::CertificateDer::pem_file_iter(ca).map_err(|e| IdprError::Config(format!("ca_file {}: {e}", ca.display())))? {
+            roots.add(c.map_err(|e| IdprError::Config(format!("ca_file {}: {e}", ca.display())))?).map_err(|e| IdprError::Config(format!("ca_file {}: {e}", ca.display())))?;
+        }
+    }
+    let chain: Vec<rustls_pki_types::CertificateDer<'static>> = rustls_pki_types::CertificateDer::pem_file_iter(cert_file)
+        .map_err(|e| IdprError::Config(format!("the client certificate {}: {e}", cert_file.display())))?
+        .collect::<std::result::Result<_, _>>()
+        .map_err(|e| IdprError::Config(format!("the client certificate {}: {e}", cert_file.display())))?;
+    if chain.is_empty() {
+        return Err(IdprError::Config(format!("the client certificate {}: no certificate in it (PEM expected)", cert_file.display())));
+    }
+    let key_pem = fndn_prim_secret(key_file)?;
+    let key = rustls_pki_types::PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).map_err(|e| IdprError::Config(format!("the client key {}: {e}", key_file.display())))?;
+    let mut cfg = fndn_tls::client_builder_with_roots(roots).with_client_auth_cert(chain, key).map_err(|e| IdprError::Config(format!("the client certificate and key: {e}")))?;
+    cfg.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
+    reqwest::Client::builder()
+        .timeout(timeout)
+        .user_agent("ao-identity")
+        .redirect(reqwest::redirect::Policy::none())
+        .use_preconfigured_tls(cfg)
+        .build()
+        .map_err(|e| IdprError::Config(e.to_string()))
+}
+
+#[cfg(feature = "http")]
+/// A secret file's text: refused when others may read it.
+fn fndn_prim_secret(f: &Path) -> Result<String> {
+    use std::os::unix::fs::PermissionsExt;
+    let m = std::fs::metadata(f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))?;
+    if m.permissions().mode() & 0o077 != 0 {
+        return Err(IdprError::Config(format!("{}: readable by others (mode {:o}) — refused; chmod 600", f.display(), m.permissions().mode() & 0o777)));
+    }
+    std::fs::read_to_string(f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))
 }
 
 #[cfg(feature = "http")]

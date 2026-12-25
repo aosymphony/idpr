@@ -47,6 +47,7 @@ pub use model::{AoPrincipal, AoUserId, Assurance, AssuranceLevel, AuthMethod, Ex
 pub use policy::{ActionPolicy, Decision, Requirement, StepUp};
 pub use revocation::{Revocation, RevocationList};
 pub use traits::{AssuranceMapper, ChainResolver, ClaimMapper, IdpDriver, IdpKind, IdpManager, Presented, PrincipalResolver};
+pub use traits::x5t_s256;
 
 /// THE FAMILY'S NAME — the one place it is written (the binary is
 /// `aoex-<FAMILY>`, the configuration `$AO_HOME/config/<FAMILY>/`).

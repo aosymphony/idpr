@@ -43,6 +43,10 @@ pub enum TokenAuth {
     /// key ([`crate::fapi::ClientAssertionKey`]), no shared secret
     #[serde(rename = "private_key_jwt")]
     PrivateKeyJwt,
+    /// `tls_client_auth` (RFC 8705 §2): the TLS client certificate is the
+    /// client's authentication (the HTTP client carries it)
+    #[serde(rename = "tls_client_auth")]
+    TlsClientAuth,
 }
 
 /// The authorization request's parameters, and what the callback is checked against.
@@ -62,6 +66,9 @@ pub struct OidcClient {
     pub dpop: Option<std::sync::Arc<crate::DpopKey>>,
     /// `private_key_jwt`: the client's signing key
     pub assertion_key: Option<std::sync::Arc<crate::fapi::ClientAssertionKey>>,
+    /// the HTTP client carries a TLS client certificate (RFC 8705): the
+    /// provider's `mtls_endpoint_aliases` are called, the tokens bound to it
+    pub mtls: bool,
 }
 
 impl std::fmt::Debug for OidcClient {
@@ -144,7 +151,7 @@ impl OidcClient {
         if client_id.trim().is_empty() {
             return Err(IdprError::Config("no client id".into()));
         }
-        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth, dpop: None, assertion_key: None })
+        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth, dpop: None, assertion_key: None, mtls: false })
     }
 
     /// The same client authenticating by `private_key_jwt` with this key.
@@ -154,9 +161,21 @@ impl OidcClient {
         self
     }
 
-    /// Whether the client authenticates (a secret or a key) — a confidential client.
+    /// Whether the client authenticates (a secret, a key, a certificate) — a confidential client.
     pub fn confidential(&self) -> bool {
-        self.client_secret.is_some() || (self.token_auth == TokenAuth::PrivateKeyJwt && self.assertion_key.is_some())
+        self.client_secret.is_some() || (self.token_auth == TokenAuth::PrivateKeyJwt && self.assertion_key.is_some()) || (self.token_auth == TokenAuth::TlsClientAuth && self.mtls)
+    }
+
+    /// The same client over an HTTP client carrying a TLS client
+    /// certificate (RFC 8705); `auth` true: the certificate is also the
+    /// client's authentication (`tls_client_auth`).
+    pub fn with_mtls(mut self, http: reqwest::Client, auth: bool) -> Self {
+        self.http = http;
+        self.mtls = true;
+        if auth {
+            self.token_auth = TokenAuth::TlsClientAuth;
+        }
+        self
     }
 
     /// The same client proving its token requests with a DPoP key.
@@ -166,7 +185,9 @@ impl OidcClient {
     }
 
     fn endpoint(&self, which: &str, v: &Option<String>) -> Result<String> {
-        let e = v.clone().ok_or_else(|| IdprError::Provider(format!("the provider's discovery document names no {which}")))?;
+        // RFC 8705 §5: a client with a certificate calls the provider's aliases (not the browser's authorization address)
+        let alias = if self.mtls && which != "authorization_endpoint" { self.disc.mtls_endpoint_aliases.get(which).cloned() } else { None };
+        let e = alias.or_else(|| v.clone()).ok_or_else(|| IdprError::Provider(format!("the provider's discovery document names no {which}")))?;
         check_url(&e)?;
         Ok(e)
     }
@@ -349,8 +370,10 @@ impl OidcClient {
     /// (nothing was sent). The provider answers 200 for a token it does not
     /// know too (RFC 7009 §2.2).
     pub async fn revoke(&self, token: &str, hint: &str) -> Result<bool> {
-        let Some(ep) = self.disc.revocation_endpoint.clone() else { return Ok(false) };
-        check_url(&ep)?;
+        if self.disc.revocation_endpoint.is_none() {
+            return Ok(false);
+        }
+        let ep = self.endpoint("revocation_endpoint", &self.disc.revocation_endpoint)?;
         let mut form = vec![("token".to_string(), token.to_string()), ("token_type_hint".to_string(), hint.to_string())];
         let rb = self.authed(self.http.post(&ep), &mut form);
         let r = rb.form(&form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
@@ -407,7 +430,7 @@ impl OidcClient {
                 }
                 rb
             }
-            (None, _) | (Some(_), TokenAuth::PrivateKeyJwt) => {
+            (None, _) | (Some(_), TokenAuth::PrivateKeyJwt | TokenAuth::TlsClientAuth) => {
                 form.push(("client_id".into(), self.client_id.clone()));
                 rb
             }

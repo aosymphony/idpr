@@ -23,6 +23,8 @@
 //!   token_auth: private_key_jwt         # RFC 7523: no shared secret
 //!   private_key_file: /appl/ao/config/idpr/ao-cli.key
 //!   par: true               # pushed authorization requests (RFC 9126)
+//!   tls_client_cert_file: /appl/ao/config/idpr/ao-cli.crt   # RFC 8705: certificate-bound tokens
+//!   tls_client_key_file: /appl/ao/config/idpr/ao-cli.key
 //!   fapi2: true             # the FAPI 2.0 security profile
 //! entra:                    # an Entra ID provider's Microsoft Graph
 //!   graph_url: https://graph.microsoft.com
@@ -146,6 +148,12 @@ pub struct CliSettings {
     pub private_key_alg: Option<String>,
     /// the code login by a pushed authorization request (RFC 9126)
     pub par: bool,
+    /// a TLS client certificate (PEM chain) the command line presents to
+    /// the provider (RFC 8705): the tokens bound to it; with `token_auth:
+    /// tls_client_auth` also the client's authentication
+    pub tls_client_cert_file: Option<PathBuf>,
+    /// its private key (PEM, 0600)
+    pub tls_client_key_file: Option<PathBuf>,
     /// the FAPI 2.0 security profile: PAR, private_key_jwt, DPoP, the
     /// response's issuer, PS256/ES256/EdDSA — a login that cannot meet it
     /// is refused; the device grant is not part of it
@@ -154,7 +162,7 @@ pub struct CliSettings {
 
 impl Default for CliSettings {
     fn default() -> Self {
-        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()], dpop: false, token_auth: None, private_key_file: None, private_key_id: None, private_key_alg: None, par: false, fapi2: false }
+        CliSettings { client_id: None, redirect_uri: None, scopes: vec!["openid".into(), "profile".into(), "email".into()], dpop: false, token_auth: None, private_key_file: None, private_key_id: None, private_key_alg: None, par: false, tls_client_cert_file: None, tls_client_key_file: None, fapi2: false }
     }
 }
 
@@ -282,7 +290,12 @@ impl IdprConfig {
             None | Some("client_secret_basic" | "client_secret_post") => {}
             Some("private_key_jwt") if self.cli.private_key_file.is_some() => {}
             Some("private_key_jwt") => return Err(IdprError::Config("cli: token_auth private_key_jwt needs private_key_file".into())),
-            Some(o) => return Err(IdprError::Config(format!("cli: token_auth {o}: client_secret_basic, client_secret_post or private_key_jwt"))),
+            Some("tls_client_auth") if self.cli.tls_client_cert_file.is_some() => {}
+            Some("tls_client_auth") => return Err(IdprError::Config("cli: token_auth tls_client_auth needs tls_client_cert_file and tls_client_key_file".into())),
+            Some(o) => return Err(IdprError::Config(format!("cli: token_auth {o}: client_secret_basic, client_secret_post, private_key_jwt or tls_client_auth"))),
+        }
+        if self.cli.tls_client_cert_file.is_some() != self.cli.tls_client_key_file.is_some() {
+            return Err(IdprError::Config("cli: tls_client_cert_file and tls_client_key_file go together".into()));
         }
         parse_duration(&self.tokens.introspection_ttl)?;
         if let Some(m) = &self.mapping {

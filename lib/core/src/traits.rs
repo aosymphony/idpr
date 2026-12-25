@@ -157,6 +157,14 @@ pub struct Presented {
     pub client_cert_sha256: Option<String>,
 }
 
+/// THE THUMBPRINT of a certificate (RFC 8705 §3.1, `x5t#S256`): the
+/// SHA-256 of its DER, base64url without padding.
+pub fn x5t_s256(der: &[u8]) -> String {
+    use base64::Engine;
+    use sha2::Digest;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(sha2::Sha256::digest(der))
+}
+
 impl Presented {
     /// A plain bearer token.
     pub fn bearer(token: &str) -> Self {

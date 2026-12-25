@@ -37,8 +37,9 @@ topic: configs
 | `cli.client_id` | the provider's login client | the command line's client (public: the device grant, a loopback redirect) |
 | `cli.redirect_uri` | the identity file's `cli_redirect_uri` (`http://127.0.0.1:8975/callback`) | where `login code` listens |
 | `cli.scopes` | `[openid, profile, email]` | the scopes of a login |
-| `cli.token_auth` | the identity file's | `client_secret_basic`, `client_secret_post`, or `private_key_jwt` (RFC 7523: an assertion signed with the client's key, no shared secret) |
+| `cli.token_auth` | the identity file's | `client_secret_basic`, `client_secret_post`, `private_key_jwt` (RFC 7523: an assertion signed with the client's key, no shared secret), or `tls_client_auth` (RFC 8705: the TLS client certificate) |
 | `cli.private_key_file`, `cli.private_key_id`, `cli.private_key_alg` | none; none; by the key (RSA PS256, P-256 ES256, Ed25519 EdDSA) | `private_key_jwt`: the client's private key (PEM, 0600, as the estate's secret store hands it out), the `kid` the provider knows its public half by, the algorithm |
+| `cli.tls_client_cert_file`, `cli.tls_client_key_file` | none | a TLS client certificate (PEM chain, key 0600) the command line presents to the provider (RFC 8705): the provider's `mtls_endpoint_aliases` are called and the tokens bound to it; with `cli.token_auth: tls_client_auth` it is the client's authentication |
 | `cli.par` | `false` | the code login by a pushed authorization request (RFC 9126); also when the provider requires it |
 | `cli.fapi2` | `false` | the FAPI 2.0 security profile: PAR, `private_key_jwt`, DPoP, the response's `iss` (RFC 9207), PS256/ES256/EdDSA only; a client that cannot meet it is refused with what is missing; no device grant |
 | `cli.dpop` | `false` | DPoP (RFC 9449): the logins prove an ephemeral P-256 key, the provider binds the tokens to it; the key is kept with the tokens (0600) and proves the renewal |

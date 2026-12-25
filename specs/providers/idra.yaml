@@ -29,6 +29,6 @@ contributes:
     name: idra
     load: builtin
     crate: idpr-core
-    operations: [render]
+    operations: [render, diff, apply]
     state: partial
-    note: "Rauthy's clients (flows, S256, EdDSA), roles and groups as YAML; diff and apply over idra's API are Later (idra phase 1)"
+    note: "Rauthy's clients (flows, S256, EdDSA), roles and groups as YAML; diff and apply over idra's API with an API key (access groups Clients, Roles, Groups) — lib/mgmt/src/idra.rs, proven against a stand-in of idra's API shapes; the recorded run at idra is prepared (scenario live-idra-manifest)"

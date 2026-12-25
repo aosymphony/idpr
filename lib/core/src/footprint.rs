@@ -198,7 +198,7 @@ pub fn entra_manifest(app: &AoAppSpec) -> Manifest {
         notes: vec![
             "the tenant creates the authentication contexts (c1, c2) and binds them to authentication strengths in Conditional Access; idpr's assurance table names them (assurance.acr: { c1: aal3, c2: aal2 })".into(),
             "groups arrive as object ids: idpr names them by mapping.group_names, or reads them from Microsoft Graph (an app permission GroupMember.Read.All); a token with more than 200 groups carries only the overage pointer and idpr asks Graph".into(),
-            "mode manifest: nothing is changed in the tenant by AO (no apply for Entra ID: AO's app registrations stay the tenant's)".into(),
+            "mode manifest: nothing is changed in the tenant by AO (no apply for Entra ID: AO's app registrations stay the tenant's; the Terraform rendering is for the tenant's team)".into(),
         ],
     }
 }
@@ -242,7 +242,7 @@ pub fn idra_manifest(app: &AoAppSpec) -> Manifest {
         ],
         notes: vec![
             "Rauthy upstream reports amr from the account's setup (pwd, otp, mfa) and no acr; idra reports AO's URNs".into(),
-            "mode manifest: nothing is changed in idra by AO".into(),
+            "mode manifest: nothing is changed in idra by AO unless idpr is given an API key of idra (`manage:`), then `diff manifest` and `apply manifest` work over idra's API".into(),
         ],
     }
 }

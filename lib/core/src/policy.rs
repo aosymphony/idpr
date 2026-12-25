@@ -8,6 +8,14 @@
 //! most specific (fewest `*`, then longest) wins; else `default`.
 //! An estate's policy may only RAISE the built-in requirements
 //! ([`ActionPolicy::raise_only`]).
+//!
+//! THE GUIDELINE'S REAUTHENTICATION LIMITS (NIST SP 800-63B-4 §2.1.3,
+//! §2.2.3, §2.3.3) are held beside the requirements ([`ReauthLimit`]): the
+//! one limit the guideline makes binding — an AAL3 authentication is at most
+//! 12 hours old — holds for every AAL3 requirement that names no shorter
+//! age ([`Requirement::effective_max_age`]); the recommended limits (AAL1
+//! 30 days, AAL2 24 hours) are reported, not enforced
+//! ([`ActionPolicy::guideline_findings`]).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -33,6 +41,28 @@ impl Requirement {
         Requirement { min: level, max_age: None }
     }
 
+    /// The age that holds: the requirement's own, cut to the guideline's
+    /// limit where that is binding (AAL3: 12 hours); a recommended limit
+    /// cuts nothing.
+    pub fn effective_max_age(&self) -> Option<Duration> {
+        let l = ReauthLimit::of(self.min);
+        match (self.max_age, l.overall_binding) {
+            (Some(d), Binding::Shall) => Some(d.min(l.overall)),
+            (None, Binding::Shall) => Some(l.overall),
+            (own, Binding::Should) => own,
+        }
+    }
+
+    /// Where the requirement stands against the guideline's overall limit.
+    pub fn guideline_verdict(&self) -> GuidelineVerdict {
+        let l = ReauthLimit::of(self.min);
+        match (self.max_age, l.overall_binding) {
+            (Some(d), _) if d <= l.overall => GuidelineVerdict::Within,
+            (_, Binding::Shall) => GuidelineVerdict::Held,
+            (_, Binding::Should) => GuidelineVerdict::Longer,
+        }
+    }
+
     /// At least as strict as `other` in both parts.
     pub fn at_least(&self, other: &Requirement) -> bool {
         self.min >= other.min
@@ -42,6 +72,93 @@ impl Requirement {
                 (None, Some(_)) => false,
             }
     }
+}
+
+/// How binding a limit of the guideline is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Binding {
+    /// the guideline's SHALL
+    Shall,
+    /// the guideline's SHOULD
+    Should,
+}
+
+/// THE REAUTHENTICATION LIMITS OF ONE LEVEL (NIST SP 800-63B-4).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct ReauthLimit {
+    pub level: AssuranceLevel,
+    /// the section of SP 800-63B-4 that states the limits
+    pub section: &'static str,
+    /// the longest time since the authentication (the overall timeout)
+    #[serde(serialize_with = "ser_dur")]
+    pub overall: Duration,
+    pub overall_binding: Binding,
+    /// the longest time without activity; AAL1 names none
+    #[serde(serialize_with = "ser_opt_dur")]
+    pub inactivity: Option<Duration>,
+}
+
+fn ser_dur<S: serde::Serializer>(d: &Duration, s: S) -> std::result::Result<S::Ok, S::Error> {
+    s.serialize_str(&format_duration(*d))
+}
+
+fn ser_opt_dur<S: serde::Serializer>(d: &Option<Duration>, s: S) -> std::result::Result<S::Ok, S::Error> {
+    match d {
+        Some(d) => s.serialize_str(&format_duration(*d)),
+        None => s.serialize_none(),
+    }
+}
+
+impl ReauthLimit {
+    /// The limits of a level: AAL1 — overall SHOULD be at most 30 days, no
+    /// inactivity limit required; AAL2 — overall SHOULD be at most 24 hours,
+    /// inactivity SHOULD be at most 1 hour; AAL3 — overall SHALL be at most
+    /// 12 hours, inactivity SHOULD be at most 15 minutes.
+    pub const fn of(level: AssuranceLevel) -> ReauthLimit {
+        const H: u64 = 3600;
+        match level {
+            AssuranceLevel::Aal1 => ReauthLimit { level, section: "2.1.3", overall: Duration::from_secs(30 * 24 * H), overall_binding: Binding::Should, inactivity: None },
+            AssuranceLevel::Aal2 => ReauthLimit { level, section: "2.2.3", overall: Duration::from_secs(24 * H), overall_binding: Binding::Should, inactivity: Some(Duration::from_secs(H)) },
+            AssuranceLevel::Aal3 => ReauthLimit { level, section: "2.3.3", overall: Duration::from_secs(12 * H), overall_binding: Binding::Shall, inactivity: Some(Duration::from_secs(15 * 60)) },
+        }
+    }
+
+    pub const fn all() -> [ReauthLimit; 3] {
+        [ReauthLimit::of(AssuranceLevel::Aal1), ReauthLimit::of(AssuranceLevel::Aal2), ReauthLimit::of(AssuranceLevel::Aal3)]
+    }
+}
+
+/// How one requirement stands against the guideline's overall limit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GuidelineVerdict {
+    /// the requirement's own age is within the limit
+    Within,
+    /// no own age (or a longer one), the limit is binding: idpr holds the limit
+    Held,
+    /// no own age (or a longer one), the limit is a recommendation: reported
+    Longer,
+}
+
+impl GuidelineVerdict {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            GuidelineVerdict::Within => "within",
+            GuidelineVerdict::Held => "held",
+            GuidelineVerdict::Longer => "longer",
+        }
+    }
+}
+
+/// One line of [`ActionPolicy::guideline_findings`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GuidelineFinding {
+    /// the action, the pattern, or `default`
+    pub entry: String,
+    pub requirement: Requirement,
+    pub limit: ReauthLimit,
+    pub verdict: GuidelineVerdict,
 }
 
 /// `15m` · `1h` · `30s` · `2d` · `8h30m` → a duration (fndn_prim::value::Duration).
@@ -177,11 +294,13 @@ impl ActionPolicy {
     /// Does the assurance meet the action's requirement at `now`?
     pub fn check(&self, action: &str, a: &Assurance, now: OffsetDateTime) -> Decision {
         let (req, _) = self.requirement_for(action);
-        let step = |short_by| Decision::StepUp(StepUp { action: action.to_string(), required: req, have: a.level, short_by });
+        // the answer names the age that holds (a binding limit of the guideline included)
+        let asked = Requirement { min: req.min, max_age: req.effective_max_age() };
+        let step = |short_by| Decision::StepUp(StepUp { action: action.to_string(), required: asked, have: a.level, short_by });
         if a.level < req.min {
             return step(ShortBy::Level);
         }
-        if let Some(max) = req.max_age {
+        if let Some(max) = req.effective_max_age() {
             let Some(at) = a.auth_time else { return step(ShortBy::UnknownAuthTime) };
             let age = now - at;
             if age.is_negative() || age.unsigned_abs() > max {
@@ -189,6 +308,15 @@ impl ActionPolicy {
             }
         }
         Decision::Allow
+    }
+
+    /// Every entry and the default against the guideline's overall
+    /// reauthentication limit of its level (SP 800-63B-4).
+    pub fn guideline_findings(&self) -> Vec<GuidelineFinding> {
+        let line = |entry: &str, r: &Requirement| GuidelineFinding { entry: entry.to_string(), requirement: *r, limit: ReauthLimit::of(r.min), verdict: r.guideline_verdict() };
+        let mut out: Vec<GuidelineFinding> = self.actions.iter().map(|(k, r)| line(k, r)).collect();
+        out.push(line("default", &self.default));
+        out
     }
 
     /// An estate's policy over this one: every entry may only raise —
@@ -221,6 +349,64 @@ mod tests {
 
     fn at(level: AssuranceLevel, mins_ago: Option<i64>, now: OffsetDateTime) -> Assurance {
         Assurance { level, methods: vec![], auth_time: mins_ago.map(|m| now - time::Duration::minutes(m)), raw: RawAssurance::default() }
+    }
+
+    // SP 800-63B-4 §2.1.3, §2.2.3, §2.3.3: the limits as the final text states them
+    #[test]
+    fn the_guidelines_reauthentication_limits_per_level() {
+        use AssuranceLevel::*;
+        let h = |n: u64| Duration::from_secs(n * 3600);
+        let (l1, l2, l3) = (ReauthLimit::of(Aal1), ReauthLimit::of(Aal2), ReauthLimit::of(Aal3));
+        assert_eq!((l1.overall, l1.overall_binding, l1.inactivity, l1.section), (h(720), Binding::Should, None, "2.1.3"));
+        assert_eq!((l2.overall, l2.overall_binding, l2.inactivity, l2.section), (h(24), Binding::Should, Some(h(1)), "2.2.3"));
+        assert_eq!((l3.overall, l3.overall_binding, l3.inactivity, l3.section), (h(12), Binding::Shall, Some(Duration::from_secs(900)), "2.3.3"));
+        assert_eq!(ReauthLimit::all().map(|l| l.level), [Aal1, Aal2, Aal3]);
+    }
+
+    // the built-in table: no AAL3 entry beyond the binding 12 hours, each AAL3 age within the 15 minutes … 1 hour AO chose
+    #[test]
+    fn the_built_in_requirements_stand_within_the_binding_limit() {
+        let p = ActionPolicy::default();
+        let f = p.guideline_findings();
+        assert_eq!(f.len(), p.actions.len() + 1);
+        for l in &f {
+            if l.requirement.min == AssuranceLevel::Aal3 {
+                assert_eq!(l.verdict, GuidelineVerdict::Within, "{}", l.entry);
+                assert_eq!(l.requirement.effective_max_age(), l.requirement.max_age, "{}", l.entry);
+            }
+            assert_ne!(l.verdict, GuidelineVerdict::Held, "{}: a built-in entry needs no cut", l.entry);
+        }
+        // the entries without an age stand on a recommendation only: reported
+        let longer: Vec<&str> = f.iter().filter(|l| l.verdict == GuidelineVerdict::Longer).map(|l| l.entry.as_str()).collect();
+        assert_eq!(longer, ["proj.read", "default"]);
+    }
+
+    // an estate's AAL3 requirement without an age, or with a longer one: 12 hours hold
+    #[test]
+    fn an_aal3_requirement_never_outlives_twelve_hours() {
+        let now = OffsetDateTime::now_utc();
+        let h12 = Duration::from_secs(12 * 3600);
+        let mut p = ActionPolicy::default();
+        p.actions.insert("lab.vault.open".into(), Requirement::min(AssuranceLevel::Aal3));
+        p.actions.insert("lab.vault.list".into(), Requirement { min: AssuranceLevel::Aal3, max_age: Some(Duration::from_secs(48 * 3600)) });
+        p.actions.insert("lab.note.write".into(), Requirement::min(AssuranceLevel::Aal2));
+        for a in ["lab.vault.open", "lab.vault.list"] {
+            assert_eq!(p.requirement_for(a).0.effective_max_age(), Some(h12));
+            assert_eq!(p.requirement_for(a).0.guideline_verdict(), GuidelineVerdict::Held);
+            assert_eq!(p.check(a, &at(AssuranceLevel::Aal3, Some(11 * 60), now), now), Decision::Allow, "{a}: 11 hours");
+            let Decision::StepUp(s) = p.check(a, &at(AssuranceLevel::Aal3, Some(12 * 60 + 1), now), now) else { panic!("{a}: 12 h 1 min must ask again") };
+            assert_eq!((s.short_by, s.required.max_age), (ShortBy::Age, Some(h12)));
+            assert!(s.www_authenticate().contains("max_age=43200"), "{}", s.www_authenticate());
+            let Decision::StepUp(s) = p.check(a, &at(AssuranceLevel::Aal3, None, now), now) else { panic!("{a}: an unknown time fails the limit") };
+            assert_eq!(s.short_by, ShortBy::UnknownAuthTime);
+        }
+        // a recommended limit cuts nothing: an AAL2 requirement without an age stays without one
+        assert_eq!(p.requirement_for("lab.note.write").0.effective_max_age(), None);
+        assert_eq!(p.requirement_for("lab.note.write").0.guideline_verdict(), GuidelineVerdict::Longer);
+        assert_eq!(p.check("lab.note.write", &at(AssuranceLevel::Aal2, Some(72 * 60), now), now), Decision::Allow);
+        assert_eq!(p.check("lab.note.write", &at(AssuranceLevel::Aal2, None, now), now), Decision::Allow);
+        // a shorter own age wins over the limit
+        assert_eq!(p.requirement_for("prot.keys.rotate").0.effective_max_age(), Some(Duration::from_secs(300)));
     }
 
     #[test]

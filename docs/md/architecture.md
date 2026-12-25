@@ -26,7 +26,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | `idpr-oidc` | idpr-core, jsonwebtoken; feature `http` (default): reqwest (rustls on fndn-tls), tokio | `rules` (no transport: `check_with_key`, `check_id_token`, `find_key`, `pkce_challenge` — what op/usrm's usrl-lib links, without `http`), `discover`, `JwksCache` + `HttpJwks`, `TokenValidator`, `OidcAuthenticator` (with a `GroupSource`), `OidcClient` (the code login with PKCE, the device grant with PKCE), `verify_id_token`, `OidcDriver` |
 | `idpr-entra` | idpr-core, idpr-oidc, reqwest | `Graph` (the app's client-credentials token, `getMemberGroups`, `getByIds`) as the `GroupSource` of Entra tokens |
 | `idpr-saml` | idpr-core, bergshamra (aws-lc, no legacy algorithms), uppsala, flate2 | `SpConfig` (AuthnRequest, `consume`, metadata), `read_idp_metadata`, `SamlIdentity`, `consume_once` |
-| `idpr-mgmt` | idpr-core, reqwest, sha2 | `Manager` with `keycloak::Keycloak` and `zitadel::Zitadel`, `diff`, `apply`, `terraform::render`, `audit` |
+| `idpr-mgmt` | idpr-core, reqwest, sha2 | `Manager` with `keycloak::Keycloak`, `zitadel::Zitadel` and `idra::Idra`, `diff`, `apply`, `terraform::render`, `audit` |
 | `idpr-axum` | idpr-core, idpr-tower, axum | `Idpr` (the state), `Principal`, `RequireAssurance<A>`, `action!`, `ClientCertificate` |
 | `idpr-tower` | idpr-core, http, tower-layer, tower-service | `IdprLayer` (any http service not on axum: hyper, tonic, tower-http stacks — the caller as `Authenticated` in the request's extensions, else 401 with `WWW-Authenticate`, 503 when the provider is out of reach; `optional()` lets the anonymous through, never the refused), `presented` (the one reading of a request's credential, used by idpr-axum too) |
 | `idpr-user` | idpr-core, usrl-lib | `AoSessionResolver`, `UserLinkStore`, `estate_provider` (Keycloak, the presets, plain OIDC) |
@@ -91,7 +91,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | idpr's estate configuration | `$AO_HOME/config/idpr/idpr.yaml` (`AO_IDPR_CONFIG`) | the operator |
 | a person's provider tokens (access, ID, refresh) and their DPoP key | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login`, the renewal of `--cached true` |
 | the management audit | `$AO_DATA/idpr/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
-| the revocations of the token path | `$AO_DATA/idpr/revoked.jsonl` (0600) | op/usrm's back-channel logout, `aoex idpr revoke session` |
+| the revocations of the token path | `$AO_DATA/idpr/revoked.jsonl` (0600) | the estate's back-channel logout route (op/usrl), `aoex idpr revoke session` |
 | the SAML replay guard | `$AO_DATA/idpr/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idpr-oidc |
 | AO sessions | op/usrm (`session.key`, session records) | op/usrm |

@@ -17,6 +17,7 @@ use idpr_core::manifest::{Drift, Manifest};
 use idpr_core::profile;
 use idpr_core::IdpKind;
 use idpr_mgmt::keycloak::{Credentials, Keycloak};
+use idpr_mgmt::idra::Idra;
 use idpr_mgmt::zitadel::Zitadel;
 use idpr_mgmt::Manager;
 use serde_json::json;
@@ -174,7 +175,17 @@ fn manager(e: &Estate, kind: IdpKind) -> Result<(Box<dyn Manager>, String), Fail
             let secrets = fndn_prim::place::Roots::now().data_named().map(|d| PathBuf::from(d).join(idpr_core::FAMILY).join("secrets"));
             Ok((Box::new(Zitadel { http, base_url: base.clone(), token, org_id: m.org_id.clone(), secrets_dir: secrets }), base))
         }
-        k => Err(Fail(2, format!("{}1001E diff and apply for {} are not built (Keycloak and ZITADEL are; the {} manifest is rendered for the provider's team)", idpr_core::FAMILY.to_uppercase(), k.as_str(), k.as_str()))),
+        IdpKind::Idra => {
+            // idra's API lives at its issuer (`https://sso.example/auth/v1`)
+            let base = m.url.clone().unwrap_or_else(|| e.provider.issuer.clone()).trim_end_matches('/').to_string();
+            let key = read_ref(&m.token_file, &m.token_env, "token")?.ok_or_else(|| Fail(1, "manage: an idra management account needs a token_file (or token_env): an API key of idra as `<name>$<secret>`, limited to the access groups Clients, Roles and Groups (read, create, update)".into()))?;
+            if !key.contains('$') {
+                return Err(Fail(1, "manage: the idra API key is `<name>$<secret>` (the key's name, a dollar sign, its secret) — the file holds something else".into()));
+            }
+            let secrets = fndn_prim::place::Roots::now().data_named().map(|d| PathBuf::from(d).join(idpr_core::FAMILY).join("secrets"));
+            Ok((Box::new(Idra { http, base_url: base.clone(), api_key: key, secrets_dir: secrets }), base))
+        }
+        k => Err(Fail(2, format!("{}1001E diff and apply for {} are not built (Keycloak, ZITADEL and idra are; the {} manifest is rendered for the provider's team)", idpr_core::FAMILY.to_uppercase(), k.as_str(), k.as_str()))),
     }
 }
 

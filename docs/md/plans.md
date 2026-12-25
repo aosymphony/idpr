@@ -15,12 +15,14 @@ topic: plans
 
 | part | why not built |
 |---|---|
-| the recorded run of the token-hardening parts at Keycloak (the refresh, the revocation at logout, PAR, a DPoP-bound login) | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-tokens.yaml`), not yet recorded; the introspection, `private_key_jwt`, mutual TLS and the token exchange are proven against stand-ins only (they need Keycloak clients configured for them) |
+| the recorded run of the token-hardening parts at Keycloak (the refresh, the revocation at logout, PAR, a DPoP-bound login) | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-tokens.yaml`), not yet recorded there |
+| the recorded run of `private_key_jwt` and the token exchange at Keycloak | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-clients.yaml`: the client and the service made in the realm by the fixture), not yet recorded there |
+| the recorded run of encrypted assertions and signed AuthnRequests at Keycloak | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-saml-encrypted.yaml`: Keycloak encrypts with AES-256-GCM and RSA-OAEP and refuses an unsigned request), not yet recorded there |
+| the recorded run of the introspection of opaque tokens | Keycloak issues no opaque access tokens: the run belongs to a provider that does (ZITADEL); proven against the stand-in only |
+| the recorded run of certificate-bound tokens (mutual TLS) | needs a provider container that speaks TLS and asks for the client certificate; the live Keycloak fixture runs on plain http; proven against the stand-in only |
 | a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
-| diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
-| diff and apply for idra | needs idra's management API (Rauthy's API keys over AO's footprint) |
-| the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |
-| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached true`); op/usrm turning it into an AO session is proposal P6 |
+| diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode: YAML, or Terraform for the azuread provider); a Graph application-management permission is a bank's decision |
+| the recorded run of diff and apply at idra | prepared for the gate's live tier (`specs/test/cli/wf/live-idra-manifest.yaml`), not yet recorded there; proven against a stand-in of idra's API shapes |
 | the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/usrm's link writes (P2) |
 
 ## Proposals for op/usrm
@@ -30,5 +32,5 @@ topic: plans
 - **P3** — op/usrm checks its tokens through `idpr_oidc::rules` (one implementation); it still passes a wider asymmetric allowlist than idpr's default (RS256, PS256, ES256, EdDSA) and fetches the keys with its own blocking client and cache, not `JwksCache`.
 - **P4** — taken by op/usrm: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the guip daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
-- **P7** — op/usrm's back-channel logout handler records what it verified in idpr's revocation list (`idpr_core::RevocationList::record`, no transport needed), so the provider's logout ends the person's tokens at every AO service and not only the AO sessions; until then `aoex idpr revoke session --logout-token-file` records it.
-- **P6** — op/usrm admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex usrm login` where no browser runs.
+- **P7** — done: the estate's back-channel logout route (op/usrl's account plane) records what it verified in idpr's revocation list (`$AO_DATA/idpr/revoked.jsonl`, the same shape and lock; `logout-backchannel-recorded` in the login audit), so the provider's logout ends the person's tokens at every AO service and not only the AO sessions; `aoex idpr revoke session --logout-token-file` stays for a logout that reached no AO route.
+- **P6** — done: a provider login made on another device is an AO session — `aoex usrm login --provider <name> --device-code true` works through any OpenID Connect provider that names its command-line client (`cli_client_id`; op/usrl), with the same checks as a browser login; `aoex idpr login` still keeps only the provider's token.

@@ -44,7 +44,7 @@ pub use error::{IdprError, Result};
 pub use link::{LinkOutcome, LinkStore, MemoryLinkStore};
 pub use mapping::{ClaimPathMapper, MappingProfile};
 pub use model::{AoPrincipal, AoUserId, Assurance, AssuranceLevel, AuthMethod, ExternalSubject, MappedIdentity, PrincipalKind, RawAssurance, RawIdentity, SessionRef, SessionSource, TenantId};
-pub use policy::{ActionPolicy, Decision, Requirement, StepUp};
+pub use policy::{ActionPolicy, Binding, Decision, GuidelineFinding, GuidelineVerdict, ReauthLimit, Requirement, StepUp};
 pub use revocation::{Revocation, RevocationList};
 pub use traits::{AssuranceMapper, ChainResolver, ClaimMapper, IdpDriver, IdpKind, IdpManager, Presented, PrincipalResolver};
 pub use traits::x5t_s256;

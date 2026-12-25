@@ -2,19 +2,20 @@
 # Run it with: scripts/aoex.sh idpr example render-manifest-every-kind
 #
 # AO'S FOOTPRINT IN EVERY KIND OF PROVIDER, rendered for the provider's team —
-# nothing is changed in a provider: the Keycloak and ZITADEL manifests as YAML
-# and as Terraform (the keycloak/keycloak and zitadel/zitadel providers), the
-# Entra ID app registration, idra's clients, a generic provider's clients, the
-# SAML service provider's entry. The command line's client (`--cli-client`)
-# takes the device grant and a loopback redirect. Entra ID has no Terraform
-# rendering (exit 2, a Later item) and nothing is written then.
+# nothing is changed in a provider: the Keycloak, ZITADEL and Entra ID manifests
+# as YAML and as Terraform (the keycloak/keycloak, zitadel/zitadel and
+# hashicorp/azuread providers), idra's clients, a generic provider's clients,
+# the SAML service provider's entry. The command line's client (`--cli-client`)
+# takes the device grant and a loopback redirect. idra has no Terraform
+# rendering of its own (exit 2: `apply manifest` works over its API) and
+# nothing is written then.
 
 name: render-manifest-every-kind
 kind: atomic
 group: execute
 card: render manifest
 description: |-
-  The manifest of every provider kind (keycloak, zitadel, entra, idra, generic-oidc, saml), Terraform for Keycloak and ZITADEL; Entra's Terraform not rendered (exit 2, nothing written).
+  The manifest of every provider kind (keycloak, zitadel, entra, idra, generic-oidc, saml), Terraform for Keycloak, ZITADEL and Entra ID; idra's Terraform not rendered (exit 2, nothing written).
 runner: shell
 variables:
   PROFILE: 'zitadel'                   # --profile: the driver profile
@@ -45,8 +46,13 @@ tasks:
   command: >-
     aoex idpr render manifest --profile "${PROFILE}" --realm "${REALM}" --cli-client "${CLI_CLIENT}" --format terraform --out "${OUT_FILE}"
     && aoex util check text --file "${OUT_FILE}" --contains 'required_providers' && grep -c '^resource ' "${OUT_FILE}"
-- name: entra-has-no-terraform
+- name: entra-as-terraform
   depends_on: [terraform]
   command: >-
-    rc=0; aoex idpr render manifest --profile entra --format terraform --out "${WORK}/never.tf" 2> "${WORK}/entra.err" || rc=$?; aoex util show file --file "${WORK}/entra.err";
+    aoex idpr render manifest --profile entra --realm "${REALM}" --cli-client "${CLI_CLIENT}" --format terraform --out "${WORK}/entra.tf"
+    && aoex util check text --file "${WORK}/entra.tf" --contains 'hashicorp/azuread' && grep -c '^resource "azuread_application" ' "${WORK}/entra.tf"
+- name: idra-has-no-terraform
+  depends_on: [entra-as-terraform]
+  command: >-
+    rc=0; aoex idpr render manifest --profile idra --format terraform --out "${WORK}/never.tf" 2> "${WORK}/idra.err" || rc=$?; aoex util show file --file "${WORK}/idra.err";
     aoex util check value --value "$rc" --eq 2 && aoex util check file --file "${WORK}/never.tf" --exists false

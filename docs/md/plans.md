@@ -23,7 +23,6 @@ topic: plans
 | a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode: YAML, or Terraform for the azuread provider); a Graph application-management permission is a bank's decision |
 | the recorded run of diff and apply at idra | prepared for the gate's live tier (`specs/test/cli/wf/live-idra-manifest.yaml`), not yet recorded there; proven against a stand-in of idra's API shapes |
-| an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached true`); op/usrm turning it into an AO session is proposal P6 |
 | the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/usrm's link writes (P2) |
 
 ## Proposals for op/usrm
@@ -34,4 +33,4 @@ topic: plans
 - **P4** — taken by op/usrm: its step-up redirect start passes `acr_values` and `max_age`, and refuses a login that comes back short of them (once, audited); the GUI's restart of a login is P5.
 - **P5** — the fgui daemon answers RFC 9470 step-up challenges from a service by restarting the login with the challenge's parameters.
 - **P7** — done: the estate's back-channel logout route (op/usrl's account plane) records what it verified in idpr's revocation list (`$AO_DATA/idpr/revoked.jsonl`, the same shape and lock; `logout-backchannel-recorded` in the login audit), so the provider's logout ends the person's tokens at every AO service and not only the AO sessions; `aoex idpr revoke session --logout-token-file` stays for a logout that reached no AO route.
-- **P6** — op/usrm admits a verified provider login handed by idpr (the device grant's or the loopback code's ID token) as an AO session, so `aoex idpr login device` can stand for `aoex usrm login` where no browser runs.
+- **P6** — done: a provider login made on another device is an AO session — `aoex usrm login --provider <name> --device-code true` works through any OpenID Connect provider that names its command-line client (`cli_client_id`; op/usrl), with the same checks as a browser login; `aoex idpr login` still keeps only the provider's token.

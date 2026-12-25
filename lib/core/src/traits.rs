@@ -139,12 +139,56 @@ pub trait IdpManager: Send + Sync {
     async fn apply(&self, m: &Manifest) -> Result<ApplyReport>;
 }
 
+/// How a request presented its credential: the scheme (`Bearer`, `DPoP`),
+/// the token, the DPoP proof (RFC 9449), the request it proves, the TLS
+/// client certificate's SHA-256 (RFC 8705), when there is one.
+#[derive(Debug, Clone, Default)]
+pub struct Presented {
+    /// `bearer` or `dpop` (compared without case)
+    pub scheme: String,
+    pub token: String,
+    /// the `DPoP` header's proof
+    pub dpop_proof: Option<String>,
+    /// the request's method
+    pub method: String,
+    /// the request's address as the client called it
+    pub url: String,
+    /// the TLS client certificate's SHA-256, base64url (`x5t#S256`)
+    pub client_cert_sha256: Option<String>,
+}
+
+impl Presented {
+    /// A plain bearer token.
+    pub fn bearer(token: &str) -> Self {
+        Presented { scheme: "bearer".into(), token: token.to_string(), ..Default::default() }
+    }
+
+    pub fn is_bearer(&self) -> bool {
+        self.scheme.eq_ignore_ascii_case("bearer")
+    }
+
+    pub fn is_dpop(&self) -> bool {
+        self.scheme.eq_ignore_ascii_case("dpop")
+    }
+}
+
 /// A bearer value → the principal (an AO session, a provider's token).
 /// [`crate::IdprError::NoCredential`] means "not mine": a chain tries the
 /// next resolver.
 #[async_trait]
 pub trait PrincipalResolver: Send + Sync {
     async fn resolve(&self, bearer: &str) -> Result<AoPrincipal>;
+
+    /// A request's credential with what proves it (DPoP, a client
+    /// certificate) → the principal. By default a bearer token goes to
+    /// [`Self::resolve`]; any other scheme is "not mine".
+    async fn resolve_presented(&self, p: &Presented) -> Result<AoPrincipal> {
+        if p.is_bearer() {
+            self.resolve(&p.token).await
+        } else {
+            Err(crate::IdprError::NoCredential)
+        }
+    }
 }
 
 /// The resolvers in order: the first that takes the value answers.
@@ -155,6 +199,16 @@ impl PrincipalResolver for ChainResolver {
     async fn resolve(&self, bearer: &str) -> Result<AoPrincipal> {
         for r in &self.0 {
             match r.resolve(bearer).await {
+                Err(crate::IdprError::NoCredential) => continue,
+                other => return other,
+            }
+        }
+        Err(crate::IdprError::NoCredential)
+    }
+
+    async fn resolve_presented(&self, p: &Presented) -> Result<AoPrincipal> {
+        for r in &self.0 {
+            match r.resolve_presented(p).await {
                 Err(crate::IdprError::NoCredential) => continue,
                 other => return other,
             }

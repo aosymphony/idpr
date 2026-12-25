@@ -7,7 +7,7 @@ use idpr_core::assurance::AssurancePolicy;
 use idpr_core::profile::Profile;
 use idpr_core::traits::{Audience, Capabilities, LoginCallback, LoginRequirements, Redirect};
 use idpr_core::{
-    AoPrincipal, AssuranceMapper, ClaimMapper, ClaimPathMapper, ExternalSubject, IdprError, IdpDriver, IdpKind, LinkStore, MappingProfile, PrincipalKind, PrincipalResolver, RawIdentity, Result, SessionRef, SessionSource,
+    AoPrincipal, AssuranceMapper, ClaimMapper, ClaimPathMapper, ExternalSubject, IdprError, IdpDriver, IdpKind, LinkStore, MappingProfile, Presented, PrincipalKind, PrincipalResolver, RawIdentity, Result, SessionRef, SessionSource,
     TableAssuranceMapper, TenantId,
 };
 use serde_json::Value;
@@ -102,6 +102,8 @@ pub struct OidcAuthenticator {
     /// opaque access tokens (no JWT) checked at the provider (RFC 7662);
     /// none: an opaque token is "not mine" (a chain tries the next resolver)
     pub introspection: Option<Arc<crate::Introspector>>,
+    /// the DPoP proofs' check (RFC 9449) for tokens bound to a key
+    pub dpop: Arc<crate::DpopVerifier>,
 }
 
 /// Where the groups come from when the token carries only a pointer to them.
@@ -115,7 +117,7 @@ pub trait GroupSource: Send + Sync {
 impl OidcAuthenticator {
     /// From a profile (its mapping for this client, its assurance table).
     pub fn from_profile(validator: Arc<TokenValidator>, profile: &Profile, client_id: &str, links: Arc<dyn LinkStore>, provider: Option<String>) -> Self {
-        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None, introspection: None }
+        OidcAuthenticator { validator, mapping: profile.mapping.for_client(client_id), assurance: profile.assurance.clone(), links, tenant: TenantId::default(), provider, groups: None, introspection: None, dpop: Arc::new(crate::DpopVerifier::default()) }
     }
 
     /// A token → the principal: a JWT by the token rules and the access
@@ -173,10 +175,29 @@ impl OidcAuthenticator {
 #[async_trait]
 impl PrincipalResolver for OidcAuthenticator {
     async fn resolve(&self, bearer: &str) -> Result<AoPrincipal> {
-        // not a JWT and no introspection: not this resolver's
-        if bearer.matches('.').count() != 2 && self.introspection.is_none() {
+        self.resolve_presented(&Presented::bearer(bearer)).await
+    }
+
+    /// THE BINDINGS: a token bound to a key (`cnf.jkt`, RFC 9449) only with
+    /// the DPoP scheme and a valid proof of that key for this request; a
+    /// token presented with the DPoP scheme must be bound.
+    async fn resolve_presented(&self, p: &Presented) -> Result<AoPrincipal> {
+        if !p.is_bearer() && !p.is_dpop() {
             return Err(IdprError::NoCredential);
         }
-        self.principal(bearer).await
+        // not a JWT and no introspection: not this resolver's
+        if p.token.matches('.').count() != 2 && self.introspection.is_none() {
+            return Err(IdprError::NoCredential);
+        }
+        let raw = self.raw(&p.token).await?;
+        let bound = crate::dpop::bound_jkt(&raw.claims).is_some();
+        if p.is_dpop() {
+            let proof = p.dpop_proof.as_deref().ok_or_else(|| IdprError::DpopProof("the DPoP scheme without a DPoP header".into()))?;
+            let jkt = self.dpop.verify(proof, &crate::ProofRequest { method: &p.method, url: &p.url, access_token: Some(&p.token), nonce: None })?;
+            crate::dpop::check_binding(&raw.claims, &jkt)?;
+        } else if bound {
+            return Err(IdprError::DpopProof("cnf.jkt: a DPoP-bound token presented as a bearer token (RFC 9449 §7.1)".into()));
+        }
+        self.principal_of(&raw).await
     }
 }

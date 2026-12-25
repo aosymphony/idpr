@@ -41,6 +41,10 @@ pub enum IdprError {
     /// name exists.
     #[error("identity link: {0}")]
     Link(String),
+    /// A DPoP proof (RFC 9449) is missing, malformed, for another request,
+    /// replayed, or for another key than the token is bound to.
+    #[error("DPoP proof refused: {0}")]
+    DpopProof(String),
     /// The configuration is wrong.
     #[error("configuration: {0}")]
     Config(String),

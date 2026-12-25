@@ -37,8 +37,9 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 2. `login device`: the device authorization with a PKCE challenge (Keycloak asks it), the code and the address printed, the poll at the provider's interval (+5 s on `slow_down`), the same principal.
 3. A login asking a level it does not get is refused (never a second attempt); the tokens are kept for the person (0600) for `--cached true`, the refresh token and the client with them.
 4. `--cached true` with an ended access token: the refresh grant with the kept refresh token at the same client; the provider's rotated refresh token replaces the old one; the renewal is said on standard error.
-5. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
-6. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
+5. With `cli.dpop: true` every token request carries a DPoP proof of an ephemeral P-256 key (a provider asking `use_dpop_nonce` is answered once with its nonce); a provider answering a bearer token is refused; the key is kept with the tokens and proves the renewal.
+6. `logout`: the refresh token, then the access token, revoked at the provider's `revocation_endpoint` (RFC 7009, the client's own authentication); a provider without one, or out of reach, is said — the file is dropped either way.
+7. `login saml`: the AuthnRequest (HTTP-Redirect, `RequestedAuthnContext` minimum with the level's classes), the POST on the loopback consumer, `consume` (below), the replay guard.
 
 ## A SAML response
 
@@ -57,7 +58,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 ## A request through an AO service
 
 1. The handler takes `Principal` or `RequireAssurance<A>`; the router's state is an `Idpr` (a resolver and the per-action requirements).
-2. The extractor reads `Authorization: Bearer`; none → 401 `Bearer realm="ao"`.
+2. The extractor reads `Authorization: Bearer`, or `Authorization: DPoP` with exactly one `DPoP` header (RFC 9449), and the request a proof must name (the method; the service's public address `Idpr::with_public_url` with the path, else the `Host` header's with https); none → 401 `Bearer realm="ao"` and `DPoP algs="…"`.
 3. A `ChainResolver` tries each resolver: an AO session (`<payload>.<signature>`) goes to `AoSessionResolver`, a JWT (three parts) to `OidcAuthenticator`; "not mine" passes to the next. With introspection on, `OidcAuthenticator` also takes an opaque token: it stands last in the chain, after the AO session.
 4. `TokenValidator` checks the token:
    - the header's `alg` on the allowlist by its exact name (RS256, PS256, ES256, EdDSA; HMAC cannot be configured), before any key is fetched;
@@ -71,10 +72,11 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
    - an unknown `kid` refreshes once, and only when the last fetch is 30 s or older — a storm of made-up key ids costs nothing;
    - a fetch at a time (concurrent tokens wait for the one in flight);
    - when the provider is down, the stale keys keep serving.
-6. `ClaimPathMapper` maps the claims by the profile (name, e-mail, groups with the prefix cut and the filter, the provider's roles).
-7. `TableAssuranceMapper` assesses: `acr` through the estate's table; `amr` (RFC 8176) to methods and their own level; both → the lower; `acr` alone at AAL3 → AAL2 unless the estate drops the phishing-resistance rule; neither → AAL1.
-8. `LinkStore` resolves (issuer, sub) → the AO account: linked, or the account a first login binds.
-9. `RequireAssurance` checks the action's requirement; short → 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", …, acr_values="urn:ao:acr:aalN", max_age=S` and a JSON body naming why (`level`, `age`, `unknown-auth-time`).
+6. The binding (`OidcAuthenticator::resolve_presented`): a token with `cnf.jkt` passes only with the DPoP scheme and a proof that `DpopVerifier` takes — `typ` `dpop+jwt`, an asymmetric algorithm on the allowlist, the public key in the header (a private part refuses it) verifying the signature, `jti`, `htm` the method, `htu` the address (no query, no fragment, scheme and host without case), `iat` within 5 minutes back and 60 s ahead, `ath` the token's SHA-256, a first use of `jti` for that key (the replay guard) — and its key's thumbprint (RFC 7638) is `cnf.jkt`; a bound token as a bearer token is refused; a token that is not bound is refused with the DPoP scheme. A refused proof answers 401 `DPoP error="invalid_dpop_proof"`.
+7. `ClaimPathMapper` maps the claims by the profile (name, e-mail, groups with the prefix cut and the filter, the provider's roles).
+8. `TableAssuranceMapper` assesses: `acr` through the estate's table; `amr` (RFC 8176) to methods and their own level; both → the lower; `acr` alone at AAL3 → AAL2 unless the estate drops the phishing-resistance rule; neither → AAL1.
+9. `LinkStore` resolves (issuer, sub) → the AO account: linked, or the account a first login binds.
+10. `RequireAssurance` checks the action's requirement; short → 401 with `WWW-Authenticate: Bearer error="insufficient_user_authentication", …, acr_values="urn:ao:acr:aalN", max_age=S` and a JSON body naming why (`level`, `age`, `unknown-auth-time`).
 
 ## Where the state lives
 
@@ -83,7 +85,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 | the identity link table | op/usrm's account store `$AO_DATA/ao/users.toml`, table `external` (account → provider + subject) | op/usrm, at the first login and at a directory sync; idpr reads it (`UserLinkStore`) |
 | the provider (issuer, client, secrets) | op/usrm's identity file `$AO_HOME/config/identity.yaml` | the operator, `aoex usrm` |
 | idpr's estate configuration | `$AO_HOME/config/idpr/idpr.yaml` (`AO_IDPR_CONFIG`) | the operator |
-| a person's provider tokens (access, ID, refresh) | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login`, the renewal of `--cached true` |
+| a person's provider tokens (access, ID, refresh) and their DPoP key | `$HOME/.ao/idpr/<provider>.json` (0600) | `aoex idpr login`, the renewal of `--cached true` |
 | the management audit | `$AO_DATA/idpr/audit.jsonl` (0600, chained) | `diff`, `apply manifest` |
 | the SAML replay guard | `$AO_DATA/idpr/saml-seen` | `login saml`, `check assertion` |
 | the provider's keys | memory of the process (`JwksCache`) | idpr-oidc |

@@ -9,10 +9,15 @@
 //! let app = Router::new().route(…).with_state(Idpr::new(resolver, policy));
 //! ```
 //!
-//! - [`Principal`]: the caller, from `Authorization: Bearer` through the
+//! - [`Principal`]: the caller, from `Authorization: Bearer` — or
+//!   `Authorization: DPoP` with its `DPoP` proof (RFC 9449) — through the
 //!   service's [`PrincipalResolver`] (an AO session, a provider's token —
 //!   a [`idpr_core::ChainResolver`] tries both). Missing or refused → 401
-//!   with `WWW-Authenticate: Bearer`; the provider unreachable → 503.
+//!   with `WWW-Authenticate: Bearer` (a refused proof: `DPoP
+//!   error="invalid_dpop_proof"`); the provider unreachable → 503. The
+//!   address a proof must name is the service's public address
+//!   ([`Idpr::with_public_url`]) with the request's path, else the `Host`
+//!   header's with https.
 //! - [`RequireAssurance<A>`]: the caller, when their assurance meets the
 //!   action's requirement ([`ActionPolicy`]); otherwise 401 with the step-up
 //!   answer of RFC 9470 (`error="insufficient_user_authentication"`,
@@ -33,7 +38,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::Json;
-use idpr_core::{ActionPolicy, AoPrincipal, Decision, IdprError, PrincipalResolver, StepUp};
+use idpr_core::{ActionPolicy, AoPrincipal, Decision, IdprError, Presented, PrincipalResolver, StepUp};
 use serde_json::json;
 
 /// What the extractors need: the resolver and the per-action requirements.
@@ -41,13 +46,26 @@ use serde_json::json;
 pub struct Idpr {
     pub resolver: Arc<dyn PrincipalResolver>,
     pub policy: Arc<ActionPolicy>,
+    /// the service's public address (`https://api.example`) — what a DPoP
+    /// proof's `htu` names, with the request's path; none: the `Host`
+    /// header's, with https
+    pub public_url: Option<String>,
 }
 
 impl Idpr {
     pub fn new(resolver: Arc<dyn PrincipalResolver>, policy: ActionPolicy) -> Self {
-        Idpr { resolver, policy: Arc::new(policy) }
+        Idpr { resolver, policy: Arc::new(policy), public_url: None }
+    }
+
+    /// The service's public address for the DPoP proofs' `htu`.
+    pub fn with_public_url(mut self, url: &str) -> Self {
+        self.public_url = Some(url.trim_end_matches('/').to_string());
+        self
     }
 }
+
+/// The DPoP algorithms the `WWW-Authenticate: DPoP` answer names.
+const DPOP_ALGS: &str = "ES256 PS256 EdDSA RS256";
 
 /// An AO action, named once in the code (`idpr_axum::action!`).
 pub trait Action: Send + Sync + 'static {
@@ -99,9 +117,18 @@ pub enum Rejection {
 impl IntoResponse for Rejection {
     fn into_response(self) -> Response {
         match self {
+            Rejection::Credential(IdprError::DpopProof(m)) => {
+                let desc = m.replace('"', "'");
+                let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "invalid_dpop_proof", "message": desc}))).into_response();
+                if let Ok(v) = HeaderValue::from_str(&format!("DPoP algs=\"{DPOP_ALGS}\", error=\"invalid_dpop_proof\", error_description=\"{}\"", idpr_core::error::header_text(&desc))) {
+                    r.headers_mut().insert(WWW_AUTHENTICATE, v);
+                }
+                r
+            }
             Rejection::Credential(IdprError::NoCredential) => {
                 let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "unauthorized", "message": IdprError::NoCredential.to_string()}))).into_response();
                 r.headers_mut().insert(WWW_AUTHENTICATE, HeaderValue::from_static("Bearer realm=\"ao\""));
+                r.headers_mut().append(WWW_AUTHENTICATE, HeaderValue::from_static("DPoP algs=\"ES256 PS256 EdDSA RS256\""));
                 r
             }
             Rejection::Credential(e) if e.is_credential() => {
@@ -132,15 +159,34 @@ impl IntoResponse for Rejection {
     }
 }
 
-/// The bearer value of the request.
-fn bearer(parts: &Parts) -> Result<&str, Rejection> {
+/// The request's credential: `Authorization: Bearer <token>` or
+/// `Authorization: DPoP <token>` with exactly one `DPoP` header, and the
+/// request a proof must name.
+fn presented(parts: &Parts, public_url: Option<&str>) -> Result<Presented, Rejection> {
     let v = parts.headers.get(AUTHORIZATION).ok_or(Rejection::Credential(IdprError::NoCredential))?;
     let v = v.to_str().map_err(|_| Rejection::Credential(IdprError::Malformed("the Authorization header is not text".into())))?;
     let (scheme, token) = v.split_once(' ').ok_or(Rejection::Credential(IdprError::NoCredential))?;
-    if !scheme.eq_ignore_ascii_case("bearer") || token.trim().is_empty() {
+    let token = token.trim();
+    if token.is_empty() || !(scheme.eq_ignore_ascii_case("bearer") || scheme.eq_ignore_ascii_case("dpop")) {
         return Err(Rejection::Credential(IdprError::NoCredential));
     }
-    Ok(token.trim())
+    let proofs: Vec<_> = parts.headers.get_all("dpop").iter().collect();
+    if proofs.len() > 1 {
+        return Err(Rejection::Credential(IdprError::DpopProof("more than one DPoP header".into())));
+    }
+    let dpop_proof = match proofs.first() {
+        Some(p) => Some(p.to_str().map_err(|_| Rejection::Credential(IdprError::DpopProof("the DPoP header is not text".into())))?.trim().to_string()),
+        None => None,
+    };
+    let path = parts.uri.path();
+    let url = match public_url {
+        Some(base) => format!("{base}{path}"),
+        None => {
+            let host = parts.headers.get(axum::http::header::HOST).and_then(|h| h.to_str().ok()).or(parts.uri.host()).unwrap_or("localhost");
+            format!("https://{host}{path}")
+        }
+    };
+    Ok(Presented { scheme: scheme.to_ascii_lowercase(), token: token.to_string(), dpop_proof, method: parts.method.as_str().to_string(), url, client_cert_sha256: None })
 }
 
 #[async_trait]
@@ -156,8 +202,8 @@ where
             return Ok(p.clone());
         }
         let idpr = Idpr::from_ref(state);
-        let token = bearer(parts)?;
-        let p = idpr.resolver.resolve(token).await.map_err(Rejection::Credential)?;
+        let cred = presented(parts, idpr.public_url.as_deref())?;
+        let p = idpr.resolver.resolve_presented(&cred).await.map_err(Rejection::Credential)?;
         let p = Principal(p);
         parts.extensions.insert(p.clone());
         Ok(p)

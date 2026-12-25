@@ -17,7 +17,9 @@
 //! `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory;
 //! `AO_IDPR_TOKEN_DIR` names another) — `--cached true` hands it to the reads;
 //! an ended one is renewed there with the kept refresh token.
-//! A token is never printed.
+//! With `cli.dpop: true` the token requests prove an ephemeral key (DPoP,
+//! RFC 9449): the provider binds the tokens to it; the key is kept with
+//! them (0600) for the renewal. A token or a key is never printed.
 
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
@@ -96,7 +98,11 @@ pub async fn cached_token(provider: &str) -> Result<String, Fail> {
     };
     let e = provider::estate(Some(provider))?;
     let disc = e.discovery().await?;
-    let client = e.cli_client(disc)?;
+    let mut client = e.cli_client(disc)?;
+    // a DPoP-bound refresh token is renewed with the key it is bound to
+    if let Some(k) = v.get("dpop_key").and_then(Value::as_str) {
+        client = client.with_dpop(std::sync::Arc::new(idpr_oidc::DpopKey::from_kept(k)?));
+    }
     if let Some(kept_client) = v.get("client").and_then(Value::as_str) {
         if kept_client != client.client_id {
             return Err(Fail(1, format!("the kept token of '{provider}' was issued to the client {kept_client}, the command line's client is now {} — log in again", client.client_id)));
@@ -108,7 +114,7 @@ pub async fn cached_token(provider: &str) -> Result<String, Fail> {
     if t2.refresh_token.is_none() {
         t2.refresh_token = Some(rt);
     }
-    keep_as(&e.provider.name, &e.provider.issuer, &client.client_id, &t2, &flow, v.get("obtained_at").and_then(Value::as_i64))?;
+    keep_as(&e.provider.name, &e.provider.issuer, &client, &t2, &flow, v.get("obtained_at").and_then(Value::as_i64))?;
     eprintln!("note: the kept token of '{provider}' had ended — renewed with its refresh token{}", if t.refresh_token.is_some() { " (the refresh token rotated)" } else { "" });
     Ok(t.access_token)
 }
@@ -194,18 +200,20 @@ async fn finish(e: &Estate, p: AoPrincipal, from: &'static str) -> Result<(AoPri
     Ok((p, link, from))
 }
 
-fn keep(e: &Estate, client_id: &str, tokens: &idpr_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
-    keep_as(&e.provider.name, &e.provider.issuer, client_id, tokens, flow, None)
+fn keep(e: &Estate, client: &idpr_oidc::OidcClient, tokens: &idpr_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
+    keep_as(&e.provider.name, &e.provider.issuer, client, tokens, flow, None)
 }
 
 /// Keep a login's tokens for the person (0600): the access token, the ID
 /// token, the refresh token (renewal, revocation at logout), the client.
-fn keep_as(provider: &str, issuer: &str, client_id: &str, tokens: &idpr_oidc::TokenSet, flow: &str, first: Option<i64>) -> Result<PathBuf, Fail> {
+fn keep_as(provider: &str, issuer: &str, client: &idpr_oidc::OidcClient, tokens: &idpr_oidc::TokenSet, flow: &str, first: Option<i64>) -> Result<PathBuf, Fail> {
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let body = json!({
-        "provider": provider, "issuer": issuer, "client": client_id, "flow": flow, "obtained_at": first.unwrap_or(now), "renewed_at": first.map(|_| now),
-        "expires_at": tokens.expires_in.map(|s| now + s as i64), "scope": tokens.scope,
+        "provider": provider, "issuer": issuer, "client": client.client_id, "flow": flow, "obtained_at": first.unwrap_or(now), "renewed_at": first.map(|_| now),
+        "expires_at": tokens.expires_in.map(|s| now + s as i64), "scope": tokens.scope, "token_type": tokens.token_type,
         "access_token": tokens.access_token, "id_token": tokens.id_token, "refresh_token": tokens.refresh_token,
+        // the DPoP key the tokens are bound to (RFC 9449): a secret like the tokens
+        "dpop_key": client.dpop.as_ref().map(|k| k.to_kept()), "dpop_jkt": client.dpop.as_ref().map(|k| k.jkt().to_string()),
     });
     let f = token_file(provider);
     write_private(&f, &format!("{}\n", serde_json::to_string_pretty(&body).unwrap_or_default()))?;
@@ -344,8 +352,8 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
     let tokens = rt.block_on(client.code_finish(&query, &start.pending))?;
     let (p, link, from) = rt.block_on(principal_of_tokens(&e, &disc, &client.client_id, &tokens, start.pending.get("nonce").map(String::as_str)))?;
     meets(&p, &req)?;
-    let f = keep(&e, &client.client_id, &tokens, "code")?;
-    show(&p, link, json!({"flow": "authorization code + PKCE", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some()}), o.json);
+    let f = keep(&e, &client, &tokens, "code")?;
+    show(&p, link, json!({"flow": "authorization code + PKCE", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some(), "dpop": client.dpop.as_ref().map(|k| k.jkt().to_string())}), o.json);
     Ok(())
 }
 
@@ -365,8 +373,8 @@ pub fn device(o: &LoginOpts) -> Result<(), Fail> {
     let tokens = rt.block_on(client.device_poll(&da2, |d| tokio::time::sleep(d)))?;
     let (p, link, from) = rt.block_on(principal_of_tokens(&e, &disc, &client.client_id, &tokens, None))?;
     meets(&p, &req)?;
-    let f = keep(&e, &client.client_id, &tokens, "device")?;
-    show(&p, link, json!({"flow": "device authorization (RFC 8628)", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some()}), o.json);
+    let f = keep(&e, &client, &tokens, "device")?;
+    show(&p, link, json!({"flow": "device authorization (RFC 8628)", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some(), "dpop": client.dpop.as_ref().map(|k| k.jkt().to_string())}), o.json);
     Ok(())
 }
 

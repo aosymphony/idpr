@@ -36,6 +36,7 @@ topic: configs
 | `cli.client_id` | the provider's login client | the command line's client (public: the device grant, a loopback redirect) |
 | `cli.redirect_uri` | the identity file's `cli_redirect_uri` (`http://127.0.0.1:8975/callback`) | where `login code` listens |
 | `cli.scopes` | `[openid, profile, email]` | the scopes of a login |
+| `cli.dpop` | `false` | DPoP (RFC 9449): the logins prove an ephemeral P-256 key, the provider binds the tokens to it; the key is kept with the tokens (0600) and proves the renewal |
 | `entra.graph_url` | `https://graph.microsoft.com` | Microsoft Graph |
 | `entra.authority` | `https://login.microsoftonline.com` | where the Graph token is asked |
 | `entra.group_overage` | `true` | resolve a token's group overage through Graph (the login client's secret, an app permission) |

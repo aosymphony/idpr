@@ -50,6 +50,9 @@ pub struct OidcClient {
     /// none: a public client (PKCE protects the code)
     pub client_secret: Option<String>,
     pub token_auth: TokenAuth,
+    /// DPoP (RFC 9449): the key the token requests prove — the provider
+    /// binds the tokens to it (none: bearer tokens)
+    pub dpop: Option<std::sync::Arc<crate::DpopKey>>,
 }
 
 impl std::fmt::Debug for OidcClient {
@@ -132,7 +135,13 @@ impl OidcClient {
         if client_id.trim().is_empty() {
             return Err(IdprError::Config("no client id".into()));
         }
-        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth })
+        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth, dpop: None })
+    }
+
+    /// The same client proving its token requests with a DPoP key.
+    pub fn with_dpop(mut self, key: std::sync::Arc<crate::DpopKey>) -> Self {
+        self.dpop = Some(key);
+        self
     }
 
     fn endpoint(&self, which: &str, v: &Option<String>) -> Result<String> {
@@ -326,17 +335,35 @@ impl OidcClient {
     async fn token_request(&self, form: &mut Vec<(String, String)>) -> Result<TokenSet> {
         let ep = self.endpoint("token_endpoint", &self.disc.token_endpoint)?;
         let rb = self.authed(self.http.post(&ep), form);
-        let r = rb.form(&*form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
-        let status = r.status();
-        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
-        if !status.is_success() {
-            return Err(provider_error(&v, status));
+        let form = form.clone();
+        let mut nonce: Option<String> = None;
+        // DPoP: a proof per request; a provider asking its nonce (use_dpop_nonce) is answered once
+        for attempt in 0..2 {
+            let mut req = rb.try_clone().ok_or_else(|| IdprError::Provider("the token request cannot be repeated".into()))?;
+            if let Some(k) = &self.dpop {
+                req = req.header("DPoP", k.proof("POST", &ep, None, nonce.as_deref())?);
+            }
+            let r = req.form(&form).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
+            let status = r.status();
+            let server_nonce = r.headers().get("dpop-nonce").and_then(|v| v.to_str().ok()).map(str::to_string);
+            let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
+            if !status.is_success() {
+                if attempt == 0 && self.dpop.is_some() && v.get("error").and_then(Value::as_str) == Some("use_dpop_nonce") && server_nonce.is_some() {
+                    nonce = server_nonce;
+                    continue;
+                }
+                return Err(provider_error(&v, status));
+            }
+            let t: TokenSet = serde_json::from_value(v).map_err(|e| IdprError::Provider(format!("{ep}: the tokens: {e}")))?;
+            if t.access_token.is_empty() {
+                return Err(IdprError::Provider("the token endpoint gave no access token".into()));
+            }
+            if self.dpop.is_some() && !t.token_type.as_deref().is_some_and(|tt| tt.eq_ignore_ascii_case("dpop")) {
+                return Err(IdprError::Provider(format!("DPoP was asked, the provider issued a {} token — refused (the provider does not bind tokens to the key)", t.token_type.as_deref().unwrap_or("bearer"))));
+            }
+            return Ok(t);
         }
-        let t: TokenSet = serde_json::from_value(v).map_err(|e| IdprError::Provider(format!("{ep}: the tokens: {e}")))?;
-        if t.access_token.is_empty() {
-            return Err(IdprError::Provider("the token endpoint gave no access token".into()));
-        }
-        Ok(t)
+        Err(IdprError::Provider("the provider asked its DPoP nonce twice".into()))
     }
 }
 

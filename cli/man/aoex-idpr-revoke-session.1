@@ -1,0 +1,49 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-revoke-session 1  "aoex-idpr-revoke-session " 
+.SH NAME
+aoex\-idpr\-revoke\-session \- Refuse the provider\*(Aqs tokens of a person or a session on the token path: every AO service refuses a token of that subject issued before now, or any token of that session, though its expiry has not come
+.SH SYNOPSIS
+\fBaoex\-idpr\-revoke\-session\fR [\fB\-\-logout\-token\-file\fR] [\fB\-\-sub\fR] [\fB\-\-sid\fR] [\fB\-\-provider\fR] [\fB\-\-keep\fR] [\fB\-\-reason\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Refuse the provider\*(Aqs tokens of a person or a session on the token path: every AO service refuses a token of that subject issued before now, or any token of that session, though its expiry has not come.
+.PP
+From the provider\*(Aqs back\-channel logout token (`\-\-logout\-token\-file`: verified — the provider\*(Aqs key, the client as audience, the logout event, a subject or a session, no nonce) or by hand (`\-\-sub`, `\-\-sid`). Kept in `$AO_DATA/idpr/revoked.jsonl` for `\-\-keep` (the longest life of the provider\*(Aqs tokens). `\-\-dry\-run true` shows the entry and records nothing.
+.SH OPTIONS
+.TP
+\fB\-\-logout\-token\-file\fR \fI<LOGOUT_TOKEN_FILE>\fR
+The provider\*(Aqs logout token (OpenID Connect Back\-Channel Logout; `\-`: standard input; empty = none: \-\-sub / \-\-sid)
+.TP
+\fB\-\-sub\fR \fI<SUB>\fR
+The provider\*(Aqs subject whose tokens issued before now are refused (empty = none)
+.TP
+\fB\-\-sid\fR \fI<SID>\fR
+The provider\*(Aqs session id whose tokens are refused (empty = none)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider (default: idpr\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-keep\fR \fI<KEEP>\fR [default: 24h]
+How long the revocation is kept: the longest life of the provider\*(Aqs tokens
+.TP
+\fB\-\-reason\fR \fI<REASON>\fR
+Why (kept with the entry; a logout token names its jti)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+Show the entry and record nothing
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

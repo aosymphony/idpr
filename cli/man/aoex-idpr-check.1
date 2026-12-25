@@ -14,7 +14,7 @@ Print help
 .SH SUBCOMMANDS
 .TP
 aoex\-idpr\-check\-token(1)
-Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
+Check a provider\*(Aqs access token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s, its kind (no ID token; `typ` `at+jwt` under `tokens.access_profile: rfc9068`) — an opaque token at the provider\*(Aqs introspection endpoint (RFC 7662, `tokens.introspection: true`)
 .TP
 aoex\-idpr\-check\-assurance(1)
 Check whether the caller\*(Aqs assurance meets an action\*(Aqs requirement; otherwise show the step\-up answer (RFC 9470)

@@ -1,0 +1,60 @@
+# AO workflow — scenario: live-entra
+#
+# THE RECORDED RUN against a REAL Microsoft Entra ID tenant — prepared, not
+# yet run: it needs a tenant and an app registration (GroupMember.Read.All,
+# an application permission, admin-consented) that AO does not have. SKIP (77)
+# until the estate's team provides them in the environment:
+#   ENTRA_TENANT_ID            the tenant's GUID
+#   ENTRA_CLIENT_ID            the app registration's client id
+#   ENTRA_CLIENT_SECRET_FILE   its secret (a file, 0600)
+#   ENTRA_TOKEN_FILE           an access token of a test person for the app
+#                              (the person in more than 200 groups: the token
+#                              carries the group overage, `_claim_names`)
+#   ENTRA_AUDIENCE             the token's audience (default: the client id)
+# The run: the v2 issuer and keys are discovered; `check token` takes the
+# token (the tenant's `tid` checked); `show principal` resolves the group
+# overage through Microsoft Graph (getMemberGroups) and, with
+# resolve_group_names, names the groups (getByIds); a token of another
+# audience is refused. The captures under WORK/record are the run's record
+# (the principal without the token).
+name: live-entra
+description: |-
+  Scenario (recorded run, needs a tenant): check token and show principal against a live Microsoft Entra ID tenant — the v2 issuer, tid, the group overage resolved through Microsoft Graph and the group names. SKIP (77) without the ENTRA_* environment.
+runner: shell
+variables:
+  WORK: ''   # the captures, the run's record. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single
+tasks:
+- name: the-tenant
+  command: >-
+    for v in ENTRA_TENANT_ID ENTRA_CLIENT_ID ENTRA_CLIENT_SECRET_FILE ENTRA_TOKEN_FILE; do
+    if [ -z "$(printenv "$v")" ]; then echo "SKIP: $v is not set — the live Entra ID run needs a tenant and an app registration"; exit 77; fi; done;
+    set -e; mkdir -p "${WORK}/record" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    test "$(stat -c %a "${ENTRA_CLIENT_SECRET_FILE}")" = 600;
+    printf 'providers:\n  - name: entra\n    kind: entra\n    tenant: %s\n    client_id: %s\n    client_secret_file: %s\n' "${ENTRA_TENANT_ID}" "${ENTRA_CLIENT_ID}" "${ENTRA_CLIENT_SECRET_FILE}" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: entra\nprofile: entra\nentra:\n  group_overage: true\n  resolve_group_names: true\n' > "${AO_HOME}/config/idpr/idpr.yaml"
+- name: the-token-is-checked
+  depends_on: [the-tenant]
+  command: >-
+    aoex idpr check token --token-file "${ENTRA_TOKEN_FILE}" --audience "${ENTRA_AUDIENCE:-${ENTRA_CLIENT_ID}}" --output json > "${WORK}/record/check.json"
+    && grep -q '"valid": true' "${WORK}/record/check.json"
+    && grep -q "login.microsoftonline.com/${ENTRA_TENANT_ID}/v2.0" "${WORK}/record/check.json"
+- name: the-group-overage-through-graph
+  depends_on: [the-token-is-checked]
+  command: >-
+    aoex idpr show principal --token-file "${ENTRA_TOKEN_FILE}" --output json > "${WORK}/record/principal.json"
+    && python3 -c 'import json,sys; p=json.load(open(sys.argv[1]))["principal"]; assert len(p["groups"]) > 200, len(p["groups"]); print(len(p["groups"]), "groups")' "${WORK}/record/principal.json"
+    && ! grep -q 'eyJ' "${WORK}/record/principal.json"
+- name: another-audience-is-refused
+  depends_on: [the-group-overage-through-graph]
+  command: >-
+    { rc=0; aoex idpr check token --token-file "${ENTRA_TOKEN_FILE}" --audience another-api > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }

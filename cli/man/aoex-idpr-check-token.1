@@ -2,11 +2,11 @@
 .el .ds Aq '
 .TH aoex-idpr-check-token 1  "aoex-idpr-check-token " 
 .SH NAME
-aoex\-idpr\-check\-token \- Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s
+aoex\-idpr\-check\-token \- Check a provider\*(Aqs access token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s, its kind (no ID token; `typ` `at+jwt` under `tokens.access_profile: rfc9068`) — an opaque token at the provider\*(Aqs introspection endpoint (RFC 7662, `tokens.introspection: true`)
 .SH SYNOPSIS
-\fBaoex\-idpr\-check\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-issuer\fR] [\fB\-\-audience\fR] [\fB\-\-ca\-file\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-check\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-issuer\fR] [\fB\-\-audience\fR] [\fB\-\-ca\-file\fR] [\fB\-\-dpop\-proof\-file\fR] [\fB\-\-method\fR] [\fB\-\-url\fR] [\fB\-\-client\-cert\-file\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
-Check a provider\*(Aqs token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s.
+Check a provider\*(Aqs access token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s, its kind (no ID token; `typ` `at+jwt` under `tokens.access_profile: rfc9068`) — an opaque token at the provider\*(Aqs introspection endpoint (RFC 7662, `tokens.introspection: true`).
 .PP
 Exit 0: valid (the verified claims\*(Aq summary is shown, never the token); exit 1: refused, with the rule it broke.
 .SH OPTIONS
@@ -41,6 +41,18 @@ The audience the token must carry (default: idpr\*(Aqs configured audience, else
 .TP
 \fB\-\-ca\-file\fR \fI<FILE>\fR
 A PEM bundle of the provider\*(Aqs private CA (default: the provider\*(Aqs `ca_file`)
+.TP
+\fB\-\-dpop\-proof\-file\fR \fI<PROOF_FILE>\fR
+A DPoP proof (RFC 9449) presented with the token: checked for \-\-method and \-\-url, the token\*(Aqs hash, and the token\*(Aqs binding (`cnf.jkt`) to its key (empty = none: a bound token is reported as bound)
+.TP
+\fB\-\-method\fR \fI<METHOD>\fR [default: GET]
+The request\*(Aqs method the DPoP proof must name
+.TP
+\fB\-\-url\fR \fI<URL>\fR
+The request\*(Aqs address the DPoP proof must name (needed with \-\-dpop\-proof\-file)
+.TP
+\fB\-\-client\-cert\-file\fR \fI<CERT_FILE>\fR
+The TLS client certificate (PEM) the token was presented with: a certificate\-bound token (`cnf.x5t#S256`, RFC 8705) must be bound to it (empty = none: a bound token is reported as bound)
 .TP
 \fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
 text | json

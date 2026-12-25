@@ -2,15 +2,28 @@
 .el .ds Aq '
 .TH aoex-idpr-logout 1  "aoex-idpr-logout " 
 .SH NAME
-aoex\-idpr\-logout \- Drop the provider\*(Aqs token `aoex idpr login` kept
+aoex\-idpr\-logout \- Revoke the provider\*(Aqs tokens `aoex idpr login` kept (RFC 7009) and drop them
 .SH SYNOPSIS
-\fBaoex\-idpr\-logout\fR [\fB\-\-provider\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+\fBaoex\-idpr\-logout\fR [\fB\-\-provider\fR] [\fB\-\-revoke\fR] [\fB\-h\fR|\fB\-\-help\fR] 
 .SH DESCRIPTION
-Drop the provider\*(Aqs token `aoex idpr login` kept
+Revoke the provider\*(Aqs tokens `aoex idpr login` kept (RFC 7009) and drop them
 .SH OPTIONS
 .TP
 \fB\-\-provider\fR \fI<PROVIDER>\fR
 The identity file\*(Aqs provider (default: idpr\*(Aqs configured provider, else the only one)
+.TP
+\fB\-\-revoke\fR [\fI<REVOKE>\fR] [default: true]
+Revoke the kept refresh and access token at the provider first (RFC 7009; false = only drop the file)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
 .TP
 \fB\-h\fR, \fB\-\-help\fR
 Print help

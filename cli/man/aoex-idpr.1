@@ -39,8 +39,14 @@ Apply: manifest — AO\*(Aqs footprint made so in the provider (a dry run by def
 aoex\-idpr\-login(1)
 Log in at the estate\*(Aqs provider: code — a browser to a loopback address; device — a code on any device; saml — a SAML provider
 .TP
+aoex\-idpr\-revoke(1)
+Revoke: session — a person\*(Aqs or a session\*(Aqs tokens refused on the token path (back\-channel logout)
+.TP
+aoex\-idpr\-request(1)
+Request: token — exchange a token at the provider for one of another audience (RFC 8693)
+.TP
 aoex\-idpr\-logout(1)
-Drop the provider\*(Aqs token `aoex idpr login` kept
+Revoke the provider\*(Aqs tokens `aoex idpr login` kept (RFC 7009) and drop them
 .TP
 aoex\-idpr\-info(1)
 What idpr is, and which of its commands are built

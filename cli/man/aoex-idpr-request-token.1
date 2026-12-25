@@ -1,0 +1,77 @@
+.ie \n(.g .ds Aq \(aq
+.el .ds Aq '
+.TH aoex-idpr-request-token 1  "aoex-idpr-request-token " 
+.SH NAME
+aoex\-idpr\-request\-token \- Exchange a token at the provider for one of another audience, resource or kind (OAuth 2.0 Token Exchange, RFC 8693): a service calling another for its caller (delegation, with \-\-actor\-token\-file) or in its name (impersonation, the provider\*(Aqs policy permitting)
+.SH SYNOPSIS
+\fBaoex\-idpr\-request\-token\fR [\fB\-\-token\-file\fR] [\fB\-\-token\-env\fR] [\fB\-\-provider\fR] [\fB\-\-cached\fR] [\fB\-\-subject\-token\-type\fR] [\fB\-\-actor\-token\-file\fR] [\fB\-\-actor\-token\-type\fR] [\fB\-\-audience\fR] [\fB\-\-resource\fR] [\fB\-\-scope\fR] [\fB\-\-requested\-token\-type\fR] [\fB\-\-out\fR] [\fB\-\-dry\-run\fR] [\fB\-\-output\fR] [\fB\-h\fR|\fB\-\-help\fR] 
+.SH DESCRIPTION
+Exchange a token at the provider for one of another audience, resource or kind (OAuth 2.0 Token Exchange, RFC 8693): a service calling another for its caller (delegation, with \-\-actor\-token\-file) or in its name (impersonation, the provider\*(Aqs policy permitting).
+.PP
+The subject token is read like the other commands\*(Aq (\-\-token\-file, \-\-token\-env, \-\-cached true); the client is idpr\*(Aqs command line client with its own authentication. The issued token is written to \-\-out (0600) and never printed; the output names its kind, type, life and scope. `\-\-dry\-run true` shows the request (no token) and sends nothing.
+.SH OPTIONS
+.TP
+\fB\-\-token\-file\fR \fI<FILE>\fR
+Read the provider\*(Aqs token from this file (`\-`: standard input; empty = no token file: the AO session, or \-\-token\-env)
+.TP
+\fB\-\-token\-env\fR \fI<VAR>\fR
+Read the provider\*(Aqs token from this environment variable (empty = no variable: the AO session, or \-\-token\-file)
+.TP
+\fB\-\-provider\fR \fI<PROVIDER>\fR
+The identity file\*(Aqs provider whose token it is (default: idpr\*(Aqs configured provider, else the only Keycloak provider)
+.TP
+\fB\-\-cached\fR [\fI<CACHED>\fR] [default: false]
+The provider\*(Aqs token `aoex idpr login` kept for the caller (absent = the AO session, or \-\-token\-file / \-\-token\-env)
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+true
+.IP \(bu 2
+false
+.RE
+.TP
+\fB\-\-subject\-token\-type\fR \fI<SUBJECT_TOKEN_TYPE>\fR [default: access_token]
+The subject token\*(Aqs kind: access_token, refresh_token, id_token, jwt or a URI
+.TP
+\fB\-\-actor\-token\-file\fR \fI<ACTOR_TOKEN_FILE>\fR
+The acting party\*(Aqs token (delegation; `\-`: standard input is not taken — a file; empty = none: impersonation)
+.TP
+\fB\-\-actor\-token\-type\fR \fI<ACTOR_TOKEN_TYPE>\fR [default: access_token]
+The actor token\*(Aqs kind: access_token, id_token, jwt or a URI
+.TP
+\fB\-\-audience\fR \fI<AUDIENCE>\fR
+The audience the new token is for (a client id or a service\*(Aqs name; repeat for several)
+.TP
+\fB\-\-resource\fR \fI<RESOURCE>\fR
+The resource the new token is for (an absolute URI; repeat for several)
+.TP
+\fB\-\-scope\fR \fI<SCOPE>\fR
+A scope of the new token (repeat for several)
+.TP
+\fB\-\-requested\-token\-type\fR \fI<REQUESTED_TOKEN_TYPE>\fR
+The kind asked: access_token, refresh_token, id_token, jwt or a URI (empty = the provider\*(Aqs choice)
+.TP
+\fB\-\-out\fR \fI<OUT>\fR
+The file the issued token is written to (0600; replaced)
+.TP
+\fB\-\-dry\-run\fR [\fI<DRY_RUN>\fR] [default: false]
+Show the request and send nothing
+.TP
+\fB\-\-output\fR \fI<OUTPUT>\fR [default: text]
+text | json
+.br
+
+.br
+\fIPossible values:\fR
+.RS 14
+.IP \(bu 2
+text
+.IP \(bu 2
+json
+.RE
+.TP
+\fB\-h\fR, \fB\-\-help\fR
+Print help (see a summary with \*(Aq\-h\*(Aq)

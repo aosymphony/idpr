@@ -111,6 +111,8 @@ impl Estate {
     pub fn authenticator(&self, validator: Arc<TokenValidator>) -> Result<OidcAuthenticator, Fail> {
         let mut a = OidcAuthenticator::from_profile(validator, &self.profile, &self.provider.client_id, self.links(), Some(self.provider.name.clone()));
         a.mapping = self.profile.mapping.for_client(&self.provider.client_id);
+        // the back-channel logouts and the operators' revocations (`aoex idpr revoke session`)
+        a.revocations = Some(Arc::new(idpr_core::RevocationList::open(&idpr_core::revocation::default_path())));
         if self.profile.kind == IdpKind::Entra && (self.cfg.entra.group_overage || self.cfg.entra.resolve_group_names) {
             let tenant = self.provider.tenant.clone().unwrap_or_default();
             // Graph is asked with the login client's own credentials (an app permission)

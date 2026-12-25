@@ -1,0 +1,72 @@
+# AO workflow — scenario: session-revocation-stand-in
+#
+# BACK-CHANNEL LOGOUT ON THE TOKEN PATH against a stand-in OpenID Connect
+# provider on the loopback (fixtures/oidc-stand-in.py): the provider's logout
+# token (OpenID Connect Back-Channel Logout 1.0, the form body it posts) is
+# verified and recorded by `revoke session`; the person's token issued before
+# is refused by `check token` and `show principal` though it has not expired;
+# a token issued after passes; a session revoked by hand (`--sid`) refuses its
+# tokens; a dry run records nothing; a token that is no logout token (a nonce)
+# is refused and records nothing; `list revocations` shows what is in force.
+name: session-revocation-stand-in
+description: |-
+  Scenario: revoke session records a verified back-channel logout token; the person's earlier token is refused by check token and show principal, a later one passes; --sid by hand; dry run and a nonce-bearing token record nothing; list revocations.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+tier: single-fake
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    iss="$(cat "${WORK}/op/url")";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n' "$iss" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    now=$(date +%s);
+    m() { python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/op" --out "${WORK}/$1.jwt" --typ "$2" --claims "$3"; };
+    m before JWT "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"sid\":\"s-1\",\"preferred_username\":\"anna\",\"iat\":$((now-60))}";
+    m after JWT "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"sid\":\"s-2\",\"preferred_username\":\"anna\",\"iat\":$((now+30))}";
+    m bob JWT "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-2\",\"sid\":\"s-9\",\"preferred_username\":\"bob\"}";
+    m logout logout+jwt "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"jti\":\"lt-1\",\"events\":{\"http://schemas.openid.net/event/backchannel-logout\":{}}}";
+    m nonce logout+jwt "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"jti\":\"lt-2\",\"nonce\":\"n\",\"events\":{\"http://schemas.openid.net/event/backchannel-logout\":{}}}";
+    printf 'logout_token=%s' "$(cat "${WORK}/logout.jwt")" > "${WORK}/logout.form"
+- name: nothing-revoked-yet
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idpr check token --token-file "${WORK}/before.jwt" > /dev/null
+    && aoex idpr list revocations > "${WORK}/none.out" && grep -q '^no revocations in force' "${WORK}/none.out"
+    && { rc=0; aoex idpr revoke session --logout-token-file "${WORK}/nonce.jwt" 2> "${WORK}/nonce.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'nonce' "${WORK}/nonce.err" && test ! -e "${AO_DATA}/idpr/revoked.jsonl"
+    && aoex idpr revoke session --logout-token-file "${WORK}/logout.form" --dry-run true > "${WORK}/dry.out"
+    && grep -q '^would revoke subject u-1' "${WORK}/dry.out" && test ! -e "${AO_DATA}/idpr/revoked.jsonl"
+- name: the-logout-ends-the-earlier-token
+  depends_on: [nothing-revoked-yet]
+  command: >-
+    aoex idpr revoke session --logout-token-file "${WORK}/logout.form" > "${WORK}/rev.out"
+    && grep -q '^revoked subject u-1' "${WORK}/rev.out" && grep -q 'back-channel logout lt-1' "${WORK}/rev.out"
+    && test "$(stat -c %a "${AO_DATA}/idpr/revoked.jsonl")" = 600
+    && { rc=0; aoex idpr check token --token-file "${WORK}/before.jwt" 2> "${WORK}/before.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'session ended at the provider' "${WORK}/before.err"
+    && { rc=0; aoex idpr show principal --token-file "${WORK}/before.jwt" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }
+    && aoex idpr check token --token-file "${WORK}/after.jwt" > /dev/null
+    && aoex idpr check token --token-file "${WORK}/bob.jwt" > /dev/null
+- name: a-session-by-hand
+  depends_on: [the-logout-ends-the-earlier-token]
+  command: >-
+    aoex idpr revoke session --sid s-9 --reason 'incident 7' > /dev/null
+    && { rc=0; aoex idpr check token --token-file "${WORK}/bob.jwt" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }
+    && aoex idpr list revocations --output json > "${WORK}/list.json"
+    && grep -q '"sid": "s-9"' "${WORK}/list.json" && grep -q '"sub": "u-1"' "${WORK}/list.json" && grep -q 'incident 7' "${WORK}/list.json"
+    && { rc=0; aoex idpr revoke session 2> /dev/null || rc=$?; test "$rc" -eq 1; }

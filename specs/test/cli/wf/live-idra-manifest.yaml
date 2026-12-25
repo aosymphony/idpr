@@ -73,4 +73,4 @@ tasks:
     sed "s|${WORK}/idra/api.key|${WORK}/wrong.key|" "${WORK}/idpr.yaml" > "${AO_HOME}/config/idpr/idpr.yaml";
     { rc=0; aoex idpr diff manifest > "${WORK}/wrong.out" 2> "${WORK}/wrong.err" || rc=$?; test "$rc" -eq 1; }
     && grep -q '401' "${WORK}/wrong.err" && ! grep -qF "$(cut -d'$' -f2 "${WORK}/wrong.key")" "${WORK}/wrong.err";
-    rc=$?; bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"
+    rc=$?; test "$rc" -eq 0 || cat "${WORK}/wrong.out"; bash "${FIXTURES}/live/idra-down.sh" "${WORK}/idra"; exit "$rc"

@@ -233,13 +233,15 @@ impl SpConfig {
 
     /// AO's private key (PEM), refused when others may read it.
     fn sp_key_pem(&self) -> Result<String> {
-        use std::os::unix::fs::PermissionsExt;
+        use fndn_prim::read::{read_text, Opts, ReadError, Source};
         let f = self.sp_key_file.as_ref().ok_or_else(|| IdprError::Config("saml: sp_key_file is not configured (AO's private key)".into()))?;
-        let m = std::fs::metadata(f).map_err(|e| IdprError::Config(format!("saml: {}: {e}", f.display())))?;
-        if m.permissions().mode() & 0o077 != 0 {
-            return Err(IdprError::Config(format!("saml: {}: readable by others (mode {:o}) — refused; chmod 600", f.display(), m.permissions().mode() & 0o777)));
+        // the secret-file rule (P2 Opts::secret: O_NOFOLLOW, this account's file, 0600 or tighter)
+        match read_text(&Source::path(f), &Opts::secret().with_required(true)) {
+            Ok(Some(t)) => Ok(t),
+            Ok(None) => Err(IdprError::Config(format!("saml: {}: not found", f.display()))),
+            Err(ReadError::Unsafe { why, .. }) => Err(IdprError::Config(format!("saml: {}: readable by others or not this account's file ({why}) — refused; chmod 600", f.display()))),
+            Err(e) => Err(IdprError::Config(format!("saml: {e}"))),
         }
-        std::fs::read_to_string(f).map_err(|e| IdprError::Config(format!("saml: {}: {e}", f.display())))
     }
 
     /// The HTTP-Redirect binding's signature over the query (SAML bindings §3.4.4.1).

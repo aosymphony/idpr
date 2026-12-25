@@ -25,13 +25,15 @@ serde = { workspace = true, optional = true }
 serde_json.workspace = true
 time.workspace = true
 tokio = { workspace = true, optional = true }
+# the secret-file rule (fndn_prim::read Opts::secret), with http
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.76", optional = true }
 
 [features]
 # discovery over HTTP, the cached keys, the validator, the logins, the
 # authenticator; without it only the token rules (`rules`) and
 # Discovery::from_json — what op/usrm's usrl-lib links (no reqwest, no tokio)
 default = ["http"]
-http = ["dep:async-trait", "dep:getrandom", "dep:ring", "dep:reqwest", "dep:fndn-tls", "dep:rustls-pki-types", "dep:serde", "dep:tokio"]
+http = ["dep:async-trait", "dep:getrandom", "dep:ring", "dep:reqwest", "dep:fndn-tls", "dep:rustls-pki-types", "dep:serde", "dep:tokio", "dep:fndn-prim"]
 
 [dev-dependencies]
 fndn-tls = { workspace = true, features = ["testkit"] }

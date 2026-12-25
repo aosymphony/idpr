@@ -127,12 +127,13 @@ pub fn http_client_with_identity(ca_file: Option<&Path>, cert_file: &Path, key_f
 #[cfg(feature = "http")]
 /// A secret file's text: refused when others may read it.
 fn fndn_prim_secret(f: &Path) -> Result<String> {
-    use std::os::unix::fs::PermissionsExt;
-    let m = std::fs::metadata(f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))?;
-    if m.permissions().mode() & 0o077 != 0 {
-        return Err(IdprError::Config(format!("{}: readable by others (mode {:o}) — refused; chmod 600", f.display(), m.permissions().mode() & 0o777)));
+    use fndn_prim::read::{read_text, Opts, ReadError, Source};
+    match read_text(&Source::path(f), &Opts::secret().with_required(true)) {
+        Ok(Some(t)) => Ok(t),
+        Ok(None) => Err(IdprError::Config(format!("{}: not found", f.display()))),
+        Err(ReadError::Unsafe { why, .. }) => Err(IdprError::Config(format!("{}: readable by others or not this account's file ({why}) — refused; chmod 600", f.display()))),
+        Err(e) => Err(IdprError::Config(e.to_string())),
     }
-    std::fs::read_to_string(f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))
 }
 
 #[cfg(feature = "http")]

@@ -302,7 +302,7 @@ commands:
             help: |-
               The request's method the DPoP proof must name
             type: string
-            value: METHOD
+            value: HTTP_METHOD
             default: GET
           url:
             help: |-

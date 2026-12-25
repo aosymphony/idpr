@@ -19,7 +19,7 @@ variables:
   AUDIENCE: ''  # The audience the token must carry (default: idpr's configured audience, else the provider's client id)
   FILE: ''  # A PEM bundle of the provider's private CA (default: the provider's `ca_file`)
   PROOF_FILE: ''  # A DPoP proof (RFC 9449) presented with the token: checked for --method and --url, the token's hash, and the token's binding (`cnf.jkt`) to its key (empty = none: a bound token is reported as bound)
-  METHOD: 'GET'  # The request's method the DPoP proof must name
+  HTTP_METHOD: 'GET'  # The request's method the DPoP proof must name
   URL: ''  # The request's address the DPoP proof must name (needed with --dpop-proof-file)
   CERT_FILE: ''  # The TLS client certificate (PEM) the token was presented with: a certificate-bound token (`cnf.x5t#S256`, RFC 8705) must be bound to it (empty = none: a bound token is reported as bound)
   OUTPUT: 'text'  # text | json — text | json
@@ -28,5 +28,5 @@ variables:
 tasks:
 - name: token
   command: >-
-    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --dpop-proof-file "${PROOF_FILE}" --method "${METHOD}" --url "${URL}" --client-cert-file "${CERT_FILE}" --output "${OUTPUT}"
+    aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --dpop-proof-file "${PROOF_FILE}" --method "${HTTP_METHOD}" --url "${URL}" --client-cert-file "${CERT_FILE}" --output "${OUTPUT}"
   constraints: {time: '${TIME_LIMIT}', memory: '${MEMORY_LIMIT}'}

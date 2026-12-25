@@ -45,7 +45,7 @@ A PEM bundle of the provider\*(Aqs private CA (default: the provider\*(Aqs `ca_f
 \fB\-\-dpop\-proof\-file\fR \fI<PROOF_FILE>\fR
 A DPoP proof (RFC 9449) presented with the token: checked for \-\-method and \-\-url, the token\*(Aqs hash, and the token\*(Aqs binding (`cnf.jkt`) to its key (empty = none: a bound token is reported as bound)
 .TP
-\fB\-\-method\fR \fI<METHOD>\fR [default: GET]
+\fB\-\-method\fR \fI<HTTP_METHOD>\fR [default: GET]
 The request\*(Aqs method the DPoP proof must name
 .TP
 \fB\-\-url\fR \fI<URL>\fR

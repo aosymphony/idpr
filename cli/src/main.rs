@@ -246,7 +246,7 @@ enum CheckCmd {
         #[arg(long, value_name = "PROOF_FILE")]
         dpop_proof_file: Option<PathBuf>,
         /// The request's method the DPoP proof must name.
-        #[arg(long, value_name = "METHOD", default_value = "GET")]
+        #[arg(long, value_name = "HTTP_METHOD", default_value = "GET")]
         method: String,
         /// The request's address the DPoP proof must name (needed with --dpop-proof-file).
         #[arg(long, value_name = "URL")]

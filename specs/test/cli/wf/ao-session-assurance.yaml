@@ -53,14 +53,18 @@ tasks:
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
     python3 "${WORK}/totp.py" "${WORK}/root.otpauth" | aoex usrm login --step-up true --password-stdin true 2> /dev/null;
+    echo $(( $(date +%s) / 30 )) > "${WORK}/otp-step";
     aoex idpr show principal > "${WORK}/p2.txt";
     grep -q '^assurance aal2 — methods password otp; authenticated 20' "${WORK}/p2.txt";
     aoex idpr check assurance --action wfen.queue.change | grep -q '^allowed: wfen.queue.change needs aal2'
 - name: a-two-factor-login-is-aal2
+  # a code is accepted once: this login waits for the authenticator's next
+  # one (at most 30 s after the step-up)
   depends_on: [the-step-up-makes-the-same-session-aal2]
   command: >-
     set -e; eval "$(cat "${WORK}/tok.txt")";
     aoex usrm define login-policy --factors 2 > /dev/null;
+    until [ $(( $(date +%s) / 30 )) -gt "$(cat "${WORK}/otp-step")" ]; do sleep 1; done;
     { printf 'Root-pass-1\n'; python3 "${WORK}/totp.py" "${WORK}/root.otpauth"; } | env -u AO_SESSION AO_SESSION_FILE="${WORK}/session2" aoex usrm login --user root --password-stdin true --print-token true > "${WORK}/tok2.txt" 2> /dev/null;
     eval "$(cat "${WORK}/tok2.txt")";
     aoex idpr show principal > "${WORK}/p3.txt";

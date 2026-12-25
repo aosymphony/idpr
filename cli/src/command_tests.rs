@@ -482,10 +482,11 @@ fn a_back_channel_logout_token_revokes_its_subject() {
         assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap()])), 1);
     }
     assert!(!d.path().join("data/idpr/revoked.jsonl").exists(), "nothing recorded for a refused token");
+    // the subject's token, issued BEFORE the logout: one issued a second after it is a new login's and stays good
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
     // the provider's form body as it posts it
     std::fs::write(&f, format!("logout_token={}", logout_token(Some("f81d4fae"), None, false))).unwrap();
     assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap()])), 0);
-    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
     assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T"])), 1, "the subject's token issued before the logout");
     assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap(), "--sub", "x"])), 1, "named twice");
     std::env::remove_var("IDPR_UNIT_T");

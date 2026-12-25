@@ -2,7 +2,7 @@
 kind: architecture
 ---
 
-# ao-idpr architecture
+# idpr architecture
 
 *How [the design](design.md) is built: the crates, the path of a request, where the state lives, and where the build departs from the design.*
 
@@ -13,7 +13,7 @@ The login path on ao01–ao03 as deployed today — Pomerium and Keycloak in fro
 <!-- diag:view flow_platform_login -->
 ![The login path — browser to the GUI](../diagrams/likec4/flow_platform_login.svg)
 
-- idpr is the authentication part of AO's identity and access management; the rights (roles, grants, four eyes) stay op/usrm's and ao-clap's.
+- idpr is the authentication part of AO's identity and access management; the rights (roles, grants, four eyes) stay op/usrm's and clap's.
 - op/usrm holds the accounts, the provider logins (LDAP, OIDC, Keycloak and its presets), the subject links, AO's signed sessions and the service accounts.
 - idpr reads op/usrm and adds what op/usrm does not have: assurance levels, per-action requirements with step-up, a cached token validator for services, the extractors of AO's services, the driver profiles and the provider manifest.
 - The family's name is written once, `idpr_core::FAMILY`; the binary, the configuration path and the messages derive from it.

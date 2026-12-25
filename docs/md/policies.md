@@ -5,7 +5,7 @@ topic: policies
 
 # IDPR policies
 
-*The stored, named parameters of the identity family idpr's commands, and the per-action requirements idpr holds. The parameter policies are the fleet policy (ao-clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao/docs/md/policies.md#parameter-policies-in-every-family); idpr has no entry policies.*
+*The stored, named parameters of the identity family idpr's commands, and the per-action requirements idpr holds. The parameter policies are the fleet policy (clap `policy-lib`), the same model, store and precedence as in [every family](../../../ao/docs/md/policies.md#parameter-policies-in-every-family); idpr has no entry policies.*
 
 ## Parameter policies
 

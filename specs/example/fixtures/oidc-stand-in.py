@@ -6,7 +6,10 @@ also answers the authorization address (the person approves at once: the
 browser is sent back with a code), the token endpoint (the code with its
 PKCE verifier, used once; the device code — pending at the first poll,
 approved at the second; refused when the device login asked the scope
-`deny`) and the device authorization address. The tokens carry the claims
+`deny`; a refresh token, used once and rotated), the revocation address
+(RFC 7009; DIR/revoked.log names each hint) and the device authorization
+address. DIR/access-ttl, when the scenario writes it, is the access
+tokens' lifetime in seconds. The tokens carry the claims
 of DIR/person.json (the scenario writes it), the ID token the client as its
 audience and the login's nonce, the access token `aud` from person.json.
 
@@ -81,7 +84,7 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
     threading.Timer(ttl, lambda: os._exit(0)).start()
     jwks = (d / "jwks.json").read_bytes()
     kid = (d / "kid").read_text().strip()
-    codes, devices = {}, {}
+    codes, devices, refreshes = {}, {}, {}
 
     def tokens(issuer, client, nonce):
         person = json.loads((d / "person.json").read_text()) if (d / "person.json").exists() else {"sub": "u-1", "preferred_username": "anna"}
@@ -92,7 +95,10 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
         idc = dict(base, aud=client, azp=client)
         if nonce:
             idc["nonce"] = nonce
-        return {"access_token": at, "id_token": sign(d, idc, kid), "token_type": "Bearer", "expires_in": 300}
+        rt = "rt-" + os.urandom(12).hex()
+        refreshes[rt] = (client, nonce)
+        ttl = int((d / "access-ttl").read_text()) if (d / "access-ttl").exists() else 300
+        return {"access_token": at, "id_token": sign(d, idc, kid), "refresh_token": rt, "token_type": "Bearer", "expires_in": ttl}
 
     class H(http.server.BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -108,6 +114,7 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                     "token_endpoint": f"{issuer}/token",
                     "device_authorization_endpoint": f"{issuer}/device/auth",
                     "end_session_endpoint": f"{issuer}/logout",
+                    "revocation_endpoint": f"{issuer}/revoke",
                     "response_types_supported": ["code"],
                     "subject_types_supported": ["public"],
                     "id_token_signing_alg_values_supported": ["RS256"],
@@ -138,6 +145,12 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                 devices[dc] = 0
                 body = {"device_code": dc, "user_code": "WDJB-MJHT", "verification_uri": f"{issuer}/device", "verification_uri_complete": f"{issuer}/device?user_code=WDJB-MJHT", "expires_in": 60, "interval": 1}
                 return self._send(200, json.dumps(body).encode(), "application/json")
+            if self.path == f"{path}/revoke":
+                # RFC 7009: the token dead from now; 200 for any token; DIR/revoked.log names the hint
+                refreshes.pop(f.get("token", ""), None)
+                with open(d / "revoked.log", "a") as fh:
+                    fh.write(f.get("token_type_hint", "") + "\n")
+                return self._send(200, b"", "application/json")
             if self.path != f"{path}/token":
                 return self._send(404, b"{}", "application/json")
             err = lambda e: self._send(400, json.dumps({"error": e, "error_description": f"stand-in: {e}"}).encode(), "application/json")
@@ -161,6 +174,14 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                     return err("authorization_pending")
                 del devices[dc]
                 return self._send(200, json.dumps(tokens(issuer, client, None)).encode(), "application/json")
+            if g == "refresh_token":
+                # a live refresh token, used once: the answer rotates it
+                c = refreshes.pop(f.get("refresh_token", ""), None)
+                if not c:
+                    return err("invalid_grant")
+                with open(d / "refreshed.log", "a") as fh:
+                    fh.write("refresh\n")
+                return self._send(200, json.dumps(tokens(issuer, c[0], None)).encode(), "application/json")
             return err("unsupported_grant_type")
 
         def _send(self, code, body, ctype, extra=None):

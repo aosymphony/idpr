@@ -68,7 +68,7 @@ pub fn info(family: &str, tree: &clap::Command, as_json: bool) {
 fn docs_dirs(family: &str) -> Vec<PathBuf> {
     let mut out = Vec::new();
     if let Some(h) = fndn_prim::place::home_given(&|k| std::env::var(k).ok()) {
-        out.push(PathBuf::from(h).join(family).join("docs").join("md"));
+        out.push(h.join(family).join("docs").join("md"));
     }
     out.push(PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../docs/md")));
     out

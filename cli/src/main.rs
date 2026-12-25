@@ -118,11 +118,14 @@ enum Top {
         #[command(subcommand)]
         cmd: LoginCmd,
     },
-    /// Drop the provider's token `aoex idpr login` kept.
+    /// Revoke the provider's tokens `aoex idpr login` kept (RFC 7009) and drop them.
     Logout {
         /// The identity file's provider (default: idpr's configured provider, else the only one).
         #[arg(long, value_name = "PROVIDER")]
         provider: Option<String>,
+        /// Revoke the kept refresh and access token at the provider first (RFC 7009; false = only drop the file).
+        #[arg(long, value_name = "REVOKE", num_args = 0..=1, default_missing_value = "true", action = clap::ArgAction::Set, default_value_t = true)]
+        revoke: bool,
     },
     /// What idpr is, and which of its commands are built.
     Info {
@@ -594,7 +597,7 @@ fn run(cli: Cli) -> Result<(), Fail> {
                 _ => login::saml(&o, saml_force),
             }
         }
-        Top::Logout { provider } => login::logout(provider.as_deref()),
+        Top::Logout { provider, revoke } => login::logout(provider.as_deref(), revoke),
     }
 }
 
@@ -607,7 +610,7 @@ fn print_json(v: &Value) {
 }
 
 /// The token a source names (trimmed), or none.
-fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
+async fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
     let raw = match (&t.token_file, &t.token_env, t.cached) {
         (Some(_), Some(_), _) | (Some(_), _, true) | (_, Some(_), true) => return Err(Fail(1, "name the token once: --token-file, --token-env or --cached true".into())),
         (Some(f), None, false) if f.as_os_str() == "-" => {
@@ -622,7 +625,7 @@ fn read_token(t: &TokenSource) -> Result<Option<String>, Fail> {
                 Some(p) => p.clone(),
                 None => provider::estate(None)?.provider.name,
             };
-            login::cached_token(&name)?
+            login::cached_token(&name).await?
         }
         (None, None, false) => return Ok(None),
     };
@@ -643,7 +646,7 @@ async fn validator(issuer: &str, audience: &str, ca: Option<&std::path::Path>, c
 
 /// The caller: a provider's token when one is given, else the AO session.
 async fn principal(t: &TokenSource) -> Result<(AoPrincipal, &'static str), Fail> {
-    match read_token(t)? {
+    match read_token(t).await? {
         Some(token) => {
             let e = provider::estate(t.provider.as_deref())?;
             let disc = e.discovery().await?;
@@ -672,7 +675,7 @@ fn step_up_profile() -> Profile {
 }
 
 async fn check_token(t: &TokenSource, issuer: Option<String>, audience: Option<String>, ca: Option<PathBuf>, json: bool) -> Result<(), Fail> {
-    let token = read_token(t)?.ok_or_else(|| Fail(1, "no token: --token-file FILE (or -) or --token-env VAR".into()))?;
+    let token = read_token(t).await?.ok_or_else(|| Fail(1, "no token: --token-file FILE (or -) or --token-env VAR".into()))?;
     let (issuer, audience, ca, cfg) = match (issuer, audience) {
         (Some(i), Some(a)) => (i, a, ca, IdprConfig::load(&config_path())?),
         (i, a) => {

@@ -35,7 +35,8 @@ fn issuer() -> &'static str {
                 let jwk: Value = serde_json::from_str(&fixture("rsa1.jwk.json")).unwrap();
                 let disc = json!({"issuer": iss, "jwks_uri": format!("{iss}/protocol/openid-connect/certs"),
                     "authorization_endpoint": format!("{iss}/protocol/openid-connect/auth"), "token_endpoint": format!("{iss}/protocol/openid-connect/token"),
-                    "device_authorization_endpoint": format!("{iss}/protocol/openid-connect/auth/device")});
+                    "device_authorization_endpoint": format!("{iss}/protocol/openid-connect/auth/device"),
+                    "revocation_endpoint": format!("{iss}/protocol/openid-connect/revoke")});
                 let nonces: std::sync::Arc<Mutex<std::collections::BTreeMap<String, String>>> = Default::default();
                 let n2 = nonces.clone();
                 let iss2 = iss.clone();
@@ -62,9 +63,27 @@ fn issuer() -> &'static str {
                             if f.0["grant_type"] == "authorization_code" && nonce.is_none() {
                                 return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_grant"})));
                             }
-                            (axum::http::StatusCode::OK, axum::Json(json!({"access_token": signed(&iss, "ao-fleet", None), "id_token": signed(&iss, &client, nonce.as_deref()), "token_type": "Bearer", "expires_in": 300})))
+                            // the refresh: a known, unrevoked refresh token, rotated (RFC 6749 §6, RFC 9700 §4.14)
+                            if f.0["grant_type"] == "refresh_token" {
+                                let rt = f.0.get("refresh_token").cloned().unwrap_or_default();
+                                let ok = { let mut l = refreshes().lock().unwrap(); let live = l.live.remove(&rt); l.used.push(rt.clone()); live };
+                                if !ok {
+                                    return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_grant"})));
+                                }
+                            }
+                            let rt = format!("rt-{}", idpr_oidc::random_token(12).unwrap());
+                            refreshes().lock().unwrap().live.insert(rt.clone());
+                            (axum::http::StatusCode::OK, axum::Json(json!({"access_token": signed(&iss, "ao-fleet", None), "id_token": signed(&iss, &client, nonce.as_deref()), "refresh_token": rt, "token_type": "Bearer", "expires_in": 300})))
                         }
                     }));
+                let app = app.route("/realms/ao/protocol/openid-connect/revoke", axum::routing::post(|f: axum::extract::Form<std::collections::BTreeMap<String, String>>| async move {
+                    // RFC 7009: a revoked refresh token is dead; 200 for any token
+                    let mut l = refreshes().lock().unwrap();
+                    let t = f.0.get("token").cloned().unwrap_or_default();
+                    l.live.remove(&t);
+                    l.revoked.push(format!("{}:{}", f.0.get("token_type_hint").cloned().unwrap_or_default(), if t.starts_with("rt-") { "rt" } else { "at" }));
+                    axum::http::StatusCode::OK
+                }));
                 let _ = iss3;
                 tx.send(iss).unwrap();
                 axum::serve(l, app).await.unwrap();
@@ -72,6 +91,19 @@ fn issuer() -> &'static str {
         });
         rx.recv().unwrap()
     })
+}
+
+/// The stand-in's refresh tokens: live, used, and what was revoked (hint:kind).
+#[derive(Default)]
+struct Refreshes {
+    live: std::collections::BTreeSet<String>,
+    used: Vec<String>,
+    revoked: Vec<String>,
+}
+
+fn refreshes() -> &'static Mutex<Refreshes> {
+    static R: OnceLock<Mutex<Refreshes>> = OnceLock::new();
+    R.get_or_init(Default::default)
 }
 
 /// A token of the stand-in for anna (aal2) for an audience, with a nonce.
@@ -332,3 +364,58 @@ fn info_and_docs_describe_the_family() {
     assert_eq!(code(idpr(&["docs", "--name", "commands"])), 0);
     assert_eq!(code(idpr(&["docs", "--name", "no-such-document"])), 1);
 }
+
+// tests: logout, show principal
+#[test]
+fn an_ended_kept_token_is_renewed_and_logout_revokes_it() {
+    let (_g, d) = sandbox();
+    std::fs::write(d.path().join("home/config/idpr/idpr.yaml"), "provider: sso\nprofile: keycloak\ncli: { client_id: ao-cli }\n").unwrap();
+    assert_eq!(code(idpr(&["login", "device", "--timeout", "30"])), 0);
+    let kept = d.path().join("tokens/sso.json");
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(&kept).unwrap()).unwrap();
+    let rt1 = v["refresh_token"].as_str().unwrap().to_string();
+    assert_eq!(v["client"], "ao-cli");
+    // the access token has ended: the read renews it with the refresh token, which rotates
+    let mut ended = v.clone();
+    ended["expires_at"] = json!(time::OffsetDateTime::now_utc().unix_timestamp() - 5);
+    std::fs::write(&kept, ended.to_string()).unwrap();
+    assert_eq!(code(idpr(&["show", "principal", "--cached", "true"])), 0, "renewed");
+    let v2: Value = serde_json::from_str(&std::fs::read_to_string(&kept).unwrap()).unwrap();
+    let rt2 = v2["refresh_token"].as_str().unwrap().to_string();
+    assert_ne!(rt1, rt2, "the refresh token rotated");
+    assert!(v2["expires_at"].as_i64().unwrap() > time::OffsetDateTime::now_utc().unix_timestamp());
+    assert_eq!(v2["obtained_at"], v["obtained_at"], "the login's time stays");
+    assert!(v2["renewed_at"].is_i64());
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&kept).unwrap().permissions().mode() & 0o777, 0o600);
+    // the old refresh token is dead: an ended token holding it cannot be renewed
+    let mut stale = v2.clone();
+    stale["expires_at"] = json!(0);
+    stale["refresh_token"] = json!(rt1);
+    std::fs::write(&kept, stale.to_string()).unwrap();
+    assert_eq!(code(idpr(&["show", "principal", "--cached", "true"])), 1, "a used refresh token is refused");
+    // no refresh token kept: log in again
+    let mut none = v2.clone();
+    none["expires_at"] = json!(0);
+    none["refresh_token"] = Value::Null;
+    std::fs::write(&kept, none.to_string()).unwrap();
+    match idpr(&["show", "principal", "--cached", "true"]) {
+        Err(Fail(1, m)) => assert!(m.contains("no refresh token"), "{m}"),
+        _ => panic!("an ended token without a refresh token must be refused"),
+    }
+    // logout revokes the refresh token, then the access token (RFC 7009), and drops the file
+    std::fs::write(&kept, v2.to_string()).unwrap();
+    let before = refreshes().lock().unwrap().revoked.len();
+    assert_eq!(code(idpr(&["logout"])), 0);
+    assert!(!kept.exists());
+    let rv = refreshes().lock().unwrap().revoked[before..].to_vec();
+    assert_eq!(rv, vec!["refresh_token:rt".to_string(), "access_token:at".to_string()]);
+    assert!(!refreshes().lock().unwrap().live.contains(&rt2), "the refresh token is dead at the provider");
+    // --revoke false only drops the file
+    assert_eq!(code(idpr(&["login", "device", "--timeout", "30"])), 0);
+    let before = refreshes().lock().unwrap().revoked.len();
+    assert_eq!(code(idpr(&["logout", "--revoke", "false"])), 0);
+    assert_eq!(refreshes().lock().unwrap().revoked.len(), before);
+    assert!(!kept.exists());
+}
+

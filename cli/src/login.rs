@@ -9,13 +9,14 @@
 //! - `login saml` — SP-initiated SAML: idpr listens on the loopback
 //!   assertion consumer address, the browser posts the response there;
 //! - `check assertion` — a SAML response captured elsewhere;
-//! - `logout` — the kept token dropped.
+//! - `logout` — the kept tokens revoked at the provider (RFC 7009) and dropped.
 //!
 //! A login's step-up (`--min`, `--max-age`) rides on the start in the
 //! provider's words; a login that comes back short is refused (never a
 //! second loop). The provider's access token is kept for the person in
 //! `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory;
-//! `AO_IDPR_TOKEN_DIR` names another) — `--cached true` hands it to the reads.
+//! `AO_IDPR_TOKEN_DIR` names another) — `--cached true` hands it to the reads;
+//! an ended one is renewed there with the kept refresh token.
 //! A token is never printed.
 
 use std::collections::BTreeMap;
@@ -64,19 +65,52 @@ fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
     std::fs::rename(&tmp, f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
 }
 
-/// The kept access token of a provider (`--cached true`): refused when absent,
-/// readable by others, or ended.
-pub fn cached_token(provider: &str) -> Result<String, Fail> {
+/// The kept login of a provider: refused when absent or readable by others.
+fn read_kept(provider: &str) -> Result<(PathBuf, Value), Fail> {
     let f = token_file(provider);
     if !f.exists() {
         return Err(Fail(1, format!("no kept token of '{provider}' — `aoex idpr login code` or `login device` first")));
     }
     let text = fndn_prim::secret::secret_text(&f).map_err(|e| Fail(1, format!("{e} — refused (remove it and log in again)")))?;
     let v: Value = serde_json::from_str(&text).map_err(|e| Fail(1, format!("{}: {e}", f.display())))?;
-    if v.get("expires_at").and_then(Value::as_i64).is_some_and(|e| e <= time::OffsetDateTime::now_utc().unix_timestamp()) {
-        return Err(Fail(1, format!("the kept token of '{provider}' has ended — log in again")));
+    Ok((f, v))
+}
+
+/// How long before its end a kept access token is renewed.
+const RENEW_BEFORE_SECS: i64 = 30;
+
+/// The kept access token of a provider (`--cached true`): refused when
+/// absent or readable by others; an ended one (or one ending within 30 s)
+/// is renewed with its kept refresh token (RFC 6749 §6) — the renewed
+/// tokens are kept, a rotated refresh token replaces the old one; without
+/// a refresh token, or when the provider refuses the refresh, log in again.
+pub async fn cached_token(provider: &str) -> Result<String, Fail> {
+    let (f, v) = read_kept(provider)?;
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    let ending = v.get("expires_at").and_then(Value::as_i64).is_some_and(|e| e <= now + RENEW_BEFORE_SECS);
+    if !ending {
+        return v.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string).ok_or_else(|| Fail(1, format!("{}: no access token", f.display())));
     }
-    v.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string).ok_or_else(|| Fail(1, format!("{}: no access token", f.display())))
+    let Some(rt) = v.get("refresh_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) else {
+        return Err(Fail(1, format!("the kept token of '{provider}' has ended and no refresh token is kept — log in again")));
+    };
+    let e = provider::estate(Some(provider))?;
+    let disc = e.discovery().await?;
+    let client = e.cli_client(disc)?;
+    if let Some(kept_client) = v.get("client").and_then(Value::as_str) {
+        if kept_client != client.client_id {
+            return Err(Fail(1, format!("the kept token of '{provider}' was issued to the client {kept_client}, the command line's client is now {} — log in again", client.client_id)));
+        }
+    }
+    let t = client.refresh(&rt, &[]).await.map_err(|err| Fail(1, format!("the kept token of '{provider}' has ended and its refresh was refused ({err}) — log in again")))?;
+    let flow = v.get("flow").and_then(Value::as_str).unwrap_or("refresh").to_string();
+    let mut t2 = t.clone();
+    if t2.refresh_token.is_none() {
+        t2.refresh_token = Some(rt);
+    }
+    keep_as(&e.provider.name, &e.provider.issuer, &client.client_id, &t2, &flow, v.get("obtained_at").and_then(Value::as_i64))?;
+    eprintln!("note: the kept token of '{provider}' had ended — renewed with its refresh token{}", if t.refresh_token.is_some() { " (the refresh token rotated)" } else { "" });
+    Ok(t.access_token)
 }
 
 /// What a login asks for (`--min`, `--max-age`).
@@ -160,14 +194,20 @@ async fn finish(e: &Estate, p: AoPrincipal, from: &'static str) -> Result<(AoPri
     Ok((p, link, from))
 }
 
-fn keep(e: &Estate, tokens: &idpr_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
+fn keep(e: &Estate, client_id: &str, tokens: &idpr_oidc::TokenSet, flow: &str) -> Result<PathBuf, Fail> {
+    keep_as(&e.provider.name, &e.provider.issuer, client_id, tokens, flow, None)
+}
+
+/// Keep a login's tokens for the person (0600): the access token, the ID
+/// token, the refresh token (renewal, revocation at logout), the client.
+fn keep_as(provider: &str, issuer: &str, client_id: &str, tokens: &idpr_oidc::TokenSet, flow: &str, first: Option<i64>) -> Result<PathBuf, Fail> {
     let now = time::OffsetDateTime::now_utc().unix_timestamp();
     let body = json!({
-        "provider": e.provider.name, "issuer": e.provider.issuer, "flow": flow, "obtained_at": now,
+        "provider": provider, "issuer": issuer, "client": client_id, "flow": flow, "obtained_at": first.unwrap_or(now), "renewed_at": first.map(|_| now),
         "expires_at": tokens.expires_in.map(|s| now + s as i64), "scope": tokens.scope,
-        "access_token": tokens.access_token, "id_token": tokens.id_token,
+        "access_token": tokens.access_token, "id_token": tokens.id_token, "refresh_token": tokens.refresh_token,
     });
-    let f = token_file(&e.provider.name);
+    let f = token_file(provider);
     write_private(&f, &format!("{}\n", serde_json::to_string_pretty(&body).unwrap_or_default()))?;
     Ok(f)
 }
@@ -304,8 +344,8 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
     let tokens = rt.block_on(client.code_finish(&query, &start.pending))?;
     let (p, link, from) = rt.block_on(principal_of_tokens(&e, &disc, &client.client_id, &tokens, start.pending.get("nonce").map(String::as_str)))?;
     meets(&p, &req)?;
-    let f = keep(&e, &tokens, "code")?;
-    show(&p, link, json!({"flow": "authorization code + PKCE", "from": from, "client": client.client_id, "kept": f}), o.json);
+    let f = keep(&e, &client.client_id, &tokens, "code")?;
+    show(&p, link, json!({"flow": "authorization code + PKCE", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some()}), o.json);
     Ok(())
 }
 
@@ -325,24 +365,61 @@ pub fn device(o: &LoginOpts) -> Result<(), Fail> {
     let tokens = rt.block_on(client.device_poll(&da2, |d| tokio::time::sleep(d)))?;
     let (p, link, from) = rt.block_on(principal_of_tokens(&e, &disc, &client.client_id, &tokens, None))?;
     meets(&p, &req)?;
-    let f = keep(&e, &tokens, "device")?;
-    show(&p, link, json!({"flow": "device authorization (RFC 8628)", "from": from, "client": client.client_id, "kept": f}), o.json);
+    let f = keep(&e, &client.client_id, &tokens, "device")?;
+    show(&p, link, json!({"flow": "device authorization (RFC 8628)", "from": from, "client": client.client_id, "kept": f, "renewable": tokens.refresh_token.is_some()}), o.json);
     Ok(())
 }
 
-/// `logout` — the kept token dropped.
-pub fn logout(provider_name: Option<&str>) -> Result<(), Fail> {
+/// `logout` — the kept tokens revoked at the provider (RFC 7009: the
+/// refresh token, then the access token; `--revoke false`, a provider
+/// without a revocation endpoint, or one out of reach: not revoked, said),
+/// then the kept file dropped.
+pub fn logout(provider_name: Option<&str>, revoke: bool) -> Result<(), Fail> {
     let name = match provider_name {
         Some(n) => n.to_string(),
         None => provider::estate(None)?.provider.name,
     };
     let f = token_file(&name);
+    if !f.exists() {
+        println!("no kept token of {name}");
+        return Ok(());
+    }
+    let revoked = if revoke {
+        match read_kept(&name) {
+            Ok((_, v)) => match crate::runtime()?.block_on(revoke_kept(&name, &v)) {
+                Ok(r) => r,
+                Err(Fail(_, m)) => format!("not revoked: {m}"),
+            },
+            Err(Fail(_, m)) => format!("not revoked: {m}"),
+        }
+    } else {
+        "not revoked (--revoke false)".to_string()
+    };
     match std::fs::remove_file(&f) {
-        Ok(()) => println!("logged out of {name}: {} removed (the provider's own session ends at its logout)", f.display()),
+        Ok(()) => println!("logged out of {name}: {} removed; {revoked} (the provider's own browser session ends at its logout)", f.display()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => println!("no kept token of {name}"),
         Err(e) => return Err(Fail(1, format!("{}: {e}", f.display()))),
     }
     Ok(())
+}
+
+/// Revoke a kept login's tokens (RFC 7009): what was revoked, in words.
+async fn revoke_kept(name: &str, v: &Value) -> Result<String, Fail> {
+    let e = provider::estate(Some(name))?;
+    let disc = e.discovery().await?;
+    if disc.revocation_endpoint.is_none() {
+        return Ok("not revoked: the provider names no revocation endpoint (the tokens end at their expiry)".into());
+    }
+    let client = e.cli_client(disc)?;
+    let mut done = Vec::new();
+    for (k, hint) in [("refresh_token", "refresh_token"), ("access_token", "access_token")] {
+        if let Some(t) = v.get(k).and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            if client.revoke(t, hint).await? {
+                done.push(hint.replace('_', " "));
+            }
+        }
+    }
+    Ok(if done.is_empty() { "nothing to revoke".into() } else { format!("revoked at the provider: {}", done.join(", ")) })
 }
 
 // ── SAML ───────────────────────────────────────────────────────────────

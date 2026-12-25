@@ -74,7 +74,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | `login code [--provider P] [--min L] [--max-age A] [--timeout S] [--url-file F] [--output json]` | the code with PKCE to the loopback redirect: idpr listens, prints the address, keeps the token |
 | `login device [same]` | the device grant (RFC 8628, with PKCE): idpr prints the code and the address, polls, keeps the token |
 | `login saml [--min L] [--max-age A] [--force true] [--timeout S] [--url-file F] [--output json]` | SP-initiated SAML: the AuthnRequest, the response posted to the loopback consumer address |
-| `logout [--provider P]` | the kept token dropped |
+| `logout [--provider P] [--revoke false]` | the kept refresh and access token revoked at the provider (RFC 7009, where it names a revocation endpoint), then dropped |
 | `list requirements [--output json]` | the per-action requirements in force |
 | `list profiles [--output json]` | the driver profiles with their footprint |
 | `render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--cli-redirect URI]… [--format yaml\|terraform\|metadata] [--out F]` | AO's footprint in the provider, with its SHA-256; Terraform for Keycloak and ZITADEL; the SAML SP metadata |
@@ -90,7 +90,8 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 - A token is read from `--token-file F` (`-`: standard input), `--token-env V` or the kept login (`--cached true`); a leading `Bearer ` is cut.
 - The token itself is never printed; `check token` shows the verified claims' summary.
 - Without a token, `show principal`, `show assurance` and `check assurance` use the caller's AO session (`aoex usrm login`, `AO_SESSION`, the session file).
-- A login keeps the provider's tokens in `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory; `AO_IDPR_TOKEN_DIR` names another).
+- A login keeps the provider's tokens in `$HOME/.ao/idpr/<provider>.json` (0600 in a 0700 directory; `AO_IDPR_TOKEN_DIR` names another): the access token, the ID token, the refresh token and the client.
+- `--cached true` renews a kept access token that has ended (or ends within 30 s) with the kept refresh token (RFC 6749 §6); a rotated refresh token replaces the old one; no refresh token, a refresh refused, or another client configured: log in again.
 
 ## The logins
 

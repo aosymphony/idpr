@@ -36,7 +36,7 @@ aoex idpr check assurance --action A [--token-file F | --cached true] [--output 
 aoex idpr check assertion --response-file F [--request-id ID] [--output json]                          # a SAML response, checked
 aoex idpr login code|device [--provider P] [--min aal2] [--max-age 15m] [--url-file F]          # the command line's logins
 aoex idpr login saml [--min aal2] [--force true]                                                     # SP-initiated SAML to a loopback consumer
-aoex idpr logout [--provider P]                                                                 # drop the kept token
+aoex idpr logout [--provider P] [--revoke false]                                                # revoke (RFC 7009) and drop the kept tokens
 aoex idpr list requirements | profiles [--output json]
 aoex idpr show profile --profile <kind> [--output json]
 aoex idpr render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--format yaml|terraform|metadata] [--out F]

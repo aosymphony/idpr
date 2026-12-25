@@ -56,3 +56,29 @@ impl IdprError {
         !matches!(self, IdprError::Provider(_) | IdprError::Config(_) | IdprError::NotBuilt(_))
     }
 }
+
+/// An `error_description` for a `WWW-Authenticate` challenge: RFC 6750 §3
+/// allows only visible ASCII without `"` and `\` (a dash for "—", `'` for a
+/// quote, `?` for any other character) — a header a client can read as text.
+pub fn header_text(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '"' => '\'',
+            '\\' => '/',
+            '\u{2013}' | '\u{2014}' => '-',
+            '\u{2018}' | '\u{2019}' => '\'',
+            ' '..='~' => c,
+            _ => '?',
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod header_text_tests {
+    #[test]
+    fn a_challenge_text_is_visible_ascii() {
+        let t = super::header_text("the token ended — log in \"again\" \\ é");
+        assert_eq!(t, "the token ended - log in 'again' / ?");
+        assert!(t.bytes().all(|b| (0x20..=0x7e).contains(&b) && b != b'"' && b != b'\\'));
+    }
+}

@@ -107,7 +107,7 @@ impl IntoResponse for Rejection {
             Rejection::Credential(e) if e.is_credential() => {
                 let desc = e.to_string().replace('"', "'");
                 let mut r = (StatusCode::UNAUTHORIZED, Json(json!({"error": "invalid_token", "message": desc}))).into_response();
-                if let Ok(v) = HeaderValue::from_str(&format!("Bearer realm=\"ao\", error=\"invalid_token\", error_description=\"{desc}\"")) {
+                if let Ok(v) = HeaderValue::from_str(&format!("Bearer realm=\"ao\", error=\"invalid_token\", error_description=\"{}\"", idpr_core::error::header_text(&desc))) {
                     r.headers_mut().insert(WWW_AUTHENTICATE, v);
                 }
                 r

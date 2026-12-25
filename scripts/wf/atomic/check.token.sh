@@ -10,7 +10,7 @@
 # 1 step(s).
 # Optional (--flag, or environment variable): --workflow, --workload,
 # --token-file, --var, --provider, --cached, --issuer, --audience,
-# --file, --proof-file, --method, --url, --cert-file, --output,
+# --file, --proof-file, --http-method, --url, --cert-file, --output,
 # --time-limit, --memory-limit
 # Generated from the wfen workflow by ao/gen-wf-scripts.py — edit the yaml.
 
@@ -26,7 +26,7 @@ ISSUER="${ISSUER:-}"
 AUDIENCE="${AUDIENCE:-}"
 FILE="${FILE:-}"
 PROOF_FILE="${PROOF_FILE:-}"
-METHOD="${METHOD:-GET}"
+HTTP_METHOD="${HTTP_METHOD:-GET}"
 URL="${URL:-}"
 CERT_FILE="${CERT_FILE:-}"
 OUTPUT="${OUTPUT:-text}"
@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
     --audience) AUDIENCE="$2"; shift 2 ;;
     --file) FILE="$2"; shift 2 ;;
     --proof-file) PROOF_FILE="$2"; shift 2 ;;
-    --method) METHOD="$2"; shift 2 ;;
+    --http-method) HTTP_METHOD="$2"; shift 2 ;;
     --url) URL="$2"; shift 2 ;;
     --cert-file) CERT_FILE="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
@@ -59,6 +59,6 @@ done
 log() { printf '[%s] %s\n' "$(date -u +%FT%TZ)" "$*" >&2; }
 
 log "Step 1/1: token"
-${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --dpop-proof-file "${PROOF_FILE}" --method "${METHOD}" --url "${URL}" --client-cert-file "${CERT_FILE}" --output "${OUTPUT}"
+${TIME_LIMIT:+timeout ${TIME_LIMIT}} aoex idpr check token --token-file "${TOKEN_FILE}" --token-env "${VAR}" --provider "${PROVIDER}" --cached "${CACHED}" --issuer "${ISSUER}" --audience "${AUDIENCE}" --ca-file "${FILE}" --dpop-proof-file "${PROOF_FILE}" --method "${HTTP_METHOD}" --url "${URL}" --client-cert-file "${CERT_FILE}" --output "${OUTPUT}"
 
 log "check token complete."

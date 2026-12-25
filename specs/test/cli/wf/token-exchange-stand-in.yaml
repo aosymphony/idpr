@@ -1,0 +1,68 @@
+# AO workflow — scenario: token-exchange-stand-in
+#
+# THE TOKEN EXCHANGE (RFC 8693) against a stand-in OpenID Connect provider on
+# the loopback (fixtures/oidc-stand-in.py): `request token --dry-run true`
+# shows the request without the token and sends nothing; the exchange writes
+# the token for the audience asked to its file (0600), never to the output;
+# `check token` takes it for that audience; with an actor token the issued
+# token names the actor (`act`, delegation); the provider's refusal
+# (`invalid_target`) and a request without --out are refused.
+name: token-exchange-stand-in
+description: |-
+  Scenario: request token exchanges an access token for another audience (RFC 8693): dry run sends nothing; the token goes to its 0600 file only; check token takes it; an actor token is delegation; invalid_target and no --out are refused.
+runner: shell
+variables:
+  WORK: ''   # the scratch for captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/no-roles.yaml
+    OP_SECRET: s3cret
+tier: single-fake
+tasks:
+- name: a-stand-in-provider
+  command: >-
+    set -e; mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    python3 "${FIXTURES}/oidc-stand-in.py" keygen "${WORK}/op" --kid op-1 > /dev/null;
+    { setsid python3 "${FIXTURES}/oidc-stand-in.py" serve "${WORK}/op" --path /op --ttl 300 > /dev/null 2>&1 < /dev/null & };
+    for i in $(seq 50); do test -s "${WORK}/op/url" && break; sleep 0.2; done; test -s "${WORK}/op/url";
+    iss="$(cat "${WORK}/op/url")";
+    printf 'providers:\n  - name: op\n    kind: oidc\n    issuer: %s\n    client_id: ao-fleet\n    client_secret_env: OP_SECRET\n' "$iss" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: op\nprofile: generic-oidc\n' > "${AO_HOME}/config/idpr/idpr.yaml";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/op" --out "${WORK}/anna.jwt" --claims "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"u-1\",\"preferred_username\":\"anna\"}";
+    python3 "${FIXTURES}/oidc-stand-in.py" mint "${WORK}/op" --out "${WORK}/gateway.jwt" --claims "{\"iss\":\"$iss\",\"aud\":\"ao-fleet\",\"sub\":\"svc-gateway\"}"
+- name: a-dry-run-sends-nothing
+  depends_on: [a-stand-in-provider]
+  command: >-
+    aoex idpr request token --token-file "${WORK}/anna.jwt" --audience orders --out "${WORK}/orders.jwt" --dry-run true > "${WORK}/dry.out"
+    && grep -q 'would exchange at op' "${WORK}/dry.out" && grep -q 'grant_type *urn:ietf:params:oauth:grant-type:token-exchange' "${WORK}/dry.out"
+    && grep -q 'subject_token *(given, not shown)' "${WORK}/dry.out" && ! grep -q 'eyJ' "${WORK}/dry.out"
+    && test ! -e "${WORK}/orders.jwt" && test ! -e "${WORK}/op/exchanged.log"
+- name: the-token-is-exchanged
+  depends_on: [a-dry-run-sends-nothing]
+  command: >-
+    aoex idpr request token --token-file "${WORK}/anna.jwt" --audience orders --out "${WORK}/orders.jwt" > "${WORK}/x.out"
+    && grep -q 'exchanged at op: a access_token (Bearer), 120 s' "${WORK}/x.out" && ! grep -q 'eyJ' "${WORK}/x.out"
+    && test "$(stat -c %a "${WORK}/orders.jwt")" = 600
+    && aoex idpr check token --token-file "${WORK}/orders.jwt" --audience orders > /dev/null
+    && { rc=0; aoex idpr check token --token-file "${WORK}/orders.jwt" > /dev/null 2>&1 || rc=$?; test "$rc" -eq 1; }
+    && grep -qx 'orders impersonation' "${WORK}/op/exchanged.log"
+- name: delegation-names-the-actor
+  depends_on: [the-token-is-exchanged]
+  command: >-
+    aoex idpr request token --token-file "${WORK}/anna.jwt" --actor-token-file "${WORK}/gateway.jwt" --audience orders --out "${WORK}/delegated.jwt" --output json > "${WORK}/d.json"
+    && grep -q '"issued_token_type": "urn:ietf:params:oauth:token-type:access_token"' "${WORK}/d.json"
+    && aoex idpr check token --token-file "${WORK}/delegated.jwt" --audience orders --output json > "${WORK}/d.check"
+    && grep -q 'svc-gateway' "${WORK}/d.check" && grep -qx 'orders delegation' "${WORK}/op/exchanged.log"
+- name: refusals
+  depends_on: [delegation-names-the-actor]
+  command: >-
+    { rc=0; aoex idpr request token --token-file "${WORK}/anna.jwt" --audience forbidden --out "${WORK}/f.jwt" 2> "${WORK}/f.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'the token exchange' "${WORK}/f.err" && grep -q 'invalid_target' "${WORK}/f.err" && test ! -e "${WORK}/f.jwt"
+    && { rc=0; aoex idpr request token --token-file "${WORK}/anna.jwt" --audience orders 2> "${WORK}/o.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q -- '--out FILE' "${WORK}/o.err"

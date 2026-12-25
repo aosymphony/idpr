@@ -59,6 +59,13 @@ fn issuer() -> &'static str {
                         let iss = iss2.clone();
                         async move {
                             let client = f.0.get("client_id").cloned().unwrap_or_else(|| "ao-fleet".into());
+                            // RFC 8693: a token for the audience asked, naming its kind
+                            if f.0["grant_type"] == "urn:ietf:params:oauth:grant-type:token-exchange" {
+                                let Some(aud) = f.0.get("audience").filter(|_| f.0.get("subject_token").is_some_and(|t| t.starts_with("eyJ"))) else {
+                                    return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_request"})));
+                                };
+                                return (axum::http::StatusCode::OK, axum::Json(json!({"access_token": signed(&iss, aud, None), "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": 120})));
+                            }
                             let nonce = f.0.get("code").and_then(|c| n.lock().unwrap().remove(c));
                             if f.0["grant_type"] == "authorization_code" && nonce.is_none() {
                                 return (axum::http::StatusCode::BAD_REQUEST, axum::Json(json!({"error": "invalid_grant"})));
@@ -482,4 +489,29 @@ fn a_back_channel_logout_token_revokes_its_subject() {
     assert_eq!(code(idpr(&["show", "principal", "--token-env", "IDPR_UNIT_T"])), 1, "the subject's token issued before the logout");
     assert_eq!(code(idpr(&["revoke", "session", "--logout-token-file", f.to_str().unwrap(), "--sub", "x"])), 1, "named twice");
     std::env::remove_var("IDPR_UNIT_T");
+}
+
+// tests: request token
+#[test]
+fn a_token_is_exchanged_and_written_to_its_file_only() {
+    let (_g, d) = sandbox();
+    std::env::set_var("IDPR_UNIT_T", token("aal2", 10));
+    let out = d.path().join("orders.jwt");
+    let o = out.to_str().unwrap();
+    // a dry run sends nothing and writes nothing
+    assert_eq!(code(idpr(&["request", "token", "--token-env", "IDPR_UNIT_T", "--audience", "orders", "--out", o, "--dry-run", "true"])), 0);
+    assert!(!out.exists());
+    assert_eq!(code(idpr(&["request", "token", "--token-env", "IDPR_UNIT_T", "--audience", "orders", "--out", o, "--output", "json"])), 0);
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(std::fs::metadata(&out).unwrap().permissions().mode() & 0o777, 0o600);
+    // the issued token is the provider's for the audience asked
+    let t = std::fs::read_to_string(&out).unwrap();
+    std::env::set_var("IDPR_UNIT_T2", t.trim());
+    assert_eq!(code(idpr(&["check", "token", "--token-env", "IDPR_UNIT_T2", "--issuer", issuer(), "--audience", "orders"])), 0);
+    // refusals: no --out, nothing asked, a bad kind
+    assert_eq!(code(idpr(&["request", "token", "--token-env", "IDPR_UNIT_T", "--audience", "orders"])), 1);
+    assert_eq!(code(idpr(&["request", "token", "--token-env", "IDPR_UNIT_T", "--out", o])), 1);
+    assert_eq!(code(idpr(&["request", "token", "--token-env", "IDPR_UNIT_T", "--audience", "orders", "--subject-token-type", "cookie", "--out", o])), 1);
+    std::env::remove_var("IDPR_UNIT_T");
+    std::env::remove_var("IDPR_UNIT_T2");
 }

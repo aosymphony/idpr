@@ -206,6 +206,24 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
                 with open(d / "refreshed.log", "a") as fh:
                     fh.write("refresh\n")
                 return self._send(200, json.dumps(tokens(issuer, c[0], None, dpop_jkt(self.headers.get("DPoP")))).encode(), "application/json")
+            if g == "urn:ietf:params:oauth:grant-type:token-exchange":
+                # RFC 8693: the subject's claims for the audience asked (a stand-in: the subject token is read, not
+                # verified); an actor token becomes the `act` claim; DIR/exchanged.log names what was asked
+                st, aud = f.get("subject_token", ""), f.get("audience")
+                if st.count(".") != 2 or not aud or f.get("subject_token_type") != "urn:ietf:params:oauth:token-type:access_token":
+                    return err("invalid_request")
+                if aud == "forbidden":
+                    return err("invalid_target")
+                pad = lambda x: x + "=" * (-len(x) % 4)
+                claims = json.loads(base64.urlsafe_b64decode(pad(st.split(".")[1])))
+                now = int(time.time())
+                new = dict(claims, aud=aud, azp=client, iat=now, exp=now + 120)
+                if f.get("actor_token"):
+                    act = json.loads(base64.urlsafe_b64decode(pad(f["actor_token"].split(".")[1])))
+                    new["act"] = {"sub": act.get("sub", "")}
+                with open(d / "exchanged.log", "a") as fh:
+                    fh.write(f"{aud} {'delegation' if f.get('actor_token') else 'impersonation'}\n")
+                return self._send(200, json.dumps({"access_token": sign(d, new, kid), "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": 120}).encode(), "application/json")
             return err("unsupported_grant_type")
 
         def _send(self, code, body, ctype, extra=None):

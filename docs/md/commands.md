@@ -76,6 +76,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | `login saml [--min L] [--max-age A] [--force true] [--timeout S] [--url-file F] [--output json]` | SP-initiated SAML: the AuthnRequest, the response posted to the loopback consumer address |
 | `logout [--provider P] [--revoke false]` | the kept refresh and access token revoked at the provider (RFC 7009, where it names a revocation endpoint), then dropped |
 | `revoke session --logout-token-file F \| --sub S \| --sid X [--provider P] [--keep 24h] [--reason R] [--dry-run true] [--output json]` | a person's or a session's tokens refused on the token path by every AO service: from the provider's back-channel logout token (verified) or by hand; `--dry-run true` records nothing |
+| `request token --token-file F \| --token-env V \| --cached true --audience A [--resource URI] [--scope S] [--requested-token-type T] [--actor-token-file F] --out FILE [--dry-run true] [--output json]` | exchange a token at the provider for one of another audience, resource or kind (RFC 8693, the command line client's authentication): the issued token goes to `--out` (0600), never to the output; `--actor-token-file` asks delegation (the token's `act`); `--dry-run true` shows the request without the tokens and sends nothing |
 | `list revocations [--output json]` | the revocations in force: subject, session, when it ended, kept until, why |
 | `list requirements [--output json]` | the per-action requirements in force |
 | `list profiles [--output json]` | the driver profiles with their footprint |

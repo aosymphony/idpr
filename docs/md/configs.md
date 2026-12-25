@@ -56,7 +56,7 @@ topic: configs
 | `saml.allow_cbc_encryption` | `false` | accept AES-CBC content encryption besides AES-GCM (a provider's older default) |
 | `app.realm`, `app.client`, `app.redirects`, `app.cli_client`, `app.cli_redirects` | the provider's realm and client, else `ao`, `ao-fleet`; no command-line client | AO's footprint for render, diff and apply |
 | `manage.client_id` + `client_secret_file` \| `client_secret_env` | none | Keycloak: a service-account client of the realm (realm-management's client, realm and group rights) |
-| `manage.token_file` \| `token_env` | none | ZITADEL: a machine user's personal access token; Keycloak: an admin token |
+| `manage.token_file` \| `token_env` | none | ZITADEL: a machine user's personal access token; Keycloak: an admin token; idra: an API key as `<name>$<secret>` |
 | `tokens.access_profile` | `lenient` | `lenient`: an RFC 9068 access token (`typ` `at+jwt`) or a plain JWT that is no ID token; `rfc9068`: only `typ` `at+jwt` |
 | `tokens.introspection` | `false` | an opaque access token (no JWT) checked at the provider's introspection endpoint (RFC 7662) with the provider's login client and its secret |
 | `tokens.introspection_ttl` | `60s` | how long an active answer is believed (never beyond the token's `exp`) |

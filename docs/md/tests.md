@@ -13,10 +13,10 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 21 cases in 21 scenario files |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 14 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 22 cases in 22 scenario files |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 15 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 7 |
-| unit tests | `#[test]` in the crates' `src/` | 129 |
+| unit tests | `#[test]` in the crates' `src/` | 135 |
 | integration tests | `#[test]` in the crates' `tests/` | 87 |
 
 ### Rust tests per crate
@@ -27,7 +27,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 | `idpr-axum` | 0 | 13 | 0 |
 | `idpr-core` | 57 | 3 | 0 |
 | `idpr-entra` | 3 | 5 | 0 |
-| `idpr-mgmt` | 11 | 0 | 0 |
+| `idpr-mgmt` | 17 | 0 | 0 |
 | `idpr-oidc` | 21 | 50 | 1 |
 | `idpr-saml` | 6 | 13 | 0 |
 | `idpr-tower` | 0 | 2 | 0 |
@@ -43,12 +43,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 
 | command | kind | test | check | what it proves |
 |---|---|---|---|---|
-| `apply manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `apply manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `apply manifest` | unit | `aoex-idpr` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
 | `apply manifest` | unit | `aoex-idpr` `four_eyes_uses_a_second_persons_approval_once` | test | four eyes uses a second persons approval once |
 | `apply manifest` | unit | `aoex-idpr` `the_approval_is_taken_off_the_call` | test | the approval is taken off the call |
 | `apply manifest` | unit | `idpr-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
 | `apply manifest` | unit | `idpr-mgmt` `the_journal_writes_the_bytes_the_old_append_wrote` | test | the journal writes the bytes the old append wrote |
+| `apply manifest` | cli, integration | `live-idra-manifest` | live-unverified | Scenario (recorded run): diff and apply manifest at idra (op/idra) over its API with an API key — the drift named, a dry run that changes nothing, the apply, no drift after it, a change behind idpr's back put right, a w… |
 | `apply manifest` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `apply manifest` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `apply manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idpr's bac… |
@@ -78,11 +79,12 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check token` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
 | `check token` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
 | `delete policy` | — | — | — | excluded by the test plan |
-| `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `diff manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `diff manifest` | unit | `aoex-idpr` `diff_and_apply_need_a_management_account_and_apply_is_a_dry_run_by_default` | test | diff and apply need a management account and apply is a dry run by default |
 | `diff manifest` | unit | `idpr-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
 | `diff manifest` | unit | `idpr-mgmt` `concurrent_writers_keep_the_chain_whole` | test | concurrent writers keep the chain whole |
 | `diff manifest` | stress | `idpr-mgmt` `concurrent_writers_keep_the_chain_whole` | test | concurrent writers keep the chain whole |
+| `diff manifest` | cli, integration | `live-idra-manifest` | live-unverified | Scenario (recorded run): diff and apply manifest at idra (op/idra) over its API with an API key — the drift named, a dry run that changes nothing, the apply, no drift after it, a change behind idpr's back put right, a w… |
 | `diff manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idpr's bac… |
 | `diff manifest` | cli, integration | `live-keycloak-terraform` | live-unverified | the Terraform rendering of the manifest applied by OpenTofu to a live Keycloak realm |
 | `diff manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
@@ -92,11 +94,11 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `get policy` | — | — | — | excluded by the test plan |
 | `info` | cli | `info-docs-config-assurance` | asserted | idpr info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
 | `info` | unit | `aoex-idpr` `info_and_docs_describe_the_family` | test | info and docs describe the family |
-| `list profiles` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `list profiles` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `list profiles` | unit | `aoex-idpr` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 | `list profiles` | integration | `idra:idp-login` (idp-login) | exit | start identity-provider (unmodified Rauthy, loopback) → add service-provider → a person signs in with the code and PKCE → idpr gives the AO principal with its groups and role → stop identity-provider |
 | `list requirements` | cli | `info-docs-config-assurance` | asserted | idpr info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
-| `list requirements` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `list requirements` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `list requirements` | unit | `aoex-idpr` `check_assurance_allows_or_asks_for_a_step_up_by_the_requirements` | test | check assurance allows or asks for a step up by the requirements |
 | `list revocations` | cli | `session-revocation-stand-in` | asserted | revoke session records a verified back-channel logout token |
 | `list revocations` | unit | `aoex-idpr` `a_revoked_session_is_refused_on_the_token_path` | test | a revoked session is refused on the token path |
@@ -134,7 +136,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `logout` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `logout` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `logout` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
-| `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `render manifest` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
 | `render manifest` | unit | `aoex-idpr` `render_manifest_writes_aos_footprint_in_every_form` | test | render manifest writes aos footprint in every form |
 | `render manifest` | cli, integration | `live-idra` | live-unverified | login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1) |
@@ -165,7 +167,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `show principal` | unit | `aoex-idpr` `an_ended_kept_token_is_renewed_and_logout_revokes_it` | test | an ended kept token is renewed and logout revokes it |
 | `show principal` | cli, integration | `live-entra` | live-unverified | Scenario (recorded run, needs a tenant): check token and show principal against a live Microsoft Entra ID tenant — the v2 issuer, tid, the group overage resolved through Microsoft Graph and the group names. |
 | `show principal` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
-| `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
+| `show profile` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak, ZITADEL and Entra ID, diff… |
 | `show profile` | unit | `aoex-idpr` `profiles_and_the_configuration_in_force_show` | test | profiles and the configuration in force show |
 
 ## 3. Not tested yet

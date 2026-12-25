@@ -227,7 +227,7 @@ pub struct AppSettings {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct ManageSettings {
-    /// the provider's address (default: Keycloak's server, ZITADEL's issuer)
+    /// the provider's address (default: Keycloak's server, ZITADEL's or idra's issuer)
     pub url: Option<String>,
     pub client_id: Option<String>,
     pub client_secret_file: Option<PathBuf>,

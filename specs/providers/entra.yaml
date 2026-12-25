@@ -31,4 +31,4 @@ contributes:
     crate: idpr-core
     operations: [render]
     state: partial
-    note: "the app registrations (web, public client with device code), app roles, the groups claim, v2 tokens, acrs, the authentication contexts — YAML for the tenant's team; diff, apply and Terraform are Later"
+    note: "the app registrations (web, public client with device code), app roles, the groups claim, v2 tokens, acrs, the authentication contexts — YAML and Terraform (hashicorp/azuread) for the tenant's team; diff and apply are Later"

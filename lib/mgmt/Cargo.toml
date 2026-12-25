@@ -18,10 +18,10 @@ serde_json.workspace = true
 # the hash-chained audit: the fleet's journal
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.72", features = ["journal"] }
 time.workspace = true
+# the stable ids of the Entra app roles in the Terraform rendering; the differential test's copy of the journal's append
+sha2 = "0.10"
 
 [dev-dependencies]
-# the differential test's copy of the append the journal replaced
-sha2 = "0.10"
 axum.workspace = true
 tempfile.workspace = true
 tokio.workspace = true

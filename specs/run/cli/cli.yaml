@@ -825,8 +825,8 @@ commands:
             value: PROVIDER
           format:
             help: |-
-              The format: yaml, terraform (Keycloak, ZITADEL),
-              metadata (the SAML service provider's)
+              The format: yaml, terraform (Keycloak, ZITADEL, Entra
+              ID), metadata (the SAML service provider's)
             type: enum
             value: FORMAT
             default: yaml

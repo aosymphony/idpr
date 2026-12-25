@@ -5,7 +5,8 @@
 //! - **reads** the provider into the same model — only what the manifest
 //!   names (AO's clients by id or name, AO's roles, AO's groups, the realm
 //!   settings AO needs): [`keycloak::Keycloak`] over the Admin REST API,
-//!   [`zitadel::Zitadel`] over the Management API;
+//!   [`zitadel::Zitadel`] over the Management API, [`idra::Idra`] over
+//!   idra's API with an API key;
 //! - reports the **drift** ([`idpr_core::manifest::drift`]) — `diff
 //!   manifest`, assisted mode, a read-only account is enough;
 //! - **applies** what drifted — creates what is missing, changes what
@@ -20,10 +21,12 @@
 //!
 //! The management credentials (a Keycloak service-account client limited
 //! to realm-management's client, realm and group roles; a ZITADEL machine
-//! user's token with the project-owner role) are referenced by idpr's
+//! user's token with the project-owner role; an idra API key limited to the
+//! access groups Clients, Roles and Groups) are referenced by idpr's
 //! configuration, read when used, never printed.
 
 pub mod audit;
+pub mod idra;
 pub mod keycloak;
 pub mod terraform;
 pub mod zitadel;
@@ -94,7 +97,7 @@ pub(crate) async fn json_of(r: reqwest::Response, what: &str) -> Result<Value> {
     if !status.is_success() {
         let msg = ["errorMessage", "error_description", "message", "error"].iter().find_map(|k| v.get(*k).and_then(Value::as_str)).unwrap_or("");
         let hint = match status.as_u16() {
-            401 => " — the management credentials were not accepted (Keycloak 26.8: the management client needs the client scope kc-admin-api, the admin API's audience)",
+            401 => " — the management credentials were not accepted (Keycloak 26.8: the management client needs the client scope kc-admin-api, the admin API's audience; idra: the API key as `<name>$<secret>`)",
             403 => " — the management account may not do this (its rights are limited to AO's footprint; it needs the right named in the manual)",
             _ => "",
         };

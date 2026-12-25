@@ -80,7 +80,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 | `list revocations [--output json]` | the revocations in force: subject, session, when it ended, kept until, why |
 | `list requirements [--output json]` | the per-action requirements in force |
 | `list profiles [--output json]` | the driver profiles with their footprint |
-| `render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--cli-redirect URI]… [--format yaml\|terraform\|metadata] [--out F]` | AO's footprint in the provider, with its SHA-256; Terraform for Keycloak and ZITADEL; the SAML SP metadata |
+| `render manifest [--profile P] [--realm R] [--client C] [--redirect URI]… [--cli-client C] [--cli-redirect URI]… [--format yaml\|terraform\|metadata] [--out F]` | AO's footprint in the provider, with its SHA-256; Terraform for Keycloak, ZITADEL and Entra ID; the SAML SP metadata |
 | `diff manifest [the app flags] [--fail-on-drift true] [--output json]` | the drift between the provider and the manifest (Keycloak, ZITADEL), audited |
 | `apply manifest [the app flags] [--dry-run false] [--output json]` | a dry run by default; `--dry-run false` creates what is missing and changes what differs — four eyes on a production estate, audited |
 | `info [--output json]` | what idpr is, and which of its commands are built |
@@ -113,4 +113,4 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 |---|---|
 | 0 | done: allowed, valid, applied |
 | 1 | refused: an invalid token or assertion, a step-up needed, a login refused or short, no session, four eyes, drift with `--fail-on-drift true` or left after an apply, a wrong configuration, the provider unreachable |
-| 2 | a Later part: diff and apply for Entra ID and idra, Terraform for Entra ID, idra and generic providers |
+| 2 | a Later part: diff and apply for Entra ID, Terraform for idra and generic providers |

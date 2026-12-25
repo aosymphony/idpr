@@ -21,9 +21,8 @@ topic: plans
 | the recorded run of the introspection of opaque tokens | Keycloak issues no opaque access tokens: the run belongs to a provider that does (ZITADEL); proven against the stand-in only |
 | the recorded run of certificate-bound tokens (mutual TLS) | needs a provider container that speaks TLS and asks for the client certificate; the live Keycloak fixture runs on plain http; proven against the stand-in only |
 | a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
-| diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
-| diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |
-| the Terraform rendering for Entra ID (azuread provider) | follows the Entra diff and apply; the YAML manifest serves the tenant's team meanwhile |
+| diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode: YAML, or Terraform for the azuread provider); a Graph application-management permission is a bank's decision |
+| the recorded run of diff and apply at idra | prepared for the gate's live tier (`specs/test/cli/wf/live-idra-manifest.yaml`), not yet recorded there; proven against a stand-in of idra's API shapes |
 | an AO session from a provider login | `aoex idpr login` keeps the provider's token (`--cached true`); op/usrm turning it into an AO session is proposal P6 |
 | the migration of an estate's provider (links re-made by a stable attribute, approved) | needs op/usrm's link writes (P2) |
 

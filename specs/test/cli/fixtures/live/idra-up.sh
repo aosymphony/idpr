@@ -5,7 +5,7 @@
 # store under DIR, plain http on an acquired loopback port. Bootstrapped from DIR/bootstrap
 # (written here): AO's command-line client `ao-cli` (public: the device grant and the
 # code with PKCE to the loopback), the roles and groups AO maps, the user anna
-# (ao-users). Writes DIR/env (IDRA_URL, IDRA_PID). Exit 77 (SKIP) without the binary. Stopped by
+# (ao-users); with IDRA_API_KEY=1 an API key for idpr's management account (DIR/api.key). Writes DIR/env (IDRA_URL, IDRA_PID). Exit 77 (SKIP) without the binary. Stopped by
 # idra-down.sh DIR, else by its watchdog (DIR gone, or IDRA_TTL seconds).
 set -euo pipefail
 dir="$1"; here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -37,11 +37,23 @@ j("clients", [{"id": "ao-cli", "name": "AO command line", "secret": None, "redir
 j("users", [{"email": "anna@example.org", "preferred_username": "anna", "given_name": "Anna", "family_name": "Example", "language": "en",
              "password": {"Plain": pw}, "roles": ["ao-viewer"], "groups": ["ao-users"], "enabled": True, "email_verified": True}])
 PY
+# IDRA_API_KEY=1: an API key for idpr's management account, limited to AO's footprint — the access
+# groups Clients, Roles, Groups (read, create, update) and Secrets (read): DIR/api.key holds it as
+# idra takes it (`<name>\$<secret>`, 0600)
+apikey=""
+if [ "${IDRA_API_KEY:-0}" = 1 ]; then
+  ksecret="$(secret)$(secret)"
+  kjson='{"name":"ao-idpr","exp":null,"access":[{"group":"Clients","access_rights":["read","create","update"]},{"group":"Roles","access_rights":["read","create","update"]},{"group":"Groups","access_rights":["read","create","update"]},{"group":"Secrets","access_rights":["read"]}]}'
+  apikey="api_key = '$(printf %s "$kjson" | base64 | tr -d '\n')'
+api_key_secret = '$ksecret'"
+  ( umask 077; printf '%s$%s\n' ao-idpr "$ksecret" > "$dir/api.key" )
+fi
 cat > "$dir/config.toml" <<TOML
 [bootstrap]
 admin_email = 'admin@example.org'
 password_plain = '$(cat "$dir/admin.pw")'
 bootstrap_dir = '$dir/bootstrap'
+$apikey
 [cluster]
 node_id = 1
 nodes = ["1 127.0.0.1:$raft 127.0.0.1:$api"]

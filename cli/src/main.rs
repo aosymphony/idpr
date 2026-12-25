@@ -512,7 +512,7 @@ enum RenderCmd {
     Manifest {
         #[command(flatten)]
         app: manage::AppFlags,
-        /// The format: yaml, terraform (Keycloak, ZITADEL), metadata (the SAML service provider's).
+        /// The format: yaml, terraform (Keycloak, ZITADEL, Entra ID), metadata (the SAML service provider's).
         #[arg(long, default_value = "yaml", value_parser = ["yaml", "terraform", "metadata"])]
         format: String,
         /// Write it to this file (empty = standard output).

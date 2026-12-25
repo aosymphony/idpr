@@ -11,6 +11,7 @@ dpop-stand-in                   single-fake  wf/dpop-stand-in.yaml
 info-docs-config-assurance      single       wf/info-docs-config-assurance.yaml
 kept-login-renewal              single-fake  wf/kept-login-renewal.yaml
 live-entra                      single       wf/live-entra.yaml
+live-idra-manifest              single       wf/live-idra-manifest.yaml
 live-idra                       single       wf/live-idra.yaml
 live-keycloak-clients           single       wf/live-keycloak-clients.yaml
 live-keycloak-logins            single       wf/live-keycloak-logins.yaml

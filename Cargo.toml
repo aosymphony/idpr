@@ -14,7 +14,7 @@
 # gitignored .cargo/config.toml [patch] blocks.
 [workspace]
 resolver = "2"
-members = ["lib/core", "lib/oidc", "lib/axum", "lib/user", "lib/entra", "lib/saml", "lib/mgmt", "cli"]
+members = ["lib/core", "lib/oidc", "lib/axum", "lib/tower", "lib/user", "lib/entra", "lib/saml", "lib/mgmt", "cli"]
 
 [workspace.package]
 version      = "1.0.0"
@@ -27,6 +27,7 @@ readme       = "README.md"
 [workspace.dependencies]
 idpr-core    = { path = "lib/core" }
 idpr-oidc    = { path = "lib/oidc" }
+idpr-tower   = { path = "lib/tower" }
 idpr-user    = { path = "lib/user" }
 idpr-entra   = { path = "lib/entra" }
 idpr-saml    = { path = "lib/saml" }

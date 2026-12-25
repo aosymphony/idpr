@@ -11,7 +11,7 @@
 - AO's footprint in the provider (clients, roles, groups, claim mappers, step-up levels) is a manifest: rendered as YAML or Terraform for the provider's team, compared with the provider (the drift), applied — a dry run by default, four eyes on a production estate.
 - The accounts, the subject links and AO's own sessions stay op/usrm's; idpr reads them.
 
-> **substrate · platform** · surfaces: **CLI** (`aoex-idpr`) + **libraries** (`idpr-core`, `idpr-oidc`, `idpr-axum`, `idpr-user`, `idpr-entra`, `idpr-saml`, `idpr-mgmt`)
+> **substrate · platform** · surfaces: **CLI** (`aoex-idpr`) + **libraries** (`idpr-core`, `idpr-oidc`, `idpr-axum`, `idpr-tower`, `idpr-user`, `idpr-entra`, `idpr-saml`, `idpr-mgmt`)
 
 ## The crates
 
@@ -23,6 +23,7 @@
 | `idpr-saml` (lib/saml) | AO as a SAML service provider: the AuthnRequest, the response checked (XML signature by bergshamra against the provider's configured certificates, the consumed assertion covered, every protocol rule), the SP metadata, the replay guard |
 | `idpr-mgmt` (lib/mgmt) | the management plane: Keycloak (Admin REST) and ZITADEL (Management API) read into the manifest's model, the apply, the Terraform rendering, the hash-chained audit |
 | `idpr-axum` (lib/axum) | the extractors of AO's services: `Principal`, `RequireAssurance<Action>` |
+| `idpr-tower` (lib/tower) | a tower layer for AO's services not on axum: the caller (`Authenticated`) in the request's extensions, else 401 with the challenge |
 | `idpr-user` (lib/user) | idpr over op/usrm: an AO session → the principal, op/usrm's subject links as the link table, the identity file's providers (Keycloak, the presets, plain OIDC) |
 | `aoex-idpr` (cli) | the command |
 

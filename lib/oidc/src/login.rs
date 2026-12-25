@@ -39,7 +39,14 @@ pub enum TokenAuth {
     Basic,
     /// `client_secret_post`
     Post,
+    /// `private_key_jwt` (RFC 7523): an assertion signed with the client's
+    /// key ([`crate::fapi::ClientAssertionKey`]), no shared secret
+    #[serde(rename = "private_key_jwt")]
+    PrivateKeyJwt,
 }
+
+/// The authorization request's parameters, and what the callback is checked against.
+type Pending = BTreeMap<String, String>;
 
 /// A client of the provider.
 #[derive(Clone)]
@@ -53,6 +60,8 @@ pub struct OidcClient {
     /// DPoP (RFC 9449): the key the token requests prove — the provider
     /// binds the tokens to it (none: bearer tokens)
     pub dpop: Option<std::sync::Arc<crate::DpopKey>>,
+    /// `private_key_jwt`: the client's signing key
+    pub assertion_key: Option<std::sync::Arc<crate::fapi::ClientAssertionKey>>,
 }
 
 impl std::fmt::Debug for OidcClient {
@@ -135,7 +144,19 @@ impl OidcClient {
         if client_id.trim().is_empty() {
             return Err(IdprError::Config("no client id".into()));
         }
-        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth, dpop: None })
+        Ok(OidcClient { http, disc, client_id: client_id.to_string(), client_secret: client_secret.filter(|s| !s.is_empty()), token_auth, dpop: None, assertion_key: None })
+    }
+
+    /// The same client authenticating by `private_key_jwt` with this key.
+    pub fn with_assertion_key(mut self, key: std::sync::Arc<crate::fapi::ClientAssertionKey>) -> Self {
+        self.token_auth = TokenAuth::PrivateKeyJwt;
+        self.assertion_key = Some(key);
+        self
+    }
+
+    /// Whether the client authenticates (a secret or a key) — a confidential client.
+    pub fn confidential(&self) -> bool {
+        self.client_secret.is_some() || (self.token_auth == TokenAuth::PrivateKeyJwt && self.assertion_key.is_some())
     }
 
     /// The same client proving its token requests with a DPoP key.
@@ -154,25 +175,67 @@ impl OidcClient {
     /// the S256 challenge and the step-up parameters.
     pub fn code_start(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<CodeStart> {
         let auth = self.endpoint("authorization_endpoint", &self.disc.authorization_endpoint)?;
-        let state = random_token(24)?;
-        let nonce = random_token(24)?;
-        let verifier = random_token(48)?;
+        let (params, pending) = self.authorization_params(redirect_uri, scopes, extra)?;
         let mut u = reqwest::Url::parse(&auth).map_err(|e| IdprError::Provider(format!("{auth}: {e}")))?;
         {
             let mut q = u.query_pairs_mut();
-            q.append_pair("response_type", "code");
-            q.append_pair("client_id", &self.client_id);
-            q.append_pair("redirect_uri", redirect_uri);
-            q.append_pair("scope", &scope_line(scopes));
-            q.append_pair("state", &state);
-            q.append_pair("nonce", &nonce);
-            q.append_pair("code_challenge", &pkce_challenge(&verifier));
-            q.append_pair("code_challenge_method", "S256");
-            for (k, v) in extra {
+            for (k, v) in &params {
                 q.append_pair(k, v);
             }
         }
+        Ok(CodeStart { url: u.to_string(), pending })
+    }
+
+    /// The authorization request's parameters (state, nonce, the S256
+    /// challenge, the step-up words; with DPoP its key's `dpop_jkt`) and
+    /// what the caller keeps.
+    fn authorization_params(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<(Vec<(String, String)>, Pending)> {
+        let state = random_token(24)?;
+        let nonce = random_token(24)?;
+        let verifier = random_token(48)?;
+        let mut p: Vec<(String, String)> = vec![
+            ("response_type".into(), "code".into()),
+            ("client_id".into(), self.client_id.clone()),
+            ("redirect_uri".into(), redirect_uri.to_string()),
+            ("scope".into(), scope_line(scopes)),
+            ("state".into(), state.clone()),
+            ("nonce".into(), nonce.clone()),
+            ("code_challenge".into(), pkce_challenge(&verifier)),
+            ("code_challenge_method".into(), "S256".into()),
+        ];
+        if let Some(k) = &self.dpop {
+            // RFC 9449 §10: the code bound to the key that will redeem it
+            p.push(("dpop_jkt".into(), k.jkt().to_string()));
+        }
+        p.extend(extra.iter().cloned());
         let pending = BTreeMap::from([("state".into(), state), ("nonce".into(), nonce), ("verifier".into(), verifier), ("redirect_uri".into(), redirect_uri.to_string())]);
+        Ok((p, pending))
+    }
+
+    /// START A CODE LOGIN BY A PUSHED REQUEST (RFC 9126): the parameters go
+    /// to the provider's pushed authorization request endpoint with the
+    /// client's authentication; the browser gets only `client_id` and the
+    /// `request_uri` the provider answered.
+    pub async fn code_start_par(&self, redirect_uri: &str, scopes: &[String], extra: &[(String, String)]) -> Result<CodeStart> {
+        let auth = self.endpoint("authorization_endpoint", &self.disc.authorization_endpoint)?;
+        let ep = self.endpoint("pushed_authorization_request_endpoint", &self.disc.pushed_authorization_request_endpoint)?;
+        let (mut params, mut pending) = self.authorization_params(redirect_uri, scopes, extra)?;
+        // the client authenticates by itself: client_id rides in the form (or the basic header)
+        params.retain(|(k, _)| k != "client_id");
+        let rb = self.authed(self.http.post(&ep), &mut params);
+        let r = rb.form(&params).send().await.map_err(|e| IdprError::Provider(format!("{ep}: {e}")))?;
+        let status = r.status();
+        let v: Value = r.json().await.map_err(|e| IdprError::Provider(format!("{ep}: the pushed request: {e}")))?;
+        if !status.is_success() {
+            return Err(match provider_error(&v, status) {
+                IdprError::Provider(m) => IdprError::Provider(format!("the pushed authorization request: {m}")),
+                e => e,
+            });
+        }
+        let request_uri = v.get("request_uri").and_then(Value::as_str).filter(|u| !u.is_empty()).ok_or_else(|| IdprError::Provider("the pushed authorization request gave no request_uri".into()))?;
+        let mut u = reqwest::Url::parse(&auth).map_err(|e| IdprError::Provider(format!("{auth}: {e}")))?;
+        u.query_pairs_mut().append_pair("client_id", &self.client_id).append_pair("request_uri", request_uri);
+        pending.insert("par".into(), "true".into());
         Ok(CodeStart { url: u.to_string(), pending })
     }
 
@@ -186,6 +249,15 @@ impl OidcClient {
         let want = pending.get("state").filter(|s| !s.is_empty()).ok_or_else(|| IdprError::Config("no login is pending".into()))?;
         if query.get("state") != Some(want) {
             return Err(IdprError::Claim("state: the callback's state is not this login's".into()));
+        }
+        // RFC 9207: the response names its issuer — the configured one (a mix-up refused);
+        // required when the provider says it sends it, or under FAPI 2.0
+        match query.get("iss") {
+            Some(i) if *i != self.disc.issuer => return Err(IdprError::WrongIssuer { got: i.clone(), want: self.disc.issuer.clone() }),
+            None if self.disc.authorization_response_iss_parameter_supported || pending.get("require_iss").is_some() => {
+                return Err(IdprError::Claim("iss: the authorization response names no issuer (RFC 9207)".into()));
+            }
+            _ => {}
         }
         let code = query.get("code").filter(|c| !c.is_empty()).ok_or_else(|| IdprError::Provider("the callback carries no code".into()))?;
         let mut form = vec![
@@ -325,7 +397,17 @@ impl OidcClient {
                 form.push(("client_secret".into(), s.clone()));
                 rb
             }
-            (None, _) => {
+            (_, TokenAuth::PrivateKeyJwt) if self.assertion_key.is_some() => {
+                let k = self.assertion_key.as_ref().expect("checked");
+                form.push(("client_id".into(), self.client_id.clone()));
+                form.push(("client_assertion_type".into(), crate::fapi::ASSERTION_TYPE.into()));
+                // an assertion that cannot be made sends none: the provider refuses the request
+                if let Ok(a) = k.assertion(&self.client_id, &self.disc.issuer) {
+                    form.push(("client_assertion".into(), a));
+                }
+                rb
+            }
+            (None, _) | (Some(_), TokenAuth::PrivateKeyJwt) => {
                 form.push(("client_id".into(), self.client_id.clone()));
                 rb
             }

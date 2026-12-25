@@ -95,6 +95,7 @@ The rule and the table: ao `docs/md/commands.md`, "The command groups".
 
 ## The logins
 
+- `login code` pushes its request (RFC 9126) with `cli.par`, under `cli.fapi2`, or when the provider requires it; the client authenticates by `private_key_jwt` with `cli.token_auth: private_key_jwt`; under `cli.fapi2` a client that does not meet the FAPI 2.0 security profile is refused with what is missing, and `login device` is refused.
 - `--min` and `--max-age` ask the provider for a step-up in its own words (Keycloak, idra: `acr_values`; ZITADEL, a generic provider: `prompt=login` + `max_age`; Entra ID: a claims request for the authentication context; SAML: `RequestedAuthnContext`); a login that comes back short is refused, never retried.
 - The code login and `login saml` listen on the loopback only (`http://127.0.0.1:<port>/…`); `--url-file` also writes the address to open.
 

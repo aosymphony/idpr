@@ -27,6 +27,10 @@
 //!   token bound to their key (`cnf.jkt`); the command line's key and
 //!   proofs ([`DpopKey`]). A DPoP-bound token presented as a bearer token
 //!   is refused ([`OidcAuthenticator`]'s `resolve`).
+//! - [`fapi`]: client authentication by `private_key_jwt` (RFC 7523,
+//!   [`ClientAssertionKey`]), the pushed authorization request (RFC 9126,
+//!   [`OidcClient::code_start_par`]), the authorization response's issuer
+//!   (RFC 9207) and the FAPI 2.0 security profile's rules ([`Fapi2`]).
 //! - The kinds: an access token is no ID token and the other way round
 //!   ([`check_access_token`], RFC 9068 `typ` `at+jwt`, strict on request:
 //!   [`AccessProfile::Rfc9068`]; [`check_id_token_kind`]).
@@ -49,6 +53,8 @@ mod discovery;
 #[cfg(feature = "http")]
 pub mod dpop;
 #[cfg(feature = "http")]
+pub mod fapi;
+#[cfg(feature = "http")]
 mod introspect;
 #[cfg(feature = "http")]
 mod jwks;
@@ -65,6 +71,8 @@ pub use discovery::Discovery;
 pub use discovery::{discover, http_client};
 #[cfg(feature = "http")]
 pub use dpop::{DpopKey, DpopVerifier, ProofRequest};
+#[cfg(feature = "http")]
+pub use fapi::{ClientAssertionKey, Fapi2, FAPI2_ALGORITHMS};
 #[cfg(feature = "http")]
 pub use introspect::Introspector;
 #[cfg(feature = "http")]

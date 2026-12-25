@@ -46,7 +46,7 @@ impl Introspector {
         if client.disc.introspection_endpoint.is_none() {
             return Err(IdprError::Config(format!("{}: the discovery document names no introspection_endpoint", client.disc.issuer)));
         }
-        if client.client_secret.is_none() {
+        if !client.confidential() {
             return Err(IdprError::Config("introspection needs a confidential client (the provider answers no public client)".into()));
         }
         Ok(Introspector {

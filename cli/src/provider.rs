@@ -74,7 +74,7 @@ impl Estate {
     pub async fn validator(&self, disc: &Discovery, audiences: &[&str]) -> Result<Arc<TokenValidator>, Fail> {
         let (min_refresh, default_ttl, max_ttl) = self.cfg.jwks.durations()?;
         let cache = JwksCache::new(Box::new(HttpJwks { client: self.http()?, uri: disc.jwks_uri.clone() }), min_refresh, default_ttl, max_ttl);
-        let mut vc = ValidatorConfig::new(&self.provider.issuer, audiences)?;
+        let mut vc = if self.cfg.cli.fapi2 { ValidatorConfig::with_algorithms(&self.provider.issuer, audiences, idpr_oidc::FAPI2_ALGORITHMS)? } else { ValidatorConfig::new(&self.provider.issuer, audiences)? };
         vc.access_profile = if self.cfg.tokens.rfc9068()? { AccessProfile::Rfc9068 } else { AccessProfile::Lenient };
         Ok(Arc::new(TokenValidator::new(vc, Arc::new(cache))))
     }
@@ -137,8 +137,21 @@ impl Estate {
     /// else the provider's login client with its secret.
     pub fn cli_client(&self, disc: Discovery) -> Result<OidcClient, Fail> {
         let id = self.cfg.cli.client_id.clone().unwrap_or_else(|| self.provider.client_id.clone());
-        let secret = if id == self.provider.client_id { self.provider.client_secret()? } else { None };
-        let c = OidcClient::new(self.http()?, disc, &id, secret, self.token_auth())?;
+        let cli = &self.cfg.cli;
+        let key_auth = cli.token_auth.as_deref() == Some("private_key_jwt");
+        let secret = if id == self.provider.client_id && !key_auth { self.provider.client_secret()? } else { None };
+        let auth = match cli.token_auth.as_deref() {
+            Some("client_secret_post") => TokenAuth::Post,
+            Some("client_secret_basic") => TokenAuth::Basic,
+            _ => self.token_auth(),
+        };
+        let mut c = OidcClient::new(self.http()?, disc, &id, secret, auth)?;
+        if key_auth {
+            // RFC 7523: the client's private key (a secret file, 0600 checked)
+            let f = cli.private_key_file.as_ref().ok_or_else(|| Fail(1, "cli: private_key_jwt needs private_key_file".into()))?;
+            let pem = fndn_prim::secret::secret_text(f).map_err(|e| Fail(1, format!("cli.private_key_file: {e}")))?;
+            c = c.with_assertion_key(Arc::new(idpr_oidc::ClientAssertionKey::from_pem(&pem, cli.private_key_id.clone(), cli.private_key_alg.as_deref())?));
+        }
         // DPoP: a fresh key per login (RFC 9449); the renewal takes the kept one
         Ok(if self.cfg.cli.dpop { c.with_dpop(Arc::new(idpr_oidc::DpopKey::generate()?)) } else { c })
     }

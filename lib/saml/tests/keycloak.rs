@@ -31,6 +31,10 @@ fn cfg() -> SpConfig {
         idp_cert_files: vec![fx("keycloak-26.8.2-idp.pem").into()],
         name_id_format: "urn:oasis:names:tc:SAML:2.0:nameid-format:persistent".into(),
         idp_cert_pems: Vec::new(),
+        sp_key_file: None,
+        sp_cert_file: None,
+        sign_requests: false,
+        allow_cbc_encryption: false,
     }
 }
 
@@ -171,7 +175,7 @@ fn a_failed_status_and_an_encrypted_assertion() {
     let x = response().replace("urn:oasis:names:tc:SAML:2.0:status:Success", "urn:oasis:names:tc:SAML:2.0:status:Requester");
     assert!(matches!(cfg().consume_xml(&x, Some(REQ), false, then()), Err(IdprError::Provider(m)) if m.contains("Requester")));
     let e = "<samlp:Response xmlns:samlp=\"urn:oasis:names:tc:SAML:2.0:protocol\" xmlns:saml=\"urn:oasis:names:tc:SAML:2.0:assertion\"><saml:EncryptedAssertion/></samlp:Response>";
-    assert!(matches!(cfg().consume_xml(e, Some(REQ), false, then()), Err(IdprError::NotBuilt(_))));
+    assert!(matches!(cfg().consume_xml(e, Some(REQ), false, then()), Err(IdprError::Config(m)) if m.contains("sp_key_file")), "an encrypted assertion without AO's key");
 }
 
 #[test]

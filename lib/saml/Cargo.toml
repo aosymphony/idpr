@@ -6,7 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 readme.workspace = true
-description = "idpr — AO as a SAML 2.0 service provider: the AuthnRequest (HTTP-Redirect, RequestedAuthnContext for a step-up), the response checked (XML-DSig by bergshamra against the provider's configured keys, the consumed assertion covered by node identity, issuer, destination, InResponseTo, audience, time window, bearer confirmation, no DTD), the SP metadata"
+description = "idpr — AO as a SAML 2.0 service provider: the AuthnRequest (HTTP-Redirect, RequestedAuthnContext for a step-up, signed on request), an encrypted assertion decrypted (RSA-OAEP, AES-GCM), the response checked (XML-DSig by bergshamra against the provider's configured keys, the consumed assertion covered by node identity, issuer, destination, InResponseTo, audience, time window, bearer confirmation, no DTD), the SP metadata"
 publish = false
 
 [dependencies]
@@ -18,6 +18,8 @@ base64 = "0.22"
 bergshamra = { version = "0.12", default-features = false, features = ["aws-lc"] }
 uppsala = "0.12"
 flate2 = "1"
+# the HTTP-Redirect query signature of a signed AuthnRequest
+ring = "0.17"
 getrandom = "0.2"
 serde.workspace = true
 serde_json.workspace = true

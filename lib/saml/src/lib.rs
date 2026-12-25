@@ -21,7 +21,19 @@
 //!   `InResponseTo` this SP's request, the audience this SP, the time
 //!   window (±60 s), a bearer confirmation, exactly one assertion, no DTD.
 //! - SHA-1 signatures are refused (bergshamra built without its legacy
-//!   algorithms); an encrypted assertion is refused by name.
+//!   algorithms).
+//! - An ENCRYPTED ASSERTION (`EncryptedAssertion`, XML Encryption) is
+//!   decrypted with the service provider's key (`sp_key_file`, 0600): the
+//!   key transported by RSA-OAEP only (never RSA PKCS#1 v1.5), the content
+//!   by AES-GCM (AES-CBC only when `allow_cbc_encryption`), no cipher
+//!   reference; every decryption failure answers the same words (no
+//!   oracle). The decrypted assertion must carry its own valid signature
+//!   (the Response's signature covered the ciphertext, not it); then the
+//!   same rules as above.
+//! - A SIGNED AUTHNREQUEST (`sign_requests`): the HTTP-Redirect binding's
+//!   query signature (`SigAlg`, `Signature`; RSA-SHA256 or ECDSA-SHA256)
+//!   with `sp_key_file`; the metadata then says `AuthnRequestsSigned` and
+//!   names `sp_cert_file` for signing and encryption.
 //! - [`SpConfig::metadata`]: the SP metadata the provider imports.
 //!
 //! The identity becomes idpr's [`RawIdentity`]: the NameID as subject and
@@ -35,7 +47,7 @@ use std::path::Path;
 
 use base64::Engine;
 use bergshamra::keys::loader::{load_x509_cert_der, load_x509_cert_pem};
-use bergshamra::{DsigContext, KeysManager, VerifyResult};
+use bergshamra::{DsigContext, EncContext, KeysManager, VerifyResult};
 use idpr_core::{AssuranceLevel, IdprError, RawIdentity, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
@@ -46,6 +58,17 @@ pub const NS_PROTOCOL: &str = "urn:oasis:names:tc:SAML:2.0:protocol";
 pub const NS_ASSERTION: &str = "urn:oasis:names:tc:SAML:2.0:assertion";
 const NS_METADATA: &str = "urn:oasis:names:tc:SAML:2.0:metadata";
 const NS_DSIG: &str = "http://www.w3.org/2000/09/xmldsig#";
+const NS_XENC: &str = "http://www.w3.org/2001/04/xmlenc#";
+/// The content ciphers accepted: AES-GCM (authenticated).
+const ENC_GCM: [&str; 3] = ["http://www.w3.org/2009/xmlenc11#aes128-gcm", "http://www.w3.org/2009/xmlenc11#aes192-gcm", "http://www.w3.org/2009/xmlenc11#aes256-gcm"];
+/// AES-CBC: only with `allow_cbc_encryption` (unauthenticated: the decrypted assertion's signature is all that protects it).
+const ENC_CBC: [&str; 3] = ["http://www.w3.org/2001/04/xmlenc#aes128-cbc", "http://www.w3.org/2001/04/xmlenc#aes192-cbc", "http://www.w3.org/2001/04/xmlenc#aes256-cbc"];
+/// The key transports accepted: RSA-OAEP (never RSA PKCS#1 v1.5).
+const KEY_TRANSPORT: [&str; 2] = ["http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p", "http://www.w3.org/2009/xmlenc11#rsa-oaep"];
+const SIG_RSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#rsa-sha256";
+const SIG_ECDSA_SHA256: &str = "http://www.w3.org/2001/04/xmldsig-more#ecdsa-sha256";
+/// The words of every decryption failure (no oracle).
+const UNDECRYPTABLE: &str = "the encrypted assertion does not decrypt with the service provider's key";
 const STATUS_SUCCESS: &str = "urn:oasis:names:tc:SAML:2.0:status:Success";
 const BEARER: &str = "urn:oasis:names:tc:SAML:2.0:cm:bearer";
 /// The largest response accepted (a login's response is a few KB).
@@ -73,6 +96,18 @@ pub struct SpConfig {
     /// the provider's signing certificates given as PEM (from its metadata)
     #[serde(skip)]
     pub idp_cert_pems: Vec<String>,
+    /// AO's private key (PEM, 0600): decrypts an encrypted assertion, signs the AuthnRequest
+    #[serde(default)]
+    pub sp_key_file: Option<std::path::PathBuf>,
+    /// AO's certificate of that key (PEM): named in the metadata for signing and encryption
+    #[serde(default)]
+    pub sp_cert_file: Option<std::path::PathBuf>,
+    /// sign the AuthnRequest (HTTP-Redirect query signature)
+    #[serde(default)]
+    pub sign_requests: bool,
+    /// accept AES-CBC content encryption (some providers' default; AES-GCM always)
+    #[serde(default)]
+    pub allow_cbc_encryption: bool,
 }
 
 /// The NameID format asked for by default.
@@ -103,6 +138,11 @@ pub struct Requested {
 /// provider picks any at least as strong: comparison `minimum`).
 pub fn classes_for(table: &BTreeMap<String, AssuranceLevel>, level: AssuranceLevel) -> Vec<String> {
     table.iter().filter(|(c, l)| **l == level && c.starts_with("urn:oasis:")).map(|(c, _)| c.clone()).collect()
+}
+
+/// The query with its `SigAlg` (the signed octets).
+fn query_with(q: &str, alg: &str) -> String {
+    format!("{q}&SigAlg={}", form_encode(alg))
 }
 
 fn esc(s: &str) -> String {
@@ -185,7 +225,105 @@ impl SpConfig {
         if self.idp_cert_files.is_empty() && self.idp_cert_pems.is_empty() {
             return Err(IdprError::Config("saml: idp_cert_files names no certificate — the provider's signing certificate is needed".into()));
         }
+        if self.sign_requests && self.sp_key_file.is_none() {
+            return Err(IdprError::Config("saml: sign_requests needs sp_key_file (AO's private key)".into()));
+        }
         Ok(())
+    }
+
+    /// AO's private key (PEM), refused when others may read it.
+    fn sp_key_pem(&self) -> Result<String> {
+        use std::os::unix::fs::PermissionsExt;
+        let f = self.sp_key_file.as_ref().ok_or_else(|| IdprError::Config("saml: sp_key_file is not configured (AO's private key)".into()))?;
+        let m = std::fs::metadata(f).map_err(|e| IdprError::Config(format!("saml: {}: {e}", f.display())))?;
+        if m.permissions().mode() & 0o077 != 0 {
+            return Err(IdprError::Config(format!("saml: {}: readable by others (mode {:o}) — refused; chmod 600", f.display(), m.permissions().mode() & 0o777)));
+        }
+        std::fs::read_to_string(f).map_err(|e| IdprError::Config(format!("saml: {}: {e}", f.display())))
+    }
+
+    /// The HTTP-Redirect binding's signature over the query (SAML bindings §3.4.4.1).
+    fn sign_query(&self, query: &str) -> Result<(String, String)> {
+        let pem = self.sp_key_pem()?;
+        let block = |label: &str| -> Option<Vec<u8>> {
+            let b = pem.split(&format!("-----BEGIN {label}-----")).nth(1)?.split(&format!("-----END {label}-----")).next()?;
+            base64::engine::general_purpose::STANDARD.decode(b.chars().filter(|c| !c.is_whitespace()).collect::<String>()).ok()
+        };
+        let rng = ring::rand::SystemRandom::new();
+        let bad = |e: String| IdprError::Config(format!("saml: sp_key_file: {e}"));
+        let (alg, sig) = if let Some(der) = block("PRIVATE KEY") {
+            if let Ok(k) = ring::signature::RsaKeyPair::from_pkcs8(&der) {
+                let mut sig = vec![0u8; k.public().modulus_len()];
+                k.sign(&ring::signature::RSA_PKCS1_SHA256, &rng, query_with(query, SIG_RSA_SHA256).as_bytes(), &mut sig).map_err(|e| bad(e.to_string()))?;
+                (SIG_RSA_SHA256, sig)
+            } else {
+                let k = ring::signature::EcdsaKeyPair::from_pkcs8(&ring::signature::ECDSA_P256_SHA256_ASN1_SIGNING, &der, &rng).map_err(|e| bad(format!("neither an RSA nor a P-256 key ({e})")))?;
+                (SIG_ECDSA_SHA256, k.sign(&rng, query_with(query, SIG_ECDSA_SHA256).as_bytes()).map_err(|e| bad(e.to_string()))?.as_ref().to_vec())
+            }
+        } else if let Some(der) = block("RSA PRIVATE KEY") {
+            let k = ring::signature::RsaKeyPair::from_der(&der).map_err(|e| bad(e.to_string()))?;
+            let mut sig = vec![0u8; k.public().modulus_len()];
+            k.sign(&ring::signature::RSA_PKCS1_SHA256, &rng, query_with(query, SIG_RSA_SHA256).as_bytes(), &mut sig).map_err(|e| bad(e.to_string()))?;
+            (SIG_RSA_SHA256, sig)
+        } else {
+            return Err(bad("no PEM private key (PKCS#8 `PRIVATE KEY` or `RSA PRIVATE KEY`)".into()));
+        };
+        Ok((alg.to_string(), base64::engine::general_purpose::STANDARD.encode(sig)))
+    }
+
+    /// DECRYPT THE ASSERTION: the document with its one `EncryptedAssertion`
+    /// replaced by the assertion it holds.
+    fn decrypt_assertion(&self, xml: &str) -> Result<String> {
+        let doc = parse_xml(xml)?;
+        let root = doc.document_element().ok_or_else(|| IdprError::Malformed("an empty document".into()))?;
+        let enc = all_elements(&doc, NS_ASSERTION, "EncryptedAssertion");
+        let [ea] = enc.as_slice() else {
+            return Err(IdprError::Malformed(format!("{} encrypted assertions — exactly one is accepted", enc.len())));
+        };
+        if doc.parent(*ea) != Some(root) {
+            return Err(IdprError::Malformed("the encrypted assertion is not a child of the response".into()));
+        }
+        if !all_elements(&doc, NS_ASSERTION, "Assertion").is_empty() {
+            return Err(IdprError::Malformed("an assertion beside the encrypted one — refused".into()));
+        }
+        let data = all_elements(&doc, NS_XENC, "EncryptedData");
+        let [ed] = data.as_slice() else {
+            return Err(IdprError::Malformed(format!("{} EncryptedData elements — exactly one is accepted", data.len())));
+        };
+        if doc.parent(*ed) != Some(*ea) {
+            return Err(IdprError::Malformed("the EncryptedData is not the encrypted assertion's".into()));
+        }
+        if !all_elements(&doc, NS_XENC, "CipherReference").is_empty() {
+            return Err(IdprError::Malformed("a CipherReference — the cipher text must be in the message".into()));
+        }
+        // the algorithms: the content's, and every key transport's
+        for m in all_elements(&doc, NS_XENC, "EncryptionMethod") {
+            let alg = attr(&doc, m, "Algorithm").unwrap_or_default();
+            let of_data = doc.parent(m) == Some(*ed);
+            let ok = if of_data { ENC_GCM.contains(&alg.as_str()) || (self.allow_cbc_encryption && ENC_CBC.contains(&alg.as_str())) } else { KEY_TRANSPORT.contains(&alg.as_str()) };
+            if !ok {
+                let why = if of_data && ENC_CBC.contains(&alg.as_str()) { " (AES-CBC: allow_cbc_encryption)" } else { "" };
+                return Err(IdprError::AlgorithmRefused(format!("{alg}{why}")));
+            }
+        }
+        let key = bergshamra::keys::loader::load_pem_auto(self.sp_key_pem()?.as_bytes(), None).map_err(|e| IdprError::Config(format!("saml: sp_key_file: {e}")))?;
+        let mut km = KeysManager::new();
+        km.add_key(key);
+        let ctx = EncContext::new(km).with_disable_cipher_reference(true);
+        let out = bergshamra::decrypt(&ctx, xml).map_err(|_| IdprError::Malformed(UNDECRYPTABLE.into()))?;
+        // the decrypted document: the EncryptedAssertion now holds the assertion — put the assertion in its place
+        let d2 = parse_xml(&out).map_err(|_| IdprError::Malformed(UNDECRYPTABLE.into()))?;
+        let ea2 = all_elements(&d2, NS_ASSERTION, "EncryptedAssertion");
+        let [ea2] = ea2.as_slice() else { return Err(IdprError::Malformed(UNDECRYPTABLE.into())) };
+        let inner: Vec<NodeId> = d2.children(*ea2).into_iter().filter(|c| d2.element(*c).is_some()).collect();
+        let Some(a) = inner.iter().copied().find(|c| d2.element(*c).is_some_and(|e| e.name.matches(Some(NS_ASSERTION), "Assertion"))) else {
+            return Err(IdprError::Malformed(UNDECRYPTABLE.into()));
+        };
+        if inner.iter().any(|c| *c != a && !d2.element(*c).is_some_and(|e| e.name.matches(Some(NS_XENC), "EncryptedKey"))) {
+            return Err(IdprError::Malformed("the encrypted assertion held more than the assertion".into()));
+        }
+        let (Some(r_ea), Some(r_a)) = (d2.node_range(*ea2), d2.node_range(a)) else { return Err(IdprError::Malformed(UNDECRYPTABLE.into())) };
+        Ok(format!("{}{}{}", &out[..r_ea.start], &out[r_a.start..r_a.end], &out[r_ea.end..]))
     }
 
     /// The provider's signing keys (the configured certificates only).
@@ -228,12 +366,16 @@ impl SpConfig {
         let deflated = z.finish().map_err(|e| IdprError::Provider(e.to_string()))?;
         let mut u = reqwest_free_url(&self.idp_sso_url)?;
         u.push(if self.idp_sso_url.contains('?') { '&' } else { '?' });
-        u.push_str("SAMLRequest=");
-        u.push_str(&form_encode(&base64::engine::general_purpose::STANDARD.encode(deflated)));
+        let mut q = format!("SAMLRequest={}", form_encode(&base64::engine::general_purpose::STANDARD.encode(deflated)));
         if let Some(r) = relay_state {
-            u.push_str("&RelayState=");
-            u.push_str(&form_encode(r));
+            q.push_str("&RelayState=");
+            q.push_str(&form_encode(r));
         }
+        if self.sign_requests {
+            let (alg, sig) = self.sign_query(&q)?;
+            q = format!("{}&Signature={}", query_with(&q, &alg), form_encode(&sig));
+        }
+        u.push_str(&q);
         Ok(AuthnStart { url: u, request_id: id, xml })
     }
 
@@ -265,7 +407,16 @@ impl SpConfig {
             return Err(IdprError::Malformed("the document is no samlp:Response".into()));
         }
         if !all_elements(&doc, NS_ASSERTION, "EncryptedAssertion").is_empty() {
-            return Err(IdprError::NotBuilt("an encrypted assertion (EncryptedAssertion) — configure the provider to sign, not encrypt, the assertion".into()));
+            if self.sp_key_file.is_none() {
+                return Err(IdprError::Config("saml: an encrypted assertion needs AO's key (sp_key_file) — or configure the provider to sign, not encrypt, the assertion".into()));
+            }
+            let plain = self.decrypt_assertion(xml)?;
+            let id = self.consume_xml(&plain, request_id, allow_unsolicited, now)?;
+            // the Response's signature covered the cipher text: the assertion must be signed itself
+            if id.signed != "assertion" {
+                return Err(IdprError::BadSignature);
+            }
+            return Ok(SamlIdentity { signed: "assertion (encrypted)".into(), ..id });
         }
         // the status
         let status = child(&doc, root, NS_PROTOCOL, "Status").and_then(|s| child(&doc, s, NS_PROTOCOL, "StatusCode")).and_then(|c| attr(&doc, c, "Value"));
@@ -418,10 +569,23 @@ impl SpConfig {
 
     /// THE SP METADATA the provider imports.
     pub fn metadata(&self) -> String {
+        // AO's certificate, for signing and encryption, when configured
+        let keys = self
+            .sp_cert_file
+            .as_ref()
+            .and_then(|f| std::fs::read_to_string(f).ok())
+            .and_then(|p| p.split("-----BEGIN CERTIFICATE-----").nth(1).and_then(|b| b.split("-----END CERTIFICATE-----").next()).map(|b| b.chars().filter(|c| !c.is_whitespace()).collect::<String>()))
+            .map(|c| {
+                ["signing", "encryption"]
+                    .iter()
+                    .map(|u| format!("\n    <md:KeyDescriptor use=\"{u}\"><ds:KeyInfo xmlns:ds=\"{NS_DSIG}\"><ds:X509Data><ds:X509Certificate>{c}</ds:X509Certificate></ds:X509Data></ds:KeyInfo></md:KeyDescriptor>"))
+                    .collect::<String>()
+            })
+            .unwrap_or_default();
         format!(
             r#"<?xml version="1.0" encoding="UTF-8"?>
 <md:EntityDescriptor xmlns:md="{NS_METADATA}" entityID="{sp}">
-  <md:SPSSODescriptor AuthnRequestsSigned="false" WantAssertionsSigned="true" protocolSupportEnumeration="{NS_PROTOCOL}">
+  <md:SPSSODescriptor AuthnRequestsSigned="{signed}" WantAssertionsSigned="true" protocolSupportEnumeration="{NS_PROTOCOL}">{keys}
     <md:NameIDFormat>{fmt}</md:NameIDFormat>
     <md:AssertionConsumerService Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST" Location="{acs}" index="0" isDefault="true"/>
   </md:SPSSODescriptor>
@@ -430,6 +594,7 @@ impl SpConfig {
             sp = esc(&self.sp_entity_id),
             fmt = esc(&self.name_id_format),
             acs = esc(&self.acs_url),
+            signed = self.sign_requests,
         )
     }
 }
@@ -562,6 +727,10 @@ mod tests {
             idp_cert_files: vec!["/nonexistent.pem".into()],
             name_id_format: default_name_id_format(),
             idp_cert_pems: Vec::new(),
+            sp_key_file: None,
+            sp_cert_file: None,
+            sign_requests: false,
+            allow_cbc_encryption: false,
         }
     }
 

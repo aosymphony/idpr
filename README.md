@@ -77,4 +77,3 @@ The design is [docs/md/design.md](docs/md/design.md); what is built and where it
 - a live Entra ID tenant run — needs a Microsoft tenant and an app registration AO does not have;
 - diff and apply for Entra ID and idra, the Terraform rendering for Entra ID (exit 2) — Entra's app registrations stay the tenant's (manifest mode); idra's management API waits for idra phase 1;
 - an AO session from a provider login (`aoex idpr login` keeps the provider's token; turning it into op/usrm's session needs op/usrm proposal P6);
-- an encrypted SAML assertion and a signed AuthnRequest — refused by name today; the providers tested sign and do not encrypt.

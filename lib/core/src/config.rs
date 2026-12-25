@@ -32,6 +32,8 @@
 //! saml:                     # a SAML identity provider (AO is the service provider)
 //!   sp_entity_id: https://ao.example/saml
 //!   acs_url: https://ao.example/saml/acs
+//!   sp_key_file: /appl/ao/config/idpr/saml-sp.key    # decrypts encrypted assertions, signs requests (0600)
+//!   sp_cert_file: /appl/ao/config/idpr/saml-sp.crt
 //!   idp_metadata_file: /appl/ao/config/idpr/idp-metadata.xml
 //! app:                      # AO's footprint: what render | diff | apply manifest name
 //!   realm: ao
@@ -198,6 +200,14 @@ pub struct SamlSettings {
     pub idp_sso_url: Option<String>,
     pub idp_cert_files: Vec<PathBuf>,
     pub name_id_format: Option<String>,
+    /// AO's private key (PEM, 0600): decrypts an encrypted assertion, signs the AuthnRequest
+    pub sp_key_file: Option<PathBuf>,
+    /// AO's certificate of that key: named in the SP metadata
+    pub sp_cert_file: Option<PathBuf>,
+    /// sign the AuthnRequest (HTTP-Redirect query signature)
+    pub sign_requests: bool,
+    /// accept AES-CBC content encryption besides AES-GCM
+    pub allow_cbc_encryption: bool,
 }
 
 /// AO's footprint, the defaults of `render | diff | apply manifest`.

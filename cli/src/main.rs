@@ -471,7 +471,13 @@ enum ListCmd {
     /// longest authentication age of each action or pattern, and the default.
     ///
     /// The built-in table, raised by idpr's configuration (`actions:`) —
-    /// an estate may raise a requirement, never lower it.
+    /// an estate may raise a requirement, never lower it. Each line also
+    /// names the age in force and the reauthentication limit of its level
+    /// in NIST SP 800-63B-4: `within` — the requirement's own age is inside
+    /// the limit; `held` — an AAL3 requirement without an age of at most 12
+    /// hours, for which idpr holds the 12 hours the guideline makes binding;
+    /// `longer` — no age inside a limit the guideline only advises (AAL1 30
+    /// days, AAL2 24 hours): reported, not enforced.
     #[command(name = "requirements")]
     Requirements {
         /// text | json
@@ -651,6 +657,8 @@ fn run(cli: Cli) -> Result<(), Fail> {
             let policy = cfg.action_policy()?;
             let (p, _) = runtime()?.block_on(principal(&token))?;
             let (req, from) = policy.requirement_for(&action);
+            // the age that holds: the guideline's binding limit included (AAL3: 12 hours)
+            let req = idpr_core::Requirement { min: req.min, max_age: req.effective_max_age() };
             let d = policy.check(&action, &p.assurance, time::OffsetDateTime::now_utc());
             if json {
                 print_json(&json!({"action": action, "requirement": req, "from": from, "have": p.assurance.level, "decision": d}));
@@ -677,14 +685,22 @@ fn run(cli: Cli) -> Result<(), Fail> {
         Top::List { cmd: ListCmd::Requirements { json } } => {
             let cfg = IdprConfig::load(&config_path())?;
             let p = cfg.action_policy()?;
+            let findings = p.guideline_findings();
             if json {
-                print_json(&serde_json::to_value(&p).unwrap_or_default());
-            } else {
-                println!("{:<28} {:<6} MAX AGE", "ACTION", "MIN");
-                for (k, r) in &p.actions {
-                    println!("{k:<28} {:<6} {}", r.min.as_str(), r.max_age.map(idpr_core::policy::format_duration).unwrap_or_else(|| "-".into()));
+                // the policy as it is written, and beside it every entry against the guideline (SP 800-63B-4)
+                let mut v = serde_json::to_value(&p).unwrap_or_default();
+                if let Some(o) = v.as_object_mut() {
+                    o.insert("guideline".into(), json!({"document": "NIST SP 800-63B-4", "limits": idpr_core::ReauthLimit::all(), "entries": findings}));
                 }
-                println!("{:<28} {:<6} {}", "default", p.default.min.as_str(), p.default.max_age.map(idpr_core::policy::format_duration).unwrap_or_else(|| "-".into()));
+                print_json(&v);
+            } else {
+                let fmt = idpr_core::policy::format_duration;
+                println!("{:<28} {:<6} {:<8} {:<9} GUIDELINE", "ACTION", "MIN", "MAX AGE", "IN FORCE");
+                for f in &findings {
+                    let r = &f.requirement;
+                    let limit = format!("{} {} ({}, SP 800-63B-4 §{})", if f.limit.overall_binding == idpr_core::Binding::Shall { "at most" } else { "advised" }, fmt(f.limit.overall), f.verdict.as_str(), f.limit.section);
+                    println!("{:<28} {:<6} {:<8} {:<9} {limit}", f.entry, r.min.as_str(), r.max_age.map(fmt).unwrap_or_else(|| "-".into()), r.effective_max_age().map(fmt).unwrap_or_else(|| "-".into()));
+                }
             }
             Ok(())
         }

@@ -15,7 +15,11 @@ topic: plans
 
 | part | why later |
 |---|---|
-| the recorded run of the token-hardening parts at Keycloak (the refresh, the revocation at logout, PAR, a DPoP-bound login) | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-tokens.yaml`), not yet recorded; the introspection, `private_key_jwt`, mutual TLS and the token exchange are proven against stand-ins only (they need Keycloak clients configured for them) |
+| the recorded run of the token-hardening parts at Keycloak (the refresh, the revocation at logout, PAR, a DPoP-bound login) | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-tokens.yaml`), not yet recorded there |
+| the recorded run of `private_key_jwt` and the token exchange at Keycloak | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-clients.yaml`: the client and the service made in the realm by the fixture), not yet recorded there |
+| the recorded run of encrypted assertions and signed AuthnRequests at Keycloak | prepared for the gate's live tier (`specs/test/cli/wf/live-keycloak-saml-encrypted.yaml`: Keycloak encrypts with AES-256-GCM and RSA-OAEP and refuses an unsigned request), not yet recorded there |
+| the recorded run of the introspection of opaque tokens | Keycloak issues no opaque access tokens: the run belongs to a provider that does (ZITADEL); proven against the stand-in only |
+| the recorded run of certificate-bound tokens (mutual TLS) | needs a provider container that speaks TLS and asks for the client certificate; the live Keycloak fixture runs on plain http; proven against the stand-in only |
 | a live run against a Microsoft Entra ID tenant | needs a tenant and an app registration with GroupMember.Read.All; the driver is tested against a stand-in built from Microsoft's public documentation; the recorded run is ready (`specs/test/cli/wf/live-entra.yaml`, SKIP 77 until the `ENTRA_*` environment is given) |
 | diff and apply for Entra ID | AO's app registrations stay the tenant's team's (manifest mode); a Graph application-management permission is a bank's decision |
 | diff and apply for idra | idra's management API (Rauthy's API keys over AO's footprint) is idra phase 1's |

@@ -13,10 +13,10 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 
 | suite | where | tests |
 |---|---|---|
-| CLI scenarios | `specs/test/cli/scenarios.tab` | 19 cases in 19 scenario files |
-| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 12 |
+| CLI scenarios | `specs/test/cli/scenarios.tab` | 21 cases in 21 scenario files |
+| CLI scenarios, tier single | `specs/test/cli/scenarios.tab` | 14 |
 | CLI scenarios, tier single-fake | `specs/test/cli/scenarios.tab` | 7 |
-| unit tests | `#[test]` in the crates' `src/` | 126 |
+| unit tests | `#[test]` in the crates' `src/` | 129 |
 | integration tests | `#[test]` in the crates' `tests/` | 84 |
 
 ### Rust tests per crate
@@ -25,7 +25,7 @@ The gate `check-command-tests` reads the same model; the rules are in [`command-
 |---|---|---|---|
 | `aoex-idpr` | 22 | 1 | 0 |
 | `idpr-axum` | 0 | 13 | 0 |
-| `idpr-core` | 54 | 0 | 0 |
+| `idpr-core` | 57 | 0 | 0 |
 | `idpr-entra` | 3 | 5 | 0 |
 | `idpr-mgmt` | 11 | 0 | 0 |
 | `idpr-oidc` | 21 | 50 | 1 |
@@ -49,12 +49,14 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `apply manifest` | unit | `aoex-idpr` `the_approval_is_taken_off_the_call` | test | the approval is taken off the call |
 | `apply manifest` | unit | `idpr-mgmt` `the_chain_holds_and_breaks` | test | the chain holds and breaks |
 | `apply manifest` | unit | `idpr-mgmt` `the_journal_writes_the_bytes_the_old_append_wrote` | test | the journal writes the bytes the old append wrote |
+| `apply manifest` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `apply manifest` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `apply manifest` | cli, integration | `live-keycloak-manifest` | live-unverified | diff and apply manifest against a live Keycloak 26.8.2 — the drift named, a dry run that changes nothing, four eyes on a production estate, the apply on a laboratory estate, no drift after it, a change behind idpr's bac… |
 | `apply manifest` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
 | `apply manifest` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
 | `check assertion` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
 | `check assertion` | unit | `aoex-idpr` `saml_needs_its_configuration_and_refuses_what_it_cannot_verify` | test | saml needs its configuration and refuses what it cannot verify |
+| `check assertion` | cli, integration | `live-keycloak-saml-encrypted` | live-unverified | Scenario (recorded run): login saml at a live Keycloak 26.8.2 that encrypts its assertions and takes only signed AuthnRequests — the principal from the decrypted, signed assertion |
 | `check assertion` | cli, integration | `live-keycloak-saml` | live-unverified | login saml at a live Keycloak 26.8.2 (the realm's metadata, the signed response posted to the loopback consumer — the principal), the response again refused as a replay. |
 | `check assurance` | cli | `ao-session-assurance` | asserted | an AO session's level from its record — a one-factor login aal1 and short of an aal2 action, the same session aal2 after its step-up, a two-factor login aal2. |
 | `check assurance` | cli | `info-docs-config-assurance` | asserted | idpr info and docs; show config in an estate without a provider (the defaults, the reason, text and JSON); show assurance and check assurance refused without a session, without a configured provider, and without the act… |
@@ -71,6 +73,7 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `check token` | integration | `idra:idp-login` (idp-login) | asserted | start identity-provider (unmodified Rauthy, loopback) → add service-provider → a person signs in with the code and PKCE → idpr gives the AO principal with its groups and role → stop identity-provider |
 | `check token` | cli, integration | `live-entra` | live-unverified | Scenario (recorded run, needs a tenant): check token and show principal against a live Microsoft Entra ID tenant — the v2 issuer, tid, the group overage resolved through Microsoft Graph and the group names. |
 | `check token` | cli, integration | `live-idra` | live-unverified | login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1) |
+| `check token` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `check token` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `check token` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
 | `check token` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
@@ -114,11 +117,13 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `login device` | integration | `idpr-oidc` `the_device_login_waits_slows_down_and_gets_tokens` | test | the device login waits slows down and gets tokens |
 | `login device` | integration | `idpr-oidc` `a_refused_and_an_expired_device_login` | test | a refused and an expired device login |
 | `login device` | cli, integration | `live-idra` | live-unverified | login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1) |
+| `login device` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `login device` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `login device` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
 | `login device` | cli, integration | `live-zitadel` | live-unverified | diff and apply manifest against a live ZITADEL v4.20.6 (project, roles, two apps |
 | `login saml` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
 | `login saml` | unit | `aoex-idpr` `saml_needs_its_configuration_and_refuses_what_it_cannot_verify` | test | saml needs its configuration and refuses what it cannot verify |
+| `login saml` | cli, integration | `live-keycloak-saml-encrypted` | live-unverified | Scenario (recorded run): login saml at a live Keycloak 26.8.2 that encrypts its assertions and takes only signed AuthnRequests — the principal from the decrypted, signed assertion |
 | `login saml` | cli, integration | `live-keycloak-saml` | live-unverified | login saml at a live Keycloak 26.8.2 (the realm's metadata, the signed response posted to the loopback consumer — the principal), the response again refused as a replay. |
 | `logout` | cli | `kept-login-renewal` | asserted | login device keeps a refresh token |
 | `logout` | cli | `logins-stand-in` | asserted | login device (refused, then approved), the kept token for show principal and check assurance --cached true, logout, login code to a loopback redirect, a step-up the provider does not meet refused. |
@@ -126,16 +131,19 @@ A scenario with cases names them; `exit` in the check column means only the exit
 | `logout` | unit | `aoex-idpr` `an_ended_kept_token_is_renewed_and_logout_revokes_it` | test | an ended kept token is renewed and logout revokes it |
 | `logout` | integration | `idpr-oidc` `a_logout_token_is_verified_by_the_rules` | test | a logout token is verified by the rules |
 | `logout` | integration | `idpr-oidc` `logout_revokes_with_the_clients_authentication` | test | logout revokes with the clients authentication |
+| `logout` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `logout` | cli, integration | `live-keycloak-logins` | live-unverified | login device and login code at a live Keycloak 26.8.2 — the principal, the kept token for check token and check assurance (allowed, step-up), a login asking aal3 refused as short, logout. |
 | `logout` | cli, integration | `live-keycloak-tokens` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — the kept login renewed by its refresh token, logout revoking at the provider (RFC 7009), a code login by PAR (RFC 9126), a DPoP-bound login (RFC 9449). |
 | `render manifest` | cli | `profiles-requirements-manifest` | asserted | list profiles and requirements, show the keycloak and zitadel profiles, an estate raising a requirement and one lowering it refused, render the manifest of every kind, Terraform for Keycloak and ZITADEL, diff and apply… |
 | `render manifest` | cli | `saml-stand-in` | asserted | login saml (an AuthnRequest with the level's classes, the response posted to the loopback consumer — the principal) |
 | `render manifest` | unit | `aoex-idpr` `render_manifest_writes_aos_footprint_in_every_form` | test | render manifest writes aos footprint in every form |
 | `render manifest` | cli, integration | `live-idra` | live-unverified | login device and login code at idra (op/idra, Rauthy 0.37.2) running locally — the principal by the idra profile (group, role, aal1) |
+| `render manifest` | cli, integration | `live-keycloak-saml-encrypted` | live-unverified | Scenario (recorded run): login saml at a live Keycloak 26.8.2 that encrypts its assertions and takes only signed AuthnRequests — the principal from the decrypted, signed assertion |
 | `render manifest` | cli, integration | `live-keycloak-terraform` | live-unverified | the Terraform rendering of the manifest applied by OpenTofu to a live Keycloak realm |
 | `request token` | cli | `token-exchange-stand-in` | asserted | request token exchanges an access token for another audience (RFC 8693): dry run sends nothing |
 | `request token` | unit | `aoex-idpr` `a_token_is_exchanged_and_written_to_its_file_only` | test | a token is exchanged and written to its file only |
 | `request token` | integration | `idpr-oidc` `the_token_request_proves_the_key_with_the_providers_nonce` | test | the token request proves the key with the providers nonce |
+| `request token` | cli, integration | `live-keycloak-clients` | live-unverified | Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client ke… |
 | `revoke session` | cli | `session-revocation-stand-in` | asserted | revoke session records a verified back-channel logout token |
 | `revoke session` | unit | `aoex-idpr` `a_revoked_session_is_refused_on_the_token_path` | test | a revoked session is refused on the token path |
 | `revoke session` | unit | `aoex-idpr` `a_back_channel_logout_token_revokes_its_subject` | test | a back channel logout token revokes its subject |

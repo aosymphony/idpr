@@ -1,0 +1,90 @@
+# AO workflow — scenario: live-keycloak-clients
+#
+# THE RECORDED RUN of the client authentication by a signed assertion and of
+# the token exchange at a REAL Keycloak (26.8.2, rootless podman,
+# fixtures/live/keycloak-up.sh; AO's clients applied by `apply manifest` on a
+# laboratory estate; the client `ao-cli-jwt` and the service `ao-orders` made
+# by fixtures/live/keycloak-admin.py as a realm's team would) — prepared for
+# the gate's live tier: the command line proves itself with `private_key_jwt`
+# (RFC 7523: an assertion signed with its key, Keycloak holds the
+# certificate, no shared secret) in the device login; the kept token is
+# exchanged for one of the service `ao-orders` (RFC 8693, Keycloak's standard
+# token exchange) — taken for that audience only; an audience Keycloak does
+# not know and a key Keycloak does not hold are refused by Keycloak and
+# nothing is written. Keycloak issues no opaque access tokens and this
+# container speaks plain http: the introspection (RFC 7662) and the
+# certificate-bound tokens (RFC 8705) are not part of this run.
+# SKIP (77) without podman, the image or openssl.
+name: live-keycloak-clients
+description: |-
+  Scenario (recorded run): at a live Keycloak 26.8.2 — a device login of a client authenticated by private_key_jwt (RFC 7523), its token exchanged for another audience (RFC 8693), an unknown audience and a wrong client key refused by Keycloak.
+runner: shell
+variables:
+  WORK: ''   # the container's scratch, the captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+    AO_ROLES_FILE: $CASE_TMP/appl/config/roles.yaml
+tier: single
+tasks:
+- name: provision-keycloak-and-the-clients
+  command: >-
+    command -v openssl > /dev/null || { echo 'SKIP: openssl missing (the client key and its certificate)'; exit 77; };
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    KC_TTL=900 bash "${FIXTURES}/live/keycloak-up.sh" "${WORK}/kc" > "${WORK}/keycloak-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/keycloak-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/keycloak-up.out"; exit 1; };
+    url=$(sed -n 's/^KC_URL=//p' "${WORK}/kc/env");
+    printf 'providers:\n  - name: kc\n    kind: keycloak\n    base_url: %s\n    realm: ao\n    client_id: ao-fleet\n    public_client: true\n' "$url" > "${AO_HOME}/config/identity.yaml";
+    printf 'provider: kc\ncli:\n  client_id: ao-cli\napp:\n  redirects: ["http://127.0.0.1:8975/callback"]\n  cli_client: ao-cli\nmanage:\n  client_id: ao-idpr-manage\n  client_secret_file: %s\n' "${WORK}/kc/manage.pw" > "${AO_HOME}/config/idpr/idpr.yaml";
+    printf 'production: false\n' > "${AO_HOME}/config/requirements.yaml";
+    aoex idpr apply manifest --dry-run false > "${WORK}/apply.txt"
+    && openssl req -x509 -newkey rsa:2048 -nodes -keyout "${WORK}/cli.key" -out "${WORK}/cli.crt" -subj /CN=ao-cli-jwt -days 2 2> /dev/null
+    && openssl genrsa -out "${WORK}/other.key" 2048 2> /dev/null && chmod 600 "${WORK}/cli.key" "${WORK}/other.key"
+    && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" resource-client ao-orders
+    && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" jwt-client ao-cli-jwt "${WORK}/cli.crt" ao-fleet ao-orders
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client ao-cli-jwt clientAuthenticatorType)" = client-jwt
+    && printf 'provider: kc\ncli:\n  client_id: ao-cli-jwt\n  token_auth: private_key_jwt\n  private_key_file: %s\n' "${WORK}/cli.key" > "${WORK}/idpr.yaml"
+    && cp "${WORK}/idpr.yaml" "${AO_HOME}/config/idpr/idpr.yaml"
+- name: a-device-login-by-private-key-jwt
+  depends_on: [provision-keycloak-and-the-clients]
+  command: >-
+    { aoex idpr login device --timeout 90 --url-file "${WORK}/device.url" --output json > "${WORK}/device.json" 2> "${WORK}/device.err" & echo $! > "${WORK}/device.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/device.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/device.url")" --user anna --password-file "${WORK}/kc/anna.pw" > "${WORK}/walk.out"
+    && wait "$(cat "${WORK}/device.pid")"
+    && grep -q '"client": "ao-cli-jwt"' "${WORK}/device.json" && grep -q '"email": "anna@example.org"' "${WORK}/device.json"
+    && aoex idpr check token --cached true > "${WORK}/check.out" && grep -q 'audience ao-fleet — anna' "${WORK}/check.out"
+- name: the-token-is-exchanged-for-the-service
+  depends_on: [a-device-login-by-private-key-jwt]
+  command: >-
+    aoex idpr request token --cached true --audience ao-orders --out "${WORK}/orders.jwt" --dry-run true > "${WORK}/dry.out"
+    && grep -q 'would exchange at kc' "${WORK}/dry.out" && test ! -e "${WORK}/orders.jwt"
+    && aoex idpr request token --cached true --audience ao-orders --out "${WORK}/orders.jwt" > "${WORK}/x.out"
+    && grep -q 'exchanged at kc: a access_token (Bearer)' "${WORK}/x.out" && ! grep -q 'eyJ' "${WORK}/x.out"
+    && test "$(stat -c %a "${WORK}/orders.jwt")" = 600
+    && aoex idpr check token --token-file "${WORK}/orders.jwt" --audience ao-orders > "${WORK}/orders.out" && grep -q 'audience ao-orders — anna' "${WORK}/orders.out"
+    && { rc=0; aoex idpr check token --token-file "${WORK}/orders.jwt" 2> "${WORK}/fleet.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'not meant for this service' "${WORK}/fleet.err"
+- name: keycloak-refuses-an-unknown-audience-and-a-wrong-key
+  depends_on: [the-token-is-exchanged-for-the-service]
+  command: >-
+    { rc=0; aoex idpr request token --cached true --audience ao-nowhere --out "${WORK}/n.jwt" 2> "${WORK}/n.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'the token exchange' "${WORK}/n.err" && test ! -e "${WORK}/n.jwt"
+    && sed 's|cli.key$|other.key|' "${WORK}/idpr.yaml" > "${AO_HOME}/config/idpr/idpr.yaml"
+    && { rc=0; aoex idpr request token --cached true --audience ao-orders --out "${WORK}/w.jwt" 2> "${WORK}/w.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'invalid_client' "${WORK}/w.err" && test ! -e "${WORK}/w.jwt"
+    && { rc=0; aoex idpr login device --timeout 20 --url-file "${WORK}/w.url" > /dev/null 2> "${WORK}/wl.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'invalid_client' "${WORK}/wl.err" && test ! -s "${WORK}/w.url"
+- name: logout-and-remove
+  depends_on: [keycloak-refuses-an-unknown-audience-and-a-wrong-key]
+  command: >-
+    cp "${WORK}/idpr.yaml" "${AO_HOME}/config/idpr/idpr.yaml";
+    aoex idpr logout > "${WORK}/logout.out"
+    && grep -q 'revoked at the provider' "${WORK}/logout.out" && test ! -e "${AO_IDPR_TOKEN_DIR}/kc.json"
+    && bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

@@ -25,7 +25,7 @@ serde.workspace = true
 serde_json.workspace = true
 time.workspace = true
 # the secret-file rule (fndn_prim::read Opts::secret)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.76" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77" }
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -24,7 +24,7 @@ idpr erfüllt drei Aufgaben:
 3. **Verwaltungsebene (optional):** die Konfiguration, die AO im IdP braucht (Clients, Redirect-URLs, Rollen, Gruppenzuordnungen), erzeugen, prüfen oder anwenden.
 
 ```
-AO services (prot, migr, disc, proj, aoex, fgui GUIs …)
+AO services (prot, migr, disc, proj, aoex, guip GUIs …)
         │  AoPrincipal { id, tenant, subject, groups, roles, assurance, auth_time }
         ▼
 idpr

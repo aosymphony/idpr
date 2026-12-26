@@ -13,7 +13,7 @@ topic: providers
 |---|---|---|---|---|---|---|
 | keycloak | `groups` (full paths, `/` cut) | `realm_access.roles`, `resource_access.<client>.roles` | `acr` through the table (`0`, `1` → aal1; `urn:ao:acr:aalN` → aalN), `amr` RFC 8176 | `acr_values` + `max_age` | YAML, Terraform, diff, apply | live, Keycloak 26.8.2 |
 | zitadel | — (no groups in ZITADEL) | `urn:zitadel:iam:org:project:roles` (the keys) | amr `pwd`/`password`, `otp`, `user`, `mfa` | `prompt=login` + `max_age` | YAML, Terraform, diff, apply | live, ZITADEL v4.20.6 |
-| idra | `groups` | `roles` | idra's `urn:ao:acr:aalN`; Rauthy's `pwd`, `otp`, `mfa` | `acr_values` + `max_age` | YAML, diff, apply | live, op/idra (Rauthy 0.37.2) |
+| idra | `groups` | `roles` | no `acr`; amr `pwd`, `otp`, `mfa` | `acr_values` + `max_age`; Rauthy reads `max_age` only | YAML, diff, apply | the logins live, Rauthy 0.37.2; diff and apply against a stand-in |
 | entra | `groups` (object ids → names; overage through Microsoft Graph) | `roles` (app roles) | `acrs` (contexts) through the estate's table, amr `pwd` `mfa` `rsa` `fido` | a claims request for the context | YAML, Terraform | stand-in from Microsoft's public documentation |
 | generic-oidc | `groups` | — | AO's URNs, amr RFC 8176 | `prompt=login` + `max_age` | YAML | stand-in |
 | saml | attribute `groups` | attribute `roles` | `AuthnContextClassRef` through the table (Smartcard, X509 → aal3) | `RequestedAuthnContext` (minimum) | SP metadata, YAML | live, Keycloak 26.8.2 as SAML provider |
@@ -33,8 +33,9 @@ topic: providers
 
 ## idra
 
-- idra is op/idra, AO's fork of Rauthy, in the identity file as a plain `oidc` provider (its issuer ends in `/`) with idpr's `profile: idra`.
-- Rauthy reports amr from the account's setup: `mfa` (a WebAuthn passkey) counts aal2, `otp` alone aal1, `pwd` aal1; idra phase 1 reports AO's URNs.
+- idra is op/idra, the unmodified Rauthy release with AO's services beside it, in the identity file as a plain `oidc` provider (its issuer ends in `/`) with idpr's `profile: idra`.
+- Rauthy reports amr from the account's setup: `mfa` (a WebAuthn passkey) counts aal2, `otp` alone aal1, `pwd` aal1; it issues no `acr`.
+- Rauthy does not read `acr_values`: a login that asks for more (`--min`) is not stepped up by the provider, and idpr refuses it when it comes back short.
 - Its access token carries no `preferred_username`: a login's principal is the ID token's.
 - `diff manifest` and `apply manifest` work over idra's API (`<issuer>/clients`, `/roles`, `/groups`) with an API key of idra as `<name>$<secret>` (`manage.token_file`), limited to the access groups Clients, Roles and Groups (read, create, update).
 - A client is found by its id, a role and a group by its name; idra's roles carry no description, so the manifest's is not compared.

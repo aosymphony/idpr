@@ -5,10 +5,10 @@ topic: identity
 
 # idpr — Design Document
 
-*Designed as ao-gate, renamed idpr to avoid the fleet gates' name. How phase 0 is built, and where it departs from this design, is in [architecture.md](architecture.md).*
+*The design idpr was built from. What is built, and where it departs from this page, is in [architecture.md](architecture.md); what is not built is in [plans.md](plans.md). Where the two differ, architecture.md is right.*
 
-**Status:** Draft v0.1 · **Date:** 2026-11-21 · **Owner:** aomation GmbH
-**Audience:** Claude Code (implementation), AO maintainers
+**Status:** built, with the departures named there · **Owner:** aomation GmbH
+**Audience:** AO maintainers
 **Related:** `idra.md`, the AO-shipped identity provider and one of idpr's drivers.
 
 ---
@@ -36,7 +36,7 @@ idpr
 AO authorisation: RBAC / ABAC (always inside AO)
 ```
 
-Position in the AO architecture: idpr is the **AM** (authentication management) part of AO IAM (IAM → AM + AC). Authorisation (**AC**: RBAC/ABAC) stays in AO. Tenant configuration, the identity link table and audit records live in PostgreSQL, behind the Rust API layer.
+Position in the AO architecture: idpr is the **AM** (authentication management) part of AO IAM (IAM → AM + AC). Authorisation (**AC**: RBAC/ABAC) stays in AO. The design put tenant configuration, the identity link table and audit records into PostgreSQL; built are files: idpr's configuration, op/usrm's account store and a chained audit file.
 
 ### Goals
 - Every AO service authenticates the same way, whatever IdP the tenant uses.
@@ -142,7 +142,7 @@ Toolchain: Rust **1.100.0** (the fleet pin in every repo's `rust-toolchain.toml`
 | Client | Flow | Notes |
 |---|---|---|
 | AO web GUIs | Authorization code + PKCE through a **backend-for-frontend**; the browser holds only an HttpOnly session cookie | tokens never reach browser JavaScript |
-| AO APIs (service to service on behalf of a user) | Bearer access token, validated by idpr; audience per AO service | token exchange (RFC 8693) where the IdP supports it, otherwise idpr-issued internal tokens |
+| AO APIs (service to service on behalf of a user) | Bearer access token, validated by idpr; audience per AO service | token exchange (RFC 8693) where the IdP supports it, otherwise idpr-issued internal tokens (not built) |
 | `aoex` | Device authorization grant (RFC 8628) | approval in the browser with the tenant's IdP |
 | Automation, agents, workflows (`wfen`, `wlen`) | Client credentials | no person's identity; separate service principals |
 | SAML-only IdPs | SAML SP (`idpr-saml`) → idpr session | AO services still see an `AoPrincipal` |
@@ -164,7 +164,7 @@ Each driver ships a default profile; tenants can override it.
 
 | IdP | Groups from | Roles from | Notes |
 |---|---|---|---|
-| idra | `groups` (names) | — | groups already filtered per client |
+| idra | `groups` (names) | `roles` | |
 | Keycloak | `groups` (needs a group-membership mapper; full path or name) | `realm_access.roles`, `resource_access.<client>.roles` | the manifest (§6) includes the needed mappers |
 | ZITADEL | — | `urn:zitadel:iam:org:project:<id>:roles` | roles keyed by role name |
 | Entra ID | `groups` (object IDs) | `roles` (app roles) | group IDs → names via Graph or a tenant map; **group overage**: when the token carries only a pointer, fetch memberships via Graph |
@@ -201,14 +201,14 @@ SMS and email codes never count above AAL1 as a second factor in AO policy, beca
 
 | IdP | How strength is reported | idpr mapping |
 |---|---|---|
-| idra | `acr` = `urn:ao:acr:aal1/2/3`, `amr` (RFC 8176) | taken as is, cross-checked against `amr` |
+| idra | `amr` only (`pwd`, `otp`, `mfa`), the factors the account has; Rauthy issues no `acr` | `mfa` → AAL2; `pwd`, `otp` alone → AAL1 |
 | Keycloak | `acr` = Level of Authentication from the authentication flow's "ACR to LoA" mapping | tenant table: LoA → AAL; the manifest defines which flow step (WebAuthn passwordless, X.509 client cert) gives which LoA |
 | Entra ID | `amr` values (e.g. `pwd`, `mfa`, `rsa`, `fido`, `wia`), and `acrs` (authentication contexts) | `fido` / certificate-based → AAL3 only when an authentication context bound to a phishing-resistant authentication strength is present; `mfa` → AAL2; else AAL1 |
 | ZITADEL | `amr` (e.g. `user`, `mfa`, `hwk`, `swk`) | `hwk` → AAL3 if the tenant trusts ZITADEL's key policy, else AAL2; `mfa`/`swk` → AAL2 |
 | Generic OIDC | `acr`/`amr` | tenant table, default AAL1 |
 | SAML | `AuthnContextClassRef` | tenant table; e.g. X.509 / Smartcard classes → AAL3, PasswordProtectedTransport → AAL1 |
 
-*Exact claim values must be verified against each IdP version in Phase 1; the table is the starting point, not the contract.*
+*The table is the design's starting point, not the contract; the values as built and checked are in [providers.md](providers.md).*
 
 ### 5.3 Per-action requirements
 AO permissions carry an assurance requirement and a maximum authentication age:
@@ -238,7 +238,7 @@ When the session does not meet the requirement, idpr answers with a step-up chal
 
 | IdP | How idpr asks for more |
 |---|---|
-| idra | `acr_values=urn:ao:acr:aal3` + `max_age` |
+| idra | `acr_values` + `max_age`; Rauthy reads `max_age` only, so a login that falls short is refused |
 | Keycloak | `acr_values` with the LoA mapped to the required level + `max_age` |
 | Entra ID | `claims` request for the authentication context (`acrs`) that the tenant bound to a phishing-resistant authentication strength in Conditional Access |
 | ZITADEL / generic | `acr_values` if supported, otherwise `prompt=login` + `max_age`, then re-check `amr` |
@@ -331,23 +331,25 @@ mgmt_mode = "managed"
 
 ## 9. Phases and acceptance criteria
 
-### Phase 0: Core (≈ 2 weeks)
-- `idpr-core`, `idpr-oidc` and `idpr-axum` exist; one AO service authenticates through them.
-- The identity link table is in PostgreSQL.
-- The idra driver works (against idra, or Rauthy upstream until idra Phase 1 is done).
+*The phases as designed. Built: the crates and the six drivers, step-up at the command line, the manifest with drift and apply for Keycloak, ZITADEL and idra. Not built or not run: the change of an estate's provider, diff and apply for Entra ID, a run against an Entra ID tenant, ADFS and SimpleSAMLphp, the penetration test.*
 
-### Phase 1: Enterprise IdPs and assurance (≈ 4 weeks)
+### Phase 0: Core
+- `idpr-core`, `idpr-oidc` and `idpr-axum` exist; one AO service authenticates through them.
+- The identity link table is in PostgreSQL (built: op/usrm's account store instead).
+- The idra driver works.
+
+### Phase 1: Enterprise IdPs and assurance
 - Keycloak and Entra ID drivers, including Entra group overage.
 - Assurance mapping per §5.2, verified against current IdP versions, with golden tests.
 - Per-action requirements and step-up (§5.3–5.4) work for idra, Keycloak and Entra ID.
 - `aoex usrm login` with the device flow and step-up prompts.
 
-### Phase 2: Management plane (≈ 3 weeks)
+### Phase 2: Management plane
 - Manifest generation (YAML + Terraform) for idra, Keycloak and Entra ID.
 - Assisted mode (drift reports) for Keycloak and Entra ID.
 - Managed mode for idra.
 
-### Phase 3: Breadth (≈ 3–4 weeks)
+### Phase 3: Breadth
 - ZITADEL and generic OIDC drivers.
 - SAML service provider (`idpr-saml`) tested against ADFS and SimpleSAMLphp.
 - Managed mode for Keycloak.
@@ -356,8 +358,6 @@ mgmt_mode = "managed"
 ### Release idpr
 - External penetration test covering token validation, the backend-for-frontend, step-up and the management plane.
 - Tests against at least one real bank-style setup: Keycloak with LDAP/AD backend, and Entra ID with Conditional Access authentication contexts.
-
-*Time estimates assume one developer working with Claude Code; treat them as rough.*
 
 ---
 
@@ -379,5 +379,4 @@ mgmt_mode = "managed"
 1. **Internal tokens:** should AO services receive the IdP's access token, or should idpr mint short-lived internal tokens after validation? (Internal tokens make every service independent of IdP token formats; recommended.)
 2. **Entra group names:** resolve object IDs via Graph at login, or require tenants to configure an ID → name map? (Graph needs a directory-read permission many banks restrict.)
 3. **Approved authenticator list:** enforced in the IdP only, or also checked by idpr where the IdP passes the AAGUID?
-4. **Per-tenant policy overrides:** may a tenant lower the default requirements, or only raise them?
-5. **Name:** `idpr` is a working name.
+4. **Per-tenant policy overrides:** decided: an estate may raise a requirement, never lower it.

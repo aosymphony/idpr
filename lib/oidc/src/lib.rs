@@ -47,7 +47,7 @@
 //! this crate checks what they and every service are handed, and logs the
 //! command line in. FEATURE `http` (default): discovery over HTTP, the
 //! cached keys, the validator, the logins, the authenticator — without it
-//! only [`rules`] and [`Discovery::from_json`] (usrl-lib's dependency: no
+//! only [`rules`], [`discovery_url`] and [`Discovery::from_json`] (usrl-lib's dependency: no
 //! reqwest, no tokio).
 
 #[cfg(feature = "http")]
@@ -71,7 +71,7 @@ mod validate;
 
 #[cfg(feature = "http")]
 pub use authenticator::{GroupSource, OidcAuthenticator, OidcDriver};
-pub use discovery::Discovery;
+pub use discovery::{discovery_url, Discovery};
 #[cfg(feature = "http")]
 pub use backchannel::{verify_logout_token, LogoutToken};
 #[cfg(feature = "http")]

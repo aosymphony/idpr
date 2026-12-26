@@ -135,6 +135,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "arc-swap"
+version = "1.9.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "84a22b5d51209f6de83d37a0b33d320acb8da88823e42a94c075140708f032a5"
+dependencies = [
+ "rustversion",
+]
+
+[[package]]
+name = "argon2"
+version = "0.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "134c52ddac6d63c576bef8168db10c83c49c26444ecbc68060fef078925a901c"
+dependencies = [
+ "base64ct",
+ "blake2",
+ "cpufeatures 0.3.1",
+ "password-hash 0.6.1",
+]
+
+[[package]]
 name = "asn1-rs"
 version = "0.7.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -273,6 +294,28 @@ dependencies = [
  "tower-layer",
  "tower-service",
  "tracing",
+]
+
+[[package]]
+name = "axum-server"
+version = "0.7.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c1ab4a3ec9ea8a657c72d99a03a824af695bd0fb5ec639ccbd9cd3543b41a5f9"
+dependencies = [
+ "arc-swap",
+ "bytes",
+ "fs-err",
+ "http",
+ "http-body",
+ "hyper",
+ "hyper-util",
+ "pin-project-lite",
+ "rustls",
+ "rustls-pemfile",
+ "rustls-pki-types",
+ "tokio",
+ "tokio-rustls",
+ "tower-service",
 ]
 
 [[package]]
@@ -462,6 +505,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ded4057c258ba199e2d26386d3af3780957ecaee6c4ef4041c6b4b8b97c0b06"
 
 [[package]]
+name = "blake2"
+version = "0.11.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5b5d4d889834ee8ecfc0f8426ad30faf7cdcb10f741a8e6d7224d95325479f6f"
+dependencies = [
+ "digest 0.11.3",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -540,7 +592,7 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "cfgs-lib"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/cfgs.git?tag=v1.1.77#2a510b47c074a6ffd65cd4d99e2e8a7a1a953229"
+source = "git+https://github.com/aosymphony/cfgs.git?tag=v1.1.78#4551897ec0566ce47d3f0cb9c2b75b3a4512af71"
 dependencies = [
  "fndn-prim",
  "libc",
@@ -643,6 +695,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "cmov"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c9ea0ac24bc397ab3c98583a3c9ba74fa56b09a4449bbe172b9b1ddb016027a"
+
+[[package]]
 name = "cmpv2"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -675,15 +733,17 @@ checksum = "1d07550c9036bf2ae0c684c4297d503f838287c83c53686d05370d0e139ae570"
 [[package]]
 name = "command-spec"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/clap.git?tag=v1.1.77#aca56b0f9acdd9577618fb8c5983c450f6154a58"
+source = "git+https://github.com/aosymphony/clap.git?tag=v1.1.78#9dae1a8ba80ca780526ee85e5353c3633caa0b0b"
 dependencies = [
  "anyhow",
  "axum",
+ "axum-server",
  "base64 0.22.1",
  "cfgs-lib",
  "chrono",
  "clap",
  "fndn-prim",
+ "fndn-tls",
  "hmac",
  "indexmap",
  "libc",
@@ -809,7 +869,7 @@ dependencies = [
 [[package]]
 name = "crlt-lib"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/crlt.git?tag=v1.1.77#5f8f2f8cd3d97ef02ec3fd74a9e88320b688559b"
+source = "git+https://github.com/aosymphony/crlt.git?tag=v1.1.78#b360682f9d1dfb37d8541cf2902be28e51238d56"
 dependencies = [
  "chrono",
  "regex",
@@ -859,6 +919,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ce6e4c961d6cd6c9a86db418387425e8bdeaf05b3c8bc1411e6dca4c252f1453"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "ctutils"
+version = "0.4.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "46e5308b8efe0682b61acf9a49226e64aadfad52dfe9d6e21566550b0bc3ae13"
+dependencies = [
+ "cmov",
 ]
 
 [[package]]
@@ -935,6 +1004,7 @@ dependencies = [
  "block-buffer 0.12.2",
  "const-oid 0.10.3",
  "crypto-common 0.2.2",
+ "ctutils",
 ]
 
 [[package]]
@@ -1078,7 +1148,7 @@ dependencies = [
 [[package]]
 name = "fndn-prim"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/fndn.git?tag=v1.1.77#c31dc22579146401696784fb549b4e33ccbaa055"
+source = "git+https://github.com/aosymphony/fndn.git?tag=v1.1.78#9be65f841c98f3224b247e1b412954cfd4be8a4d"
 dependencies = [
  "libc",
  "serde",
@@ -1091,12 +1161,18 @@ dependencies = [
 [[package]]
 name = "fndn-tls"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/fndn.git?tag=v1.1.77#c31dc22579146401696784fb549b4e33ccbaa055"
+source = "git+https://github.com/aosymphony/fndn.git?tag=v1.1.78#9be65f841c98f3224b247e1b412954cfd4be8a4d"
 dependencies = [
  "fndn-prim",
  "rustls",
  "webpki-roots",
 ]
+
+[[package]]
+name = "fnv"
+version = "1.0.7"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3f9eec918d3f24069decb9af1554cad7c880e2da24a9afd88aca000531ab82c1"
 
 [[package]]
 name = "form_urlencoded"
@@ -1105,6 +1181,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "afa489199eaffb1211795df1c6236ce1ad0d41a6fa45250add73e3b02420f06e"
 dependencies = [
  "percent-encoding",
+]
+
+[[package]]
+name = "fs-err"
+version = "3.3.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8facec013726209d526295c247544b8a279dc184aaa6e483c7d3903c20ee1f0f"
+dependencies = [
+ "autocfg",
+ "tokio",
 ]
 
 [[package]]
@@ -1248,6 +1334,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "h2"
+version = "0.4.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b634322c4924093fe6a6e05ecbe5717cd3c6014934455f4ae8e5cf14ba3264a8"
+dependencies = [
+ "atomic-waker",
+ "bytes",
+ "fnv",
+ "futures-core",
+ "futures-sink",
+ "http",
+ "indexmap",
+ "slab",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "hashbrown"
 version = "0.17.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1342,7 +1447,9 @@ checksum = "2c3e324da4c95177d6291d4c8730197c0d1822f8a9766814a4a44fa5ab797c9c"
 dependencies = [
  "atomic-waker",
  "bytes",
+ "futures-channel",
  "futures-core",
+ "h2",
  "http",
  "http-body",
  "httparse",
@@ -1559,7 +1666,7 @@ dependencies = [
 [[package]]
 name = "idpr-core"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/idpr.git?tag=v1.1.77#11d8822a18d5cac243b17466aabdfedf51775e81"
+source = "git+https://github.com/aosymphony/idpr.git?tag=v1.1.78#2f873345b58334b07c3e7212dddb2affd7524e74"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -1632,10 +1739,10 @@ dependencies = [
 [[package]]
 name = "idpr-oidc"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/idpr.git?tag=v1.1.77#11d8822a18d5cac243b17466aabdfedf51775e81"
+source = "git+https://github.com/aosymphony/idpr.git?tag=v1.1.78#2f873345b58334b07c3e7212dddb2affd7524e74"
 dependencies = [
  "base64 0.22.1",
- "idpr-core 1.0.0 (git+https://github.com/aosymphony/idpr.git?tag=v1.1.77)",
+ "idpr-core 1.0.0 (git+https://github.com/aosymphony/idpr.git?tag=v1.1.78)",
  "jsonwebtoken",
  "serde_json",
  "sha2 0.10.9",
@@ -1942,7 +2049,7 @@ dependencies = [
 [[package]]
 name = "msgh-lib"
 version = "0.1.0"
-source = "git+https://github.com/aosymphony/msgh.git?tag=v1.1.77#d480d7452864c9715a34f7305317227492205c46"
+source = "git+https://github.com/aosymphony/msgh.git?tag=v1.1.78#19ad0ebbbbda06ee98334fd0c6a5ceda17207c8a"
 dependencies = [
  "chrono",
  "crlt-lib",
@@ -2097,6 +2204,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "password-hash"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
+dependencies = [
+ "getrandom 0.4.3",
+ "phc",
+]
+
+[[package]]
 name = "pbkdf2"
 version = "0.12.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2104,7 +2221,7 @@ checksum = "f8ed6a7761f76e3b9f92dfb0a60a6a6477c61024b775147ff0973a02653abaf2"
 dependencies = [
  "digest 0.10.7",
  "hmac",
- "password-hash",
+ "password-hash 0.5.0",
  "sha2 0.10.9",
 ]
 
@@ -2141,6 +2258,17 @@ name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
+
+[[package]]
+name = "phc"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44dc769b75f93afdddd8c7fa12d685292ddeff1e66f7f0f3a234cf1818afe892"
+dependencies = [
+ "base64ct",
+ "ctutils",
+ "getrandom 0.4.3",
+]
 
 [[package]]
 name = "phf"
@@ -2196,7 +2324,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 [[package]]
 name = "policy-lib"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/clap.git?tag=v1.1.77#aca56b0f9acdd9577618fb8c5983c450f6154a58"
+source = "git+https://github.com/aosymphony/clap.git?tag=v1.1.78#9dae1a8ba80ca780526ee85e5353c3633caa0b0b"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2254,7 +2382,7 @@ dependencies = [
 [[package]]
 name = "prvd-manifest"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/prvd.git?tag=v1.1.77#59191bb38c70ee9a7b22f8cc651a577c9e2aea39"
+source = "git+https://github.com/aosymphony/prvd.git?tag=v1.1.78#245c8d00e33c6d4ae0b0ce1672d249b549f2e02d"
 dependencies = [
  "fndn-prim",
  "prvd-protocol",
@@ -2266,7 +2394,7 @@ dependencies = [
 [[package]]
 name = "prvd-protocol"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/prvd.git?tag=v1.1.77#59191bb38c70ee9a7b22f8cc651a577c9e2aea39"
+source = "git+https://github.com/aosymphony/prvd.git?tag=v1.1.78#245c8d00e33c6d4ae0b0ce1672d249b549f2e02d"
 dependencies = [
  "fndn-prim",
  "libc",
@@ -3310,8 +3438,9 @@ dependencies = [
 [[package]]
 name = "usrl-lib"
 version = "0.1.0"
-source = "git+https://github.com/aosymphony/usrl.git?tag=v1.1.77#318280247ada7343dd426c27bc5f3f63cd148d26"
+source = "git+https://github.com/aosymphony/usrl.git?tag=v1.1.78#d3430e8de329365772a10ff7d4d2cf3203e898a8"
 dependencies = [
+ "argon2",
  "cmpv2",
  "cms",
  "command-spec",
@@ -3320,7 +3449,7 @@ dependencies = [
  "fndn-prim",
  "fndn-tls",
  "hmac",
- "idpr-oidc 1.0.0 (git+https://github.com/aosymphony/idpr.git?tag=v1.1.77)",
+ "idpr-oidc 1.0.0 (git+https://github.com/aosymphony/idpr.git?tag=v1.1.78)",
  "jsonwebtoken",
  "ldap3",
  "lopdf",
@@ -3627,7 +3756,7 @@ dependencies = [
 [[package]]
 name = "workflow-spec"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/wfsp.git?tag=v1.1.77#167cd9676112a0a11c90ce9073f97a188c22aa5d"
+source = "git+https://github.com/aosymphony/wfsp.git?tag=v1.1.78#9be41c06c45c988c32eaaf277edb759aad3c5ad2"
 dependencies = [
  "fndn-prim",
  "indexmap",
@@ -3640,7 +3769,7 @@ dependencies = [
 [[package]]
 name = "workload-spec"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/wlsp.git?tag=v1.1.77#e689b601ddd4ae0fcdacb0c54eef1871dccdf699"
+source = "git+https://github.com/aosymphony/wlsp.git?tag=v1.1.78#a8d6e438969d612e76afd0d63c3531587d82e367"
 dependencies = [
  "fndn-prim",
  "serde",
@@ -3649,7 +3778,7 @@ dependencies = [
 [[package]]
 name = "workload-worklist"
 version = "1.0.0"
-source = "git+https://github.com/aosymphony/wlsp.git?tag=v1.1.77#e689b601ddd4ae0fcdacb0c54eef1871dccdf699"
+source = "git+https://github.com/aosymphony/wlsp.git?tag=v1.1.78#a8d6e438969d612e76afd0d63c3531587d82e367"
 dependencies = [
  "fndn-prim",
  "libc",

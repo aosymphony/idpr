@@ -10,7 +10,7 @@ description = "idpr — the AO principal, assurance levels (AAL1–3) and authen
 publish = false
 
 [dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78" }
 async-trait.workspace = true
 regex.workspace = true
 serde.workspace = true
@@ -22,6 +22,6 @@ sha2 = "0.10"
 base64 = "0.22"
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78", features = ["fixtures"] }
 tempfile.workspace = true
 tokio.workspace = true

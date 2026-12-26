@@ -26,7 +26,7 @@ serde_json.workspace = true
 time.workspace = true
 tokio = { workspace = true, optional = true }
 # the secret-file rule (fndn_prim::read Opts::secret), with http
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.77", optional = true }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.78", optional = true }
 
 [features]
 # discovery over HTTP, the cached keys, the validator, the logins, the

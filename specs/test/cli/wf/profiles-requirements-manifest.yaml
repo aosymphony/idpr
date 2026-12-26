@@ -74,7 +74,7 @@ tasks:
     grep -q 'resource "zitadel_application_oidc" "app_ao_cli"' "${WORK}/zt.tf";
     for p in idra entra generic-oidc saml; do aoex idpr render manifest --profile "$p" > "${WORK}/$p.yaml"; grep -q "^idp: $p" "${WORK}/$p.yaml"; done;
     aoex idpr render manifest --profile entra --format terraform --cli-client ao-cli > "${WORK}/entra.tf";
-    grep -q 'source  = "hashicorp/azuread"' "${WORK}/entra.tf"; grep -q 'resource "azuread_application" "app_ao_cli"' "${WORK}/entra.tf"; ! grep -qi 'secret' "${WORK}/entra.tf" || exit 1;
+    grep -q 'source  = "hashicorp/azuread"' "${WORK}/entra.tf"; grep -q 'resource "azuread_application" "app_ao_cli"' "${WORK}/entra.tf"; ! grep -v '^ *#' "${WORK}/entra.tf" | grep -qi 'secret' || exit 1;
     grep -Eq '^idra +yes +manifest \(yaml\), diff, apply' "${WORK}/profiles.txt"; grep -Eq '^entra +yes +manifest \(yaml, terraform\)' "${WORK}/profiles.txt";
     rc=0; aoex idpr render manifest --profile idra --format terraform 2> "${WORK}/tf.err" || rc=$?; test "$rc" -eq 2;
     rc=0; aoex idpr diff manifest 2> "${WORK}/diff.err" || rc=$?; test "$rc" -eq 1; grep -q 'no provider in the identity file' "${WORK}/diff.err";

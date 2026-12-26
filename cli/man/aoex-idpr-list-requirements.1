@@ -8,7 +8,7 @@ aoex\-idpr\-list\-requirements \- List the per\-action requirements in force: th
 .SH DESCRIPTION
 List the per\-action requirements in force: the least level and the longest authentication age of each action or pattern, and the default.
 .PP
-The built\-in table, raised by idpr\*(Aqs configuration (`actions:`) — an estate may raise a requirement, never lower it.
+The built\-in table, raised by idpr\*(Aqs configuration (`actions:`) — an estate may raise a requirement, never lower it. Each line also names the age in force and the reauthentication limit of its level in NIST SP 800\-63B\-4: `within` — the requirement\*(Aqs own age is inside the limit; `held` — an AAL3 requirement without an age of at most 12 hours, for which idpr holds the 12 hours the guideline makes binding; `longer` — no age inside a limit the guideline only advises (AAL1 30 days, AAL2 24 hours): reported, not enforced.
 .SH OPTIONS
 .TP
 \fB\-\-output\fR \fI<OUTPUT>\fR [default: text]

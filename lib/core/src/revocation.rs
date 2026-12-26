@@ -15,10 +15,11 @@
 //! - writes take a lock file beside it and rewrite the list without the
 //!   entries kept long enough.
 //!
-//! No transport here: op/usrm's back-channel logout handler (usrl-lib links
-//! idpr without its HTTP half) records with [`RevocationList::record`] what
-//! it verified; `aoex idpr revoke session` records by a logout token or by
-//! hand.
+//! No transport here: the estate's back-channel logout route (op/usrl's
+//! account plane behind the GUI daemon) records what it verified in this
+//! list, in this shape and by this lock (usrl-lib `token_revocations`; the
+//! contract is tested on both sides: `tests/usrl_contract.rs`); `aoex idpr
+//! revoke session` records by a logout token or by hand.
 
 use std::io::Write;
 use std::path::{Path, PathBuf};

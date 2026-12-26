@@ -12,6 +12,15 @@
 //!   assertion), `zitadel_project_role`, `zitadel_application_oidc` per
 //!   client.
 //!
+//! - Entra ID: provider `hashicorp/azuread` — `azuread_application` per
+//!   client (web redirects or the public client with the device code,
+//!   v2 access tokens, the group claim, the optional claims `acrs` and
+//!   `groups`, AO's roles as app roles of the first client),
+//!   `azuread_service_principal`, `azuread_group` per AO group
+//!   (security-enabled). The tenant's team applies it; AO changes nothing
+//!   in a tenant. The authentication contexts and their Conditional Access
+//!   binding stay the tenant's (named in a comment).
+//!
 //! The provider's connection is left to variables (`keycloak_url`, …) the
 //! team fills; no secret is ever rendered.
 
@@ -46,12 +55,13 @@ fn list(v: &[String]) -> String {
     format!("[{}]", v.iter().map(|x| lit(x)).collect::<Vec<_>>().join(", "))
 }
 
-/// Render the manifest (Keycloak or ZITADEL).
+/// Render the manifest (Keycloak, ZITADEL or Entra ID).
 pub fn render(m: &Manifest) -> Result<String> {
     match m.idp {
         IdpKind::Keycloak => Ok(keycloak(m)),
         IdpKind::Zitadel => Ok(zitadel(m)),
-        k => Err(IdprError::NotBuilt(format!("the Terraform rendering for {} (Keycloak and ZITADEL are rendered; the {} manifest is YAML)", k.as_str(), k.as_str()))),
+        IdpKind::Entra => Ok(entra(m)),
+        k => Err(IdprError::NotBuilt(format!("the Terraform rendering for {} (Keycloak, ZITADEL and Entra ID are rendered; the {} manifest is YAML)", k.as_str(), k.as_str()))),
     }
 }
 
@@ -218,6 +228,68 @@ fn zitadel(m: &Manifest) -> String {
     o
 }
 
+/// A stable UUID for an app role (the azuread provider wants one per role):
+/// the SHA-256 of the tenant and the role's name, shaped as a UUID — the same
+/// manifest renders the same ids, so a second apply changes nothing.
+fn role_uuid(realm: &str, role: &str) -> String {
+    use sha2::Digest;
+    let h: String = sha2::Sha256::digest(format!("ao-idpr-app-role\n{realm}\n{role}").as_bytes()).iter().map(|b| format!("{b:02x}")).collect();
+    format!("{}-{}-4{}-8{}-{}", &h[0..8], &h[8..12], &h[13..16], &h[17..20], &h[20..32])
+}
+
+fn entra(m: &Manifest) -> String {
+    let mut o = head(m, "azuread", "hashicorp/azuread", ">= 3.0.0", &[("entra_tenant_id", "the tenant (directory) id", None)]);
+    o.push_str("# the credentials are the azuread provider's own (ARM_CLIENT_ID with a certificate or a federated\n# identity, or `az login`): an identity that may manage AO's app registrations and groups.\nprovider \"azuread\" {\n  tenant_id = var.entra_tenant_id\n}\n\n");
+    if !m.step_up.is_empty() {
+        o.push_str("# the tenant's team creates these authentication contexts and binds them in Conditional Access\n# (AO's footprint does not own the tenant's access policies):\n");
+        for l in &m.step_up {
+            o.push_str(&format!("#   {} = {} ({})\n", l.acr, l.level, l.methods.join("; ")));
+        }
+        o.push('\n');
+    }
+    for g in &m.groups {
+        o.push_str(&format!("resource \"azuread_group\" {} {{\n  display_name     = {}\n  security_enabled = true\n  mail_enabled     = false\n}}\n\n", lit(&format!("group_{}", ident(g))), lit(g)));
+    }
+    for (n, c) in m.clients.iter().enumerate() {
+        let id = format!("app_{}", ident(&c.client_id));
+        let set = |k: &str, d: &str| c.settings.get(k).cloned().unwrap_or_else(|| d.to_string());
+        o.push_str(&format!("resource \"azuread_application\" {} {{\n  display_name                   = {}\n  sign_in_audience               = \"AzureADMyOrg\"\n  group_membership_claims        = [{}]\n", lit(&id), lit(&c.client_id), lit(&set("group_membership_claims", "SecurityGroup"))));
+        if c.public {
+            o.push_str("  fallback_public_client_enabled = true\n");
+        }
+        o.push_str(&format!("\n  api {{\n    requested_access_token_version = {}\n  }}\n", set("access_token_accepted_version", "2")));
+        if !c.redirect_uris.is_empty() {
+            let block = if c.public { "public_client" } else { "web" };
+            o.push_str(&format!("\n  {block} {{\n    redirect_uris = {}\n  }}\n", list(&c.redirect_uris)));
+        }
+        let claims: Vec<String> = set("optional_claims", "acrs groups").split_whitespace().map(str::to_string).collect();
+        if !claims.is_empty() {
+            o.push_str("\n  optional_claims {\n");
+            for kind in ["access_token", "id_token"] {
+                for cl in &claims {
+                    o.push_str(&format!("    {kind} {{\n      name = {}\n    }}\n", lit(cl)));
+                }
+            }
+            o.push_str("  }\n");
+        }
+        // AO's roles are app roles of the first client (the one the services take tokens for)
+        if n == 0 {
+            for r in &m.roles {
+                o.push_str(&format!(
+                    "\n  app_role {{\n    id                   = {}\n    allowed_member_types = [\"User\"]\n    display_name         = {}\n    description          = {}\n    value                = {}\n    enabled              = true\n  }}\n",
+                    lit(&role_uuid(&m.realm, &r.name)),
+                    lit(&r.name),
+                    lit(if r.description.is_empty() { &r.name } else { &r.description }),
+                    lit(&r.name)
+                ));
+            }
+        }
+        o.push_str("}\n\n");
+        o.push_str(&format!("resource \"azuread_service_principal\" {} {{\n  client_id = azuread_application.{id}.client_id\n}}\n\n", lit(&id)));
+    }
+    o
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -260,8 +332,42 @@ mod tests {
     }
 
     #[test]
+    fn entra_hcl() {
+        let m = entra_manifest(&ao_estate_app("contoso", "ao-fleet", vec!["https://ao.example/cb".into()], "ao-cli"));
+        let t = render(&m).unwrap();
+        for want in [
+            "source  = \"hashicorp/azuread\"",
+            "tenant_id = var.entra_tenant_id",
+            "resource \"azuread_application\" \"app_ao_fleet\"",
+            "requested_access_token_version = 2",
+            "group_membership_claims        = [\"SecurityGroup\"]",
+            "  web {\n    redirect_uris = [\"https://ao.example/cb\"]",
+            "resource \"azuread_application\" \"app_ao_cli\"",
+            "fallback_public_client_enabled = true",
+            "  public_client {\n    redirect_uris = [\"http://127.0.0.1:8975/callback\"]",
+            "      name = \"acrs\"",
+            "    value                = \"ao-viewer\"",
+            "resource \"azuread_service_principal\" \"app_ao_fleet\"",
+            "resource \"azuread_group\" \"group_ao_platform_admin\"",
+            "#   c1 = aal3",
+        ] {
+            assert!(t.contains(want), "{want} not in\n{t}");
+        }
+        assert_eq!(t.matches('{').count(), t.matches('}').count());
+        // no secret, no credential variable; the app roles belong to the first client only and keep their ids
+        assert!(!t.contains("client_secret") && !t.contains("password") && !t.contains("sensitive"));
+        assert_eq!(t.matches("app_role {").count(), m.roles.len());
+        let id = role_uuid("contoso", "ao-viewer");
+        assert!(t.contains(&id) && render(&m).unwrap() == t);
+        assert_eq!(id.len(), 36);
+        assert!(id.split('-').map(str::len).eq([8, 4, 4, 4, 12]) && id.chars().all(|c| c == '-' || c.is_ascii_hexdigit()), "{id}");
+        assert_ne!(id, role_uuid("contoso", "ao-admin"));
+        assert_ne!(id, role_uuid("fabrikam", "ao-viewer"));
+    }
+
+    #[test]
     fn other_kinds_say_so_and_literals_escape() {
-        let m = entra_manifest(&ao_estate_app("t", "ao-fleet", vec![], ""));
+        let m = idpr_core::profile::idra_manifest(&ao_estate_app("t", "ao-fleet", vec![], ""));
         assert!(matches!(render(&m), Err(IdprError::NotBuilt(_))));
         assert_eq!(lit("a\"b${x}%{y}"), "\"a\\\"b$${x}%%{y}\"");
         assert_eq!(ident("9-x.y"), "_9_x_y");

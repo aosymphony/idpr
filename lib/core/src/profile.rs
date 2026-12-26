@@ -8,7 +8,7 @@
 //! | keycloak | `groups` (full paths, `/` cut) | `realm_access.roles`, `resource_access.<client>.roles` | acr = level of authentication (`acr.loa.map` names AO's URNs), amr by the AMR mapper | `acr_values` + `max_age` | manifest, Terraform, diff, apply |
 //! | zitadel | — (ZITADEL has project roles, no groups) | `urn:zitadel:iam:org:project:roles` (the keys) | amr `pwd`/`password`, `otp`, `user` (a passkey or U2F: user presence), `mfa` | `prompt=login` + `max_age`, amr checked again | manifest, Terraform, diff, apply |
 //! | entra | `groups` (object ids → names by the estate's map, overage through Microsoft Graph) | `roles` (app roles) | `acrs` (authentication contexts the login satisfied) through the estate's table, amr `pwd` `mfa` `rsa` `fido` `wia` | a `claims` request for the context | manifest |
-//! | idra | `groups` | `roles` | acr `urn:ao:acr:aalN` (idra), amr RFC 8176; Rauthy upstream's `mfa` (a WebAuthn passkey) | `acr_values` + `max_age` | manifest |
+//! | idra | `groups` | `roles` | acr `urn:ao:acr:aalN` (idra), amr RFC 8176; Rauthy upstream's `mfa` (a WebAuthn passkey) | `acr_values` + `max_age` | manifest, diff, apply |
 //! | generic-oidc | `groups` | — | the AO URNs only, amr RFC 8176 | `prompt=login` + `max_age` | manifest |
 //! | saml | attribute `groups` | attribute `roles` | `AuthnContextClassRef` through the table | `RequestedAuthnContext` (minimum) | SP metadata |
 
@@ -119,7 +119,7 @@ pub fn entra() -> Profile {
         kind: IdpKind::Entra,
         built: true,
         status: "mapping (object ids → names, group overage through Microsoft Graph), assurance by acrs + amr, step-up by a claims request, login (code + PKCE, device), manifest",
-        footprint: "manifest (yaml)",
+        footprint: "manifest (yaml, terraform)",
         mapping: MappingProfile { groups_path: Some("groups".into()), roles_paths: vec!["roles".into()], username_path: "preferred_username".into(), ..Default::default() },
         assurance: AssurancePolicy {
             acr: urns(),
@@ -148,7 +148,7 @@ pub fn idra() -> Profile {
         kind: IdpKind::Idra,
         built: true,
         status: "mapping, assurance (idra URNs, Rauthy's amr words), step-up by acr_values, login (code + PKCE, device), manifest",
-        footprint: "manifest (yaml)",
+        footprint: "manifest (yaml), diff, apply (idra API)",
         mapping: MappingProfile { groups_path: Some("groups".into()), roles_paths: vec!["roles".into()], username_path: "preferred_username".into(), ..Default::default() },
         assurance: AssurancePolicy { acr: urns(), amr: BTreeMap::from([("kerberos".to_string(), AuthMethod::Kerberos)]), mfa_marker_counts: true, ..Default::default() },
         step_up: StepUpMethod::AcrValues,

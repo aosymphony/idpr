@@ -262,7 +262,8 @@ fn render_manifest_writes_aos_footprint_in_every_form() {
     for p in ["entra", "idra", "generic-oidc", "saml"] {
         assert_eq!(code(idpr(&["render", "manifest", "--profile", p])), 0, "{p}");
     }
-    assert_eq!(code(idpr(&["render", "manifest", "--profile", "entra", "--format", "terraform"])), 2, "Entra: YAML only");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "entra", "--format", "terraform"])), 0, "Entra ID is rendered as Terraform");
+    assert_eq!(code(idpr(&["render", "manifest", "--profile", "idra", "--format", "terraform"])), 2, "idra: YAML only");
     assert_eq!(code(idpr(&["render", "manifest", "--profile", "keycloak", "--format", "metadata"])), 1, "metadata is the SAML SP's");
     assert_eq!(code(idpr(&["render", "manifest", "--profile", "okta"])), 1);
 }

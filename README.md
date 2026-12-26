@@ -1,4 +1,4 @@
-# ao-idpr — identity
+# idpr — identity
 
 **Every AO service authenticates the same way, whatever identity provider the estate runs.**
 

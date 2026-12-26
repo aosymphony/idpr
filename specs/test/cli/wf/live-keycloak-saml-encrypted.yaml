@@ -1,0 +1,94 @@
+# AO workflow — scenario: live-keycloak-saml-encrypted
+#
+# THE RECORDED RUN of the encrypted assertion and the signed AuthnRequest
+# with a REAL Keycloak (26.8.2 as the SAML identity provider, rootless
+# podman, fixtures/live/keycloak-up.sh; fixtures/live/keycloak-admin.py gives
+# AO's SAML client AO's certificate: assertions encrypted to it, only signed
+# requests taken) — prepared for the gate's live tier: `login saml` signs the
+# AuthnRequest (the HTTP-Redirect query signature, RSA-SHA256), Keycloak
+# checks it and answers with an EncryptedAssertion in the ciphers of its own
+# choice, idpr decrypts it with AO's key and reads the signed assertion
+# inside — the principal bob; a request without a signature and one whose
+# signature was changed are refused by Keycloak; the answer does not decrypt
+# with another key; the same answer again is a replay. SKIP (77) without
+# podman, the image or openssl.
+name: live-keycloak-saml-encrypted
+description: |-
+  Scenario (recorded run): login saml at a live Keycloak 26.8.2 that encrypts its assertions and takes only signed AuthnRequests — the principal from the decrypted, signed assertion; an unsigned and a changed request refused by Keycloak; another key and a replay refused by idpr.
+runner: shell
+variables:
+  WORK: ''   # the container's scratch, the captures. Required.
+sandbox:
+  env:
+    WORK: $CASE_TMP/work
+    AO_HOME: $CASE_TMP/appl
+    AO_DATA: $CASE_TMP/data
+    HOME: $CASE_TMP/user
+    AO_IDPR_TOKEN_DIR: $CASE_TMP/user/.ao/idpr
+    AO_SESSION_FILE: $CASE_TMP/no-session
+    AO_USERS_FILE: $CASE_TMP/no-accounts.toml
+tier: single
+tasks:
+- name: provision-keycloak-and-the-keys
+  command: >-
+    command -v openssl > /dev/null || { echo 'SKIP: openssl missing (the service provider key and its certificate)'; exit 77; };
+    mkdir -p "${WORK}" "${AO_DATA}" "${HOME}" "${AO_HOME}/config/idpr";
+    KC_TTL=900 bash "${FIXTURES}/live/keycloak-up.sh" "${WORK}/kc" > "${WORK}/keycloak-up.out" 2>&1; rc=$?;
+    if [ "$rc" -eq 77 ]; then cat "${WORK}/keycloak-up.out"; exit 77; fi; test "$rc" -eq 0 || { cat "${WORK}/keycloak-up.out"; exit 1; };
+    openssl req -x509 -newkey rsa:2048 -nodes -keyout "${WORK}/sp.key" -out "${WORK}/sp.crt" -subj /CN=ao-saml-sp -days 2 2> /dev/null
+    && openssl genrsa -out "${WORK}/other.key" 2048 2> /dev/null && chmod 600 "${WORK}/sp.key" "${WORK}/other.key"
+    && python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" saml-keys http://127.0.0.1:8975/saml "${WORK}/sp.crt"
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client http://127.0.0.1:8975/saml attributes.saml.encrypt)" = true
+    && test "$(python3 -I "${FIXTURES}/live/keycloak-admin.py" "${WORK}/kc" client http://127.0.0.1:8975/saml attributes.saml.client.signature)" = true
+    && for v in signed:true:sp unsigned:false:sp otherkey:true:other; do
+    IFS=: read -r name sign key <<< "$v";
+    printf 'saml:\n  sp_entity_id: http://127.0.0.1:8975/saml\n  acs_url: http://127.0.0.1:8975/saml/acs\n  idp_metadata_file: %s\n  sp_key_file: %s\n  sp_cert_file: %s\n  sign_requests: %s\n' "${WORK}/kc/saml-idp-metadata.xml" "${WORK}/$key.key" "${WORK}/sp.crt" "$sign" > "${WORK}/idpr-$name.yaml";
+    done
+    && cp "${WORK}/idpr-signed.yaml" "${AO_HOME}/config/idpr/idpr.yaml"
+    && aoex idpr render manifest --profile saml --format metadata --out "${WORK}/sp.xml"
+    && grep -q 'AuthnRequestsSigned="true"' "${WORK}/sp.xml" && grep -q 'use="encryption"' "${WORK}/sp.xml"
+- name: login-saml-signed-request-encrypted-assertion
+  depends_on: [provision-keycloak-and-the-keys]
+  command: >-
+    { aoex idpr login saml --timeout 60 --url-file "${WORK}/authn.url" > "${WORK}/login.out" 2> "${WORK}/login.err" & echo $! > "${WORK}/login.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/authn.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/authn.url")" --user bob --password-file "${WORK}/kc/bob.pw" --saml-out "${WORK}/resp.b64" --deliver > "${WORK}/walk.out" 2>&1
+    && wait "$(cat "${WORK}/login.pid")"
+    && grep -q 'SigAlg=' "${WORK}/authn.url" && grep -q '&Signature=' "${WORK}/authn.url"
+    && grep -q '^account *bob' "${WORK}/login.out" && grep -q '^groups *ao-platform-admin ao-users' "${WORK}/login.out"
+    && base64 -d "${WORK}/resp.b64" > "${WORK}/resp.xml"
+    && grep -q 'EncryptedAssertion' "${WORK}/resp.xml" && ! grep -q '<saml:Assertion' "${WORK}/resp.xml" && ! grep -q 'bob@example.org' "${WORK}/resp.xml"
+    && grep -q 'rsa-oaep' "${WORK}/resp.xml" && grep -q 'aes[0-9]*-gcm' "${WORK}/resp.xml"
+- name: keycloak-refuses-an-unsigned-and-a-changed-request
+  depends_on: [login-saml-signed-request-encrypted-assertion]
+  command: >-
+    cp "${WORK}/idpr-unsigned.yaml" "${AO_HOME}/config/idpr/idpr.yaml";
+    { aoex idpr login saml --timeout 20 --url-file "${WORK}/plain.url" > /dev/null 2>&1 & echo $! > "${WORK}/plain.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/plain.url" && break; sleep 0.1; done;
+    test -s "${WORK}/plain.url" && ! grep -q 'Signature=' "${WORK}/plain.url"
+    && { rc=0; aoex util fetch url --url "$(cat "${WORK}/plain.url")" --output-file "${WORK}/plain.html" 2> "${WORK}/plain.err" || rc=$?; test "$rc" -ne 0; }
+    && grep -q 'found status 400' "${WORK}/plain.err";
+    ok=$?; kill "$(cat "${WORK}/plain.pid")" 2> /dev/null; wait "$(cat "${WORK}/plain.pid")" 2> /dev/null; test "$ok" -eq 0 || exit 1;
+    cp "${WORK}/idpr-signed.yaml" "${AO_HOME}/config/idpr/idpr.yaml";
+    { aoex idpr login saml --timeout 20 --url-file "${WORK}/good.url" > /dev/null 2>&1 & echo $! > "${WORK}/good.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/good.url" && break; sleep 0.1; done;
+    python3 -I -c 'import sys,re; u=open(sys.argv[1]).read().strip(); m=re.search(r"Signature=(..)",u); s=m.group(1); t=("AB" if s!="AB" else "BA"); open(sys.argv[2],"w").write(u[:m.start(1)]+t+u[m.end(1):])' "${WORK}/good.url" "${WORK}/changed.url"
+    && { rc=0; aoex util fetch url --url "$(cat "${WORK}/changed.url")" --output-file "${WORK}/changed.html" 2> "${WORK}/changed.err" || rc=$?; test "$rc" -ne 0; }
+    && grep -q 'found status 400' "${WORK}/changed.err";
+    ok=$?; kill "$(cat "${WORK}/good.pid")" 2> /dev/null; wait "$(cat "${WORK}/good.pid")" 2> /dev/null; test "$ok" -eq 0
+- name: another-key-and-a-replay-are-refused
+  depends_on: [keycloak-refuses-an-unsigned-and-a-changed-request]
+  command: >-
+    { aoex idpr login saml --timeout 20 --url-file "${WORK}/c.url" > /dev/null 2>&1 & echo $! > "${WORK}/c.pid"; };
+    for i in $(seq 100); do test -s "${WORK}/c.url" && break; sleep 0.1; done;
+    python3 -I "${FIXTURES}/live/browser.py" follow "$(cat "${WORK}/c.url")" --user bob --password-file "${WORK}/kc/bob.pw" --saml-out "${WORK}/c.b64" > "${WORK}/c.walk" 2>&1;
+    ok=$?; kill "$(cat "${WORK}/c.pid")" 2> /dev/null; wait "$(cat "${WORK}/c.pid")" 2> /dev/null; test "$ok" -eq 0 || exit 1;
+    rid=$(python3 -I -c 'import sys,zlib,base64,urllib.parse as u; q=dict(u.parse_qsl(u.urlparse(open(sys.argv[1]).read().strip()).query)); x=zlib.decompress(base64.b64decode(q["SAMLRequest"]),-15).decode(); print(x.split(" ID=\"",1)[1].split("\"",1)[0])' "${WORK}/c.url");
+    cp "${WORK}/idpr-otherkey.yaml" "${AO_HOME}/config/idpr/idpr.yaml";
+    { rc=0; aoex idpr check assertion --response-file "${WORK}/c.b64" --request-id "$rid" > "${WORK}/other.out" 2> "${WORK}/other.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'does not decrypt' "${WORK}/other.err" && ! grep -q bob "${WORK}/other.out"
+    && cp "${WORK}/idpr-signed.yaml" "${AO_HOME}/config/idpr/idpr.yaml"
+    && aoex idpr check assertion --response-file "${WORK}/c.b64" --request-id "$rid" > "${WORK}/once.out" && grep -q '^account *bob' "${WORK}/once.out"
+    && { rc=0; aoex idpr check assertion --response-file "${WORK}/c.b64" --request-id "$rid" 2> "${WORK}/replay.err" || rc=$?; test "$rc" -eq 1; }
+    && grep -q 'a replay' "${WORK}/replay.err"
+    && bash "${FIXTURES}/live/keycloak-down.sh" "${WORK}/kc"

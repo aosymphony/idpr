@@ -1,15 +1,15 @@
 ---
 kind: design
 topic: identity
-translated_from: {source: md/design.md, sha256: f3bf36b446895455cd9faf2a3abf1a7d56c4a30538448117a832b3aa0ac32d26, lang: de}
+translated_from: {source: md/design.md, sha256: 52f504927fa8c6fc3c322748c2d58db2384cde60f0e97d9d815444f17e4bb21b, lang: de}
 ---
 
 # idpr – Designdokument
 
-*Entworfen als ao-gate, umbenannt in idpr, um den Namen der Gates der Flotte zu vermeiden. Wie Phase 0 gebaut ist und wo sie von diesem Design abweicht, steht in [architecture.md](architecture.md).*
+*Das Design, nach dem idpr gebaut wurde. Was gebaut ist und wo es von dieser Seite abweicht, steht in [architecture.md](architecture.md); was nicht gebaut ist, steht in [plans.md](plans.md). Wo sich beide unterscheiden, gilt architecture.md.*
 
-**Status:** Entwurf v0.1 · **Datum:** 2026-11-21 · **Eigentümer:** aomation GmbH
-**Zielgruppe:** Claude Code (Implementierung), AO-Maintainer
+**Status:** gebaut, mit den dort genannten Abweichungen · **Eigentümer:** aomation GmbH
+**Zielgruppe:** AO-Maintainer
 **Verwandt:** `idra.md`, der mit AO ausgelieferte Identity-Provider und einer der Treiber von idpr.
 
 ---
@@ -37,7 +37,7 @@ idpr
 AO authorisation: RBAC / ABAC (always inside AO)
 ```
 
-Position in der AO-Architektur: idpr ist der **AM**-Teil (Authentifizierungsmanagement) von AO IAM (IAM → AM + AC). Die Autorisierung (**AC**: RBAC/ABAC) bleibt in AO. Mandantenkonfiguration, Tabelle der Identitätsverknüpfungen und Audit-Datensätze liegen in PostgreSQL, hinter der Rust-API-Schicht.
+Position in der AO-Architektur: idpr ist der **AM**-Teil (Authentifizierungsmanagement) von AO IAM (IAM → AM + AC). Die Autorisierung (**AC**: RBAC/ABAC) bleibt in AO. Das Design legte Mandantenkonfiguration, Tabelle der Identitätsverknüpfungen und Audit-Datensätze in PostgreSQL; gebaut sind Dateien: die Konfiguration von idpr, der Kontospeicher von op/usrm und eine verkettete Audit-Datei.
 
 ### Ziele
 - Jeder AO-Dienst authentifiziert auf dieselbe Weise, egal welchen IdP der Mandant nutzt.
@@ -143,7 +143,7 @@ Toolchain: Rust **1.100.0** (der Pin der Flotte in `rust-toolchain.toml` jedes R
 | Client | Ablauf | Hinweise |
 |---|---|---|
 | AO-Web-GUIs | Authorization Code + PKCE über ein **Backend-for-Frontend**; der Browser hält nur ein HttpOnly-Sitzungscookie | Tokens erreichen nie JavaScript im Browser |
-| AO-APIs (Dienst zu Dienst im Auftrag eines Benutzers) | Bearer-Access-Token, von idpr geprüft; Zielgruppe pro AO-Dienst | Token Exchange (RFC 8693), wo der IdP es unterstützt, sonst von idpr ausgestellte interne Tokens |
+| AO-APIs (Dienst zu Dienst im Auftrag eines Benutzers) | Bearer-Access-Token, von idpr geprüft; Zielgruppe pro AO-Dienst | Token Exchange (RFC 8693), wo der IdP es unterstützt, sonst von idpr ausgestellte interne Tokens (nicht gebaut) |
 | `aoex` | Device Authorization Grant (RFC 8628) | Freigabe im Browser beim IdP des Mandanten |
 | Automatisierung, Agenten, Workflows (`wfen`, `wlen`) | Client Credentials | keine Identität einer Person; getrennte Service-Principals |
 | Reine SAML-IdPs | SAML SP (`idpr-saml`) → idpr-Sitzung | AO-Dienste sehen trotzdem einen `AoPrincipal` |
@@ -165,7 +165,7 @@ Jeder Treiber bringt ein Standardprofil mit; Mandanten können es überschreiben
 
 | IdP | Gruppen aus | Rollen aus | Hinweise |
 |---|---|---|---|
-| idra | `groups` (Namen) | — | Gruppen bereits pro Client gefiltert |
+| idra | `groups` (Namen) | `roles` | |
 | Keycloak | `groups` (braucht einen Group-Membership-Mapper; voller Pfad oder Name) | `realm_access.roles`, `resource_access.<client>.roles` | das Manifest (§6) enthält die nötigen Mapper |
 | ZITADEL | — | `urn:zitadel:iam:org:project:<id>:roles` | Rollen mit Rollenname als Schlüssel |
 | Entra ID | `groups` (Objekt-IDs) | `roles` (App-Rollen) | Gruppen-IDs → Namen über Graph oder eine Zuordnung des Mandanten; **Group Overage**: Trägt das Token nur einen Verweis, Mitgliedschaften über Graph holen |
@@ -202,14 +202,14 @@ SMS- und E-Mail-Codes zählen in der AO-Richtlinie als zweiter Faktor nie über 
 
 | IdP | Wie die Stärke gemeldet wird | Zuordnung durch idpr |
 |---|---|---|
-| idra | `acr` = `urn:ao:acr:aal1/2/3`, `amr` (RFC 8176) | unverändert übernommen, gegen `amr` gegengeprüft |
+| idra | nur `amr` (`pwd`, `otp`, `mfa`), die Faktoren des Kontos; Rauthy stellt kein `acr` aus | `mfa` → AAL2; `pwd`, `otp` allein → AAL1 |
 | Keycloak | `acr` = Level of Authentication aus der Zuordnung „ACR to LoA“ des Authentifizierungsablaufs | Tabelle des Mandanten: LoA → AAL; das Manifest legt fest, welcher Ablaufschritt (WebAuthn passwortlos, X.509-Client-Zertifikat) welche LoA ergibt |
 | Entra ID | `amr`-Werte (zum Beispiel `pwd`, `mfa`, `rsa`, `fido`, `wia`) und `acrs` (Authentifizierungskontexte) | `fido` / zertifikatsbasiert → AAL3 nur, wenn ein Authentifizierungskontext vorliegt, der an eine phishing-resistente Authentifizierungsstärke gebunden ist; `mfa` → AAL2; sonst AAL1 |
 | ZITADEL | `amr` (zum Beispiel `user`, `mfa`, `hwk`, `swk`) | `hwk` → AAL3, wenn der Mandant der Schlüsselrichtlinie von ZITADEL vertraut, sonst AAL2; `mfa`/`swk` → AAL2 |
 | Generisches OIDC | `acr`/`amr` | Tabelle des Mandanten, Standard AAL1 |
 | SAML | `AuthnContextClassRef` | Tabelle des Mandanten; zum Beispiel Klassen X.509 / Smartcard → AAL3, PasswordProtectedTransport → AAL1 |
 
-*Die genauen Claim-Werte müssen in Phase 1 gegen jede IdP-Version geprüft werden; die Tabelle ist der Ausgangspunkt, nicht der Vertrag.*
+*Die Tabelle ist der Ausgangspunkt des Designs, nicht der Vertrag; die gebauten und geprüften Werte stehen in [providers.md](providers.md).*
 
 ### 5.3 Anforderungen pro Aktion
 AO-Berechtigungen tragen eine Anforderung an die Vertrauensstufe und ein Höchstalter der Authentifizierung:
@@ -239,7 +239,7 @@ Erfüllt die Sitzung die Anforderung nicht, antwortet idpr mit einer Step-up-Cha
 
 | IdP | Wie idpr mehr verlangt |
 |---|---|
-| idra | `acr_values=urn:ao:acr:aal3` + `max_age` |
+| idra | `acr_values` + `max_age`; Rauthy liest nur `max_age`, daher wird eine Anmeldung, die nicht reicht, abgelehnt |
 | Keycloak | `acr_values` mit der LoA, die der verlangten Stufe zugeordnet ist, + `max_age` |
 | Entra ID | `claims`-Anfrage nach dem Authentifizierungskontext (`acrs`), den der Mandant in Conditional Access an eine phishing-resistente Authentifizierungsstärke gebunden hat |
 | ZITADEL / generisch | `acr_values`, wenn unterstützt, sonst `prompt=login` + `max_age`, dann `amr` erneut prüfen |
@@ -332,23 +332,25 @@ mgmt_mode = "managed"
 
 ## 9. Phasen und Abnahmekriterien
 
-### Phase 0: Kern (≈ 2 Wochen)
-- `idpr-core`, `idpr-oidc` und `idpr-axum` existieren; ein AO-Dienst authentifiziert darüber.
-- Die Tabelle der Identitätsverknüpfungen liegt in PostgreSQL.
-- Der idra-Treiber funktioniert (gegen idra oder gegen Rauthy upstream, bis Phase 1 von idra fertig ist).
+*Die Phasen, wie sie entworfen wurden. Gebaut: die Crates und die sechs Treiber, der Step-up an der Kommandozeile, das Manifest mit Abweichung und Anwenden für Keycloak, ZITADEL und idra. Nicht gebaut oder nicht gelaufen: der Wechsel des Providers eines Bestands, diff und apply für Entra ID, ein Lauf gegen einen Entra-ID-Mandanten, ADFS und SimpleSAMLphp, der Penetrationstest.*
 
-### Phase 1: Enterprise-IdPs und Vertrauensstufe (≈ 4 Wochen)
+### Phase 0: Kern
+- `idpr-core`, `idpr-oidc` und `idpr-axum` existieren; ein AO-Dienst authentifiziert darüber.
+- Die Tabelle der Identitätsverknüpfungen liegt in PostgreSQL (gebaut: stattdessen der Kontospeicher von op/usrm).
+- Der idra-Treiber funktioniert.
+
+### Phase 1: Enterprise-IdPs und Vertrauensstufe
 - Treiber für Keycloak und Entra ID, einschließlich Group Overage von Entra.
 - Zuordnung der Vertrauensstufe nach §5.2, geprüft gegen aktuelle IdP-Versionen, mit Referenztests.
 - Anforderungen pro Aktion und Step-up (§5.3–5.4) funktionieren für idra, Keycloak und Entra ID.
 - `aoex usrm login` mit Device Flow und Step-up-Abfragen.
 
-### Phase 2: Verwaltungsebene (≈ 3 Wochen)
+### Phase 2: Verwaltungsebene
 - Erzeugung von Manifesten (YAML + Terraform) für idra, Keycloak und Entra ID.
 - Modus assisted (Abweichungsberichte) für Keycloak und Entra ID.
 - Modus managed für idra.
 
-### Phase 3: Breite (≈ 3–4 Wochen)
+### Phase 3: Breite
 - Treiber für ZITADEL und generisches OIDC.
 - SAML-Service-Provider (`idpr-saml`), getestet gegen ADFS und SimpleSAMLphp.
 - Modus managed für Keycloak.
@@ -357,8 +359,6 @@ mgmt_mode = "managed"
 ### Release idpr
 - Externer Penetrationstest für Token-Prüfung, Backend-for-Frontend, Step-up und Verwaltungsebene.
 - Tests gegen mindestens ein echtes bankähnliches Setup: Keycloak mit LDAP/AD-Backend und Entra ID mit Authentifizierungskontexten in Conditional Access.
-
-*Die Zeitschätzungen gehen von einem Entwickler aus, der mit Claude Code arbeitet; betrachten Sie sie als grob.*
 
 ---
 
@@ -380,5 +380,4 @@ mgmt_mode = "managed"
 1. **Interne Tokens:** Sollen AO-Dienste das Access-Token des IdP erhalten, oder soll idpr nach der Prüfung kurzlebige interne Tokens ausstellen? (Interne Tokens machen jeden Dienst unabhängig von den Token-Formaten der IdPs; empfohlen.)
 2. **Gruppennamen in Entra:** Objekt-IDs bei der Anmeldung über Graph auflösen oder von Mandanten eine Zuordnung ID → Name verlangen? (Graph braucht eine Leseberechtigung für das Verzeichnis, die viele Banken einschränken.)
 3. **Liste zugelassener Authenticators:** nur im IdP durchgesetzt oder auch von idpr geprüft, wo der IdP die AAGUID übergibt?
-4. **Richtlinien-Überschreibungen pro Mandant:** Darf ein Mandant die Standardanforderungen senken oder nur erhöhen?
-5. **Name:** `idpr` ist ein Arbeitsname.
+4. **Richtlinien-Überschreibungen pro Mandant:** entschieden: Ein Bestand darf eine Anforderung erhöhen, nie senken.

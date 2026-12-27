@@ -32,6 +32,16 @@ pub struct Discovery {
     pub mtls_endpoint_aliases: std::collections::BTreeMap<String, String>,
     pub acr_values_supported: Vec<String>,
     pub grant_types_supported: Vec<String>,
+    /// the scopes the provider says it knows
+    pub scopes_supported: Vec<String>,
+}
+
+/// WHERE AN ISSUER'S DISCOVERY DOCUMENT IS — the one name of the well-known
+/// path (OpenID Connect Discovery 1.0 §4), without a transport: a relying
+/// party with its own HTTP client fetches it and reads it with
+/// [`Discovery::from_json`].
+pub fn discovery_url(issuer: &str) -> String {
+    format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'))
 }
 
 impl Discovery {
@@ -60,7 +70,17 @@ impl Discovery {
             mtls_endpoint_aliases: d.get("mtls_endpoint_aliases").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| v.as_str().map(|v| (k.clone(), v.to_string()))).collect()).unwrap_or_default(),
             acr_values_supported: list("acr_values_supported"),
             grant_types_supported: list("grant_types_supported"),
+            scopes_supported: list("scopes_supported"),
         })
+    }
+
+    /// [`Discovery::from_json`] for a configuration written by hand: a
+    /// trailing `/` more or less than the document's is the same issuer.
+    /// Nothing else differs — and `issuer` is the document's own, which is
+    /// what the tokens carry and are checked against exactly.
+    pub fn from_json_configured(configured: &str, d: &Value) -> Result<Discovery> {
+        let own = d.get("issuer").and_then(Value::as_str).filter(|i| i.trim_end_matches('/') == configured.trim_end_matches('/'));
+        Self::from_json(own.unwrap_or(configured), d)
     }
 }
 
@@ -151,7 +171,7 @@ pub(crate) fn check_url(url: &str) -> Result<()> {
 #[cfg(feature = "http")]
 /// THE DISCOVERY of an issuer (`<issuer>/.well-known/openid-configuration`).
 pub async fn discover(client: &reqwest::Client, issuer: &str) -> Result<Discovery> {
-    let url = format!("{}/.well-known/openid-configuration", issuer.trim_end_matches('/'));
+    let url = discovery_url(issuer);
     check_url(&url)?;
     let r = client.get(&url).send().await.map_err(|e| IdprError::Provider(format!("{url}: {e}")))?;
     if !r.status().is_success() {
@@ -174,6 +194,25 @@ mod tests {
         assert!(matches!(Discovery::from_json("https://kc/realms/ao", &d), Err(IdprError::WrongIssuer { .. })));
         let d = json!({"issuer": "https://kc/realms/ao", "jwks_uri": "https://kc/certs", "acr_values_supported": ["0", "1"]});
         assert_eq!(Discovery::from_json("https://kc/realms/ao", &d).unwrap().acr_values_supported, vec!["0", "1"]);
+    }
+
+    #[test]
+    fn a_configured_issuer_may_differ_by_its_last_slash_only() {
+        let d = json!({"issuer": "https://kc/realms/ao/", "jwks_uri": "https://kc/certs", "scopes_supported": ["openid", "email"]});
+        for c in ["https://kc/realms/ao", "https://kc/realms/ao/"] {
+            let x = Discovery::from_json_configured(c, &d).unwrap();
+            assert_eq!((x.issuer.as_str(), x.scopes_supported.len()), ("https://kc/realms/ao/", 2), "{c}: the document's own");
+        }
+        for c in ["https://kc/realms/other", "https://kc/realms/ao/x", "http://kc/realms/ao"] {
+            assert!(matches!(Discovery::from_json_configured(c, &d), Err(IdprError::WrongIssuer { .. })), "{c}");
+        }
+        assert!(Discovery::from_json_configured("https://kc", &json!({"jwks_uri": "x"})).is_err(), "no issuer");
+    }
+
+    #[test]
+    fn the_document_stands_under_the_issuer() {
+        assert_eq!(discovery_url("https://kc/realms/ao/"), discovery_url("https://kc/realms/ao"));
+        assert_eq!(discovery_url("https://kc/realms/ao"), "https://kc/realms/ao/.well-known/openid-configuration");
     }
 
     #[test]

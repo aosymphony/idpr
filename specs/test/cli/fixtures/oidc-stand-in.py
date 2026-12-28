@@ -117,6 +117,11 @@ def serve(d: pathlib.Path, path: str, port: int, ttl: int):
         return {"access_token": at, "id_token": sign(d, idc, kid), "refresh_token": rt, "token_type": "DPoP" if jkt else "Bearer", "expires_in": ttl}
 
     class H(http.server.BaseHTTPRequestHandler):
+        def end_headers(self):
+            # HTTP/1.0 without it: the caller may use the connection again before it sees the close
+            self.send_header("Connection", "close")
+            super().end_headers()
+
         def log_message(self, *a):
             pass
 

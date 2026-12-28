@@ -36,7 +36,7 @@ pub fn users_file() -> PathBuf {
 
 /// The account store, read (missing: empty).
 pub fn read_store(path: &Path) -> Result<UserStore> {
-    match std::fs::read_to_string(path) {
+    match usrl_lib::users_text(path) {
         Ok(t) => toml::from_str(&t).map_err(|e| IdprError::Config(format!("{}: {e}", path.display()))),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(UserStore::default()),
         Err(e) => Err(IdprError::Config(format!("{}: {e}", path.display()))),

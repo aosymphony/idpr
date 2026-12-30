@@ -294,6 +294,25 @@ async fn stale_keys_serve_while_the_provider_is_down() {
     assert_eq!(f.count.load(Ordering::SeqCst), 2);
 }
 
+/// … but not without an end: a day after the last answer they are gone, and
+/// a provider that is away is not asked by every token.
+#[tokio::test(start_paused = true)]
+async fn stale_keys_end_and_a_provider_that_is_away_is_not_asked_by_every_token() {
+    let f = Fake::new(&["rsa1"]);
+    let v = validator(&f);
+    v.validate(&sign(Algorithm::RS256, "rsa1", &claims())).await.unwrap();
+    f.down.store(true, Ordering::SeqCst);
+    tokio::time::advance(Duration::from_secs(86_401)).await;
+    let before = f.count.load(Ordering::SeqCst);
+    for _ in 0..20 {
+        assert!(matches!(v.validate(&sign(Algorithm::RS256, "rsa1", &claims())).await, Err(IdprError::Provider(_))));
+    }
+    assert_eq!(f.count.load(Ordering::SeqCst), before + 1);
+    f.down.store(false, Ordering::SeqCst);
+    tokio::time::advance(Duration::from_secs(5)).await;
+    assert!(v.validate(&sign(Algorithm::RS256, "rsa1", &claims())).await.is_ok());
+}
+
 #[tokio::test]
 async fn no_keys_at_all_is_a_provider_error() {
     let f = Fake::new(&["rsa1"]);

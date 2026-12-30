@@ -691,29 +691,31 @@ impl SamlIdentity {
 }
 
 /// A REPLAY GUARD: an assertion id is consumed once, kept until its time
-/// window has passed (a file of `id expiry` lines, 0600).
+/// window has passed (a file of `id expiry` lines, 0600). One at a time over
+/// all processes; a list that cannot be read or written refuses the
+/// assertion, for nobody could say then that it is new.
 pub fn consume_once(file: &Path, assertion_id: &str, keep_secs: i64) -> Result<()> {
     if assertion_id.is_empty() {
         return Err(IdprError::Claim("the assertion has no ID".into()));
     }
+    let err = |e: std::io::Error| IdprError::Config(format!("{}: {e} — the assertion is refused, for its use before cannot be excluded", file.display()));
+    if let Some(d) = file.parent() {
+        std::fs::create_dir_all(d).map_err(err)?;
+    }
+    let _one = fndn_prim::durable::StoreLock::exclusive(file).map_err(err)?;
     let now = now_utc().unix_timestamp();
-    let text = std::fs::read_to_string(file).unwrap_or_default();
-    let mut keep: Vec<(String, i64)> = text.lines().filter_map(|l| l.split_once(' ')).filter_map(|(i, t)| t.trim().parse().ok().map(|t: i64| (i.to_string(), t))).filter(|(_, t)| *t > now).collect();
-    if keep.iter().any(|(i, _)| i == assertion_id) {
+    let text = match std::fs::read_to_string(file) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        r => r.map_err(err)?,
+    };
+    // a line without a readable end stays: only one that is past goes
+    let mut keep: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).filter(|l| l.split_once(' ').and_then(|(_, t)| t.trim().parse::<i64>().ok()).is_none_or(|t| t > now)).collect();
+    if keep.iter().any(|l| l.split(' ').next() == Some(assertion_id)) {
         return Err(IdprError::Claim("the assertion was used before (a replay)".into()));
     }
-    keep.push((assertion_id.to_string(), now + keep_secs));
-    if let Some(d) = file.parent() {
-        std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
-    }
-    let body: String = keep.iter().map(|(i, t)| format!("{i} {t}\n")).collect();
-    let tmp = file.with_extension("tmp");
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| IdprError::Config(format!("{}: {e}", tmp.display())))?;
-        f.write_all(body.as_bytes()).map_err(|e| IdprError::Config(e.to_string()))?;
-    }
-    std::fs::rename(&tmp, file).map_err(|e| IdprError::Config(format!("{}: {e}", file.display())))
+    let own = format!("{assertion_id} {}", now + keep_secs);
+    keep.push(&own);
+    fndn_prim::durable::atomic_write(file, format!("{}\n", keep.join("\n")).as_bytes(), 0o600).map_err(err)
 }
 
 #[cfg(test)]
@@ -795,6 +797,17 @@ mod tests {
         consume_once(&f, "_a1", 600).unwrap();
         assert!(consume_once(&f, "_a1", 600).is_err());
         consume_once(&f, "_a2", 600).unwrap();
+        // many at once: one of them uses it
+        let won = std::thread::scope(|s| {
+            let all: Vec<_> = (0..16).map(|_| s.spawn(|| consume_once(&f, "_race", 600).is_ok())).collect();
+            all.into_iter().map(|h| h.join().unwrap()).filter(|w| *w).count()
+        });
+        assert_eq!(won, 1);
+        assert!(consume_once(&f, "_a1", 600).is_err(), "the others stay on the list");
+        // a list that cannot be read is no empty list
+        std::fs::remove_file(&f).unwrap();
+        std::fs::create_dir(&f).unwrap();
+        assert!(consume_once(&f, "_new", 600).unwrap_err().to_string().contains("refused"));
         let _ = std::fs::remove_dir_all(d);
     }
 

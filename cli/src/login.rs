@@ -24,6 +24,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -54,17 +55,14 @@ pub fn token_file(provider: &str) -> PathBuf {
 }
 
 pub fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     if let Some(d) = f.parent() {
         if !d.exists() {
             std::fs::create_dir_all(d).map_err(|e| Fail(1, format!("{}: {e}", d.display())))?;
             let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
         }
     }
-    let tmp = f.with_extension("tmp");
-    let mut h = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| Fail(1, format!("{}: {e}", tmp.display())))?;
-    h.write_all(body.as_bytes()).map_err(|e| Fail(1, e.to_string()))?;
-    std::fs::rename(&tmp, f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
+    fndn_prim::durable::atomic_write(f, body.as_bytes(), 0o600).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
 }
 
 /// The kept login of a provider: refused when absent or readable by others.
@@ -81,6 +79,21 @@ fn read_kept(provider: &str) -> Result<(PathBuf, Value), Fail> {
 /// How long before its end a kept access token is renewed.
 const RENEW_BEFORE_SECS: i64 = 30;
 
+/// The kept access token when it still holds; none when it is to be renewed.
+fn holds(f: &Path, v: &Value) -> Result<Option<String>, Fail> {
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    if v.get("expires_at").and_then(Value::as_i64).is_some_and(|e| e <= now + RENEW_BEFORE_SECS) {
+        return Ok(None);
+    }
+    v.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(|t| Some(t.to_string())).ok_or_else(|| Fail(1, format!("{}: no access token", f.display())))
+}
+
+/// ONE RENEWAL AT A TIME: a refresh token works once, and a provider that
+/// sees it twice ends the whole login. Who waited reads what the first kept.
+fn renewing(f: &Path) -> Result<fndn_prim::durable::StoreLock, Fail> {
+    fndn_prim::durable::StoreLock::exclusive(f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
+}
+
 /// The kept access token of a provider (`--cached true`): refused when
 /// absent or readable by others; an ended one (or one ending within 30 s)
 /// is renewed with its kept refresh token (RFC 6749 §6) — the renewed
@@ -88,10 +101,14 @@ const RENEW_BEFORE_SECS: i64 = 30;
 /// a refresh token, or when the provider refuses the refresh, log in again.
 pub async fn cached_token(provider: &str) -> Result<String, Fail> {
     let (f, v) = read_kept(provider)?;
-    let now = time::OffsetDateTime::now_utc().unix_timestamp();
-    let ending = v.get("expires_at").and_then(Value::as_i64).is_some_and(|e| e <= now + RENEW_BEFORE_SECS);
-    if !ending {
-        return v.get("access_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string).ok_or_else(|| Fail(1, format!("{}: no access token", f.display())));
+    if let Some(t) = holds(&f, &v)? {
+        return Ok(t);
+    }
+    let _one = renewing(&f)?;
+    // another command may have renewed it meanwhile
+    let (f, v) = read_kept(provider)?;
+    if let Some(t) = holds(&f, &v)? {
+        return Ok(t);
     }
     let Some(rt) = v.get("refresh_token").and_then(Value::as_str).filter(|t| !t.is_empty()).map(str::to_string) else {
         return Err(Fail(1, format!("the kept token of '{provider}' has ended and no refresh token is kept — log in again")));
@@ -227,52 +244,72 @@ fn say_where(url_file: Option<&Path>, what: &str) -> Result<(), Fail> {
     Ok(())
 }
 
-/// One HTTP request on the listener: (method, path with query, body).
-fn accept_one(l: &TcpListener, deadline: Instant) -> Result<(std::net::TcpStream, String, String, String), Fail> {
-    l.set_nonblocking(true).map_err(|e| Fail(1, e.to_string()))?;
-    loop {
+/// A request of the browser: its connection, method, path with query, body.
+type Request = (std::net::TcpStream, String, String, String);
+
+/// The largest request read.
+const MAX_REQUEST: usize = 1 << 20;
+
+/// THE BROWSER'S REQUESTS, each when it is whole. Every connection is read
+/// on its own: a browser opens more than one and sends nothing on some.
+fn listen(l: TcpListener) -> Receiver<Result<Request, Fail>> {
+    let (tx, rx) = channel();
+    std::thread::spawn(move || loop {
         match l.accept() {
-            Ok((mut s, _)) => {
-                s.set_nonblocking(false).ok();
-                s.set_read_timeout(Some(Duration::from_secs(10))).ok();
-                let mut buf = Vec::new();
-                let mut chunk = [0u8; 8192];
-                // the head, then the body by Content-Length
-                loop {
-                    let n = s.read(&mut chunk).map_err(|e| Fail(1, format!("the browser's request: {e}")))?;
-                    if n == 0 {
-                        break;
+            Ok((s, _)) => {
+                let tx = tx.clone();
+                std::thread::spawn(move || {
+                    if let Some(r) = read_request(s) {
+                        let _ = tx.send(Ok(r));
                     }
-                    buf.extend_from_slice(&chunk[..n]);
-                    if let Some(end) = find(&buf, b"\r\n\r\n") {
-                        let head = String::from_utf8_lossy(&buf[..end]).to_string();
-                        let len = head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0))).unwrap_or(0);
-                        if len > 1 << 20 {
-                            return Err(Fail(1, "the browser's request is too large".into()));
-                        }
-                        while buf.len() < end + 4 + len {
-                            let n = s.read(&mut chunk).map_err(|e| Fail(1, format!("the browser's request: {e}")))?;
-                            if n == 0 {
-                                break;
-                            }
-                            buf.extend_from_slice(&chunk[..n]);
-                        }
-                        let mut first = head.lines().next().unwrap_or("").split_whitespace();
-                        let (m, p) = (first.next().unwrap_or("").to_string(), first.next().unwrap_or("").to_string());
-                        let body = String::from_utf8_lossy(&buf[end + 4..]).to_string();
-                        return Ok((s, m, p, body));
-                    }
-                }
+                });
             }
-            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
-                if Instant::now() > deadline {
-                    return Err(Fail(1, "no answer from the browser in time — start the login again".into()));
-                }
-                std::thread::sleep(Duration::from_millis(100));
+            Err(e) => {
+                let _ = tx.send(Err(Fail(1, e.to_string())));
+                return;
             }
-            Err(e) => return Err(Fail(1, e.to_string())),
         }
+    });
+    rx
+}
+
+/// The next request, waited for until `deadline`.
+fn next_request(l: &Receiver<Result<Request, Fail>>, deadline: Instant) -> Result<Request, Fail> {
+    match l.recv_timeout(deadline.saturating_duration_since(Instant::now())) {
+        Ok(r) => r,
+        Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => Err(Fail(1, "no answer from the browser in time — start the login again".into())),
     }
+}
+
+/// One HTTP request, whole; none for a connection that ends, stays silent
+/// or sends too much before.
+fn read_request(mut s: std::net::TcpStream) -> Option<Request> {
+    s.set_read_timeout(Some(Duration::from_secs(10))).ok()?;
+    let mut buf = Vec::new();
+    let mut chunk = [0u8; 8192];
+    let mut more = |s: &mut std::net::TcpStream, buf: &mut Vec<u8>| -> Option<()> {
+        let n = s.read(&mut chunk).ok().filter(|n| *n > 0)?;
+        buf.extend_from_slice(&chunk[..n]);
+        (buf.len() <= MAX_REQUEST).then_some(())
+    };
+    let end = loop {
+        if let Some(end) = find(&buf, b"\r\n\r\n") {
+            break end;
+        }
+        more(&mut s, &mut buf)?;
+    };
+    let head = String::from_utf8_lossy(&buf[..end]).to_string();
+    let len = match head.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>())) {
+        Some(n) => n.ok().filter(|n| *n <= MAX_REQUEST)?,
+        None => 0,
+    };
+    while buf.len() < end + 4 + len {
+        more(&mut s, &mut buf)?;
+    }
+    let mut first = head.lines().next().unwrap_or("").split_whitespace();
+    let (m, p) = (first.next().unwrap_or("").to_string(), first.next().unwrap_or("").to_string());
+    let body = String::from_utf8_lossy(&buf[end + 4..]).to_string();
+    Some((s, m, p, body))
 }
 
 fn find(h: &[u8], n: &[u8]) -> Option<usize> {
@@ -345,8 +382,9 @@ pub fn code(o: &LoginOpts) -> Result<(), Fail> {
     say_where(o.url_file, &start.url)?;
     eprintln!("open this address in a browser to log in at {} ({}):\n{}", e.provider.name, e.provider.issuer, start.url);
     let deadline = Instant::now() + Duration::from_secs(o.timeout.max(10));
+    let l = listen(l);
     let query = loop {
-        let (s, _m, p, _b) = accept_one(&l, deadline)?;
+        let (s, _m, p, _b) = next_request(&l, deadline)?;
         if !p.starts_with(&path) {
             answer(s, false, "not the login's address");
             continue;
@@ -405,6 +443,7 @@ pub fn logout(provider_name: Option<&str>, revoke: bool) -> Result<(), Fail> {
         println!("no kept token of {name}");
         return Ok(());
     }
+    let _one = renewing(&f)?;
     let revoked = if revoke {
         match read_kept(&name) {
             Ok((_, v)) => match crate::runtime()?.block_on(revoke_kept(&name, &v)) {
@@ -530,8 +569,9 @@ pub fn saml(o: &LoginOpts, force: bool) -> Result<(), Fail> {
     say_where(o.url_file, &start.url)?;
     eprintln!("open this address in a browser to log in at {}:\n{}", sp.idp_entity_id, start.url);
     let deadline = Instant::now() + Duration::from_secs(o.timeout.max(10));
+    let l = listen(l);
     let resp = loop {
-        let (s, m, p, body) = accept_one(&l, deadline)?;
+        let (s, m, p, body) = next_request(&l, deadline)?;
         if m != "POST" || !p.starts_with(&path) {
             answer(s, false, "not the assertion consumer's request");
             continue;
@@ -564,4 +604,50 @@ pub fn check_assertion(response_file: &Path, request_id: Option<&str>, unsolicit
     let (p, id) = consume(&cfg, &sp, &text, request_id.filter(|r| !r.is_empty()), unsolicited)?;
     show(&p, "saml (the account is the NameID's mapping)", json!({"signed": id.signed, "class": id.class, "assertion": id.assertion_id}), json_out);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A browser opens a second connection and sends nothing on it: the
+    /// login's request on the other one arrives all the same, at once.
+    #[test]
+    fn a_silent_connection_holds_no_login() {
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let at = l.local_addr().unwrap();
+        let l = listen(l);
+        let _silent = std::net::TcpStream::connect(at).unwrap();
+        let gone = std::net::TcpStream::connect(at).unwrap();
+        drop(gone);
+        let mut b = std::net::TcpStream::connect(at).unwrap();
+        b.write_all(b"POST /acs HTTP/1.1\r\nContent-Length: 4\r\n\r\na").unwrap();
+        b.write_all(b"=bc").unwrap();
+        let t0 = Instant::now();
+        let (s, m, p, body) = next_request(&l, Instant::now() + Duration::from_secs(30)).ok().expect("the request");
+        assert_eq!((m.as_str(), p.as_str(), body.as_str()), ("POST", "/acs", "a=bc"));
+        assert!(t0.elapsed() < Duration::from_secs(5));
+        answer(s, true, "done");
+        assert!(next_request(&l, Instant::now() + Duration::from_millis(50)).is_err(), "the time is a limit");
+    }
+
+    /// Who waits for a renewal reads what the first one kept.
+    #[test]
+    fn a_token_renewed_meanwhile_is_not_renewed_again() {
+        let d = tempfile::tempdir().unwrap();
+        let f = d.path().join("kc.json");
+        let now = time::OffsetDateTime::now_utc().unix_timestamp();
+        assert_eq!(holds(&f, &json!({"access_token": "old", "expires_at": now + 5})).ok().unwrap(), None);
+        let one = renewing(&f).ok().expect("the lock");
+        std::thread::scope(|s| {
+            let second = s.spawn(|| {
+                let _one = renewing(&f).ok().expect("the lock");
+                holds(&f, &serde_json::from_str(&std::fs::read_to_string(&f).unwrap()).unwrap()).ok().unwrap()
+            });
+            std::thread::sleep(Duration::from_millis(100));
+            write_private(&f, &json!({"access_token": "new", "expires_at": now + 300}).to_string()).ok().unwrap();
+            drop(one);
+            assert_eq!(second.join().unwrap().as_deref(), Some("new"));
+        });
+    }
 }

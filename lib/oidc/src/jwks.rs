@@ -6,7 +6,11 @@
 //!   `min_refresh` or longer ago; otherwise the token is refused without a
 //!   fetch (a storm of made-up key ids costs nothing).
 //! - Expired keys are fetched again; when the fetch fails, the stale keys
-//!   still serve (the provider being down does not end every session).
+//!   still serve (the provider being down does not end every session), but
+//!   no longer than `max_ttl` after the provider last published them: a key
+//!   it withdrew meanwhile is not trusted without an end.
+//! - Without any key a fetch that failed is not repeated within
+//!   [`RETRY_WITHOUT_KEYS`]: the tokens that wait are refused at once.
 //! - One fetch at a time: the cache is behind a lock, so concurrent tokens
 //!   wait for the fetch in flight instead of starting their own.
 
@@ -18,6 +22,9 @@ use idpr_core::{IdprError, Result};
 use jsonwebtoken::jwk::{Jwk, JwkSet};
 use tokio::sync::Mutex;
 use tokio::time::Instant;
+
+/// Without any key: how long after a failed fetch the next is made.
+pub const RETRY_WITHOUT_KEYS: Duration = Duration::from_secs(5);
 
 /// Fetched keys and how long the provider says they hold.
 #[derive(Debug, Clone)]
@@ -71,6 +78,8 @@ struct State {
     keys: Option<JwkSet>,
     fresh_until: Option<Instant>,
     last_fetch: Option<Instant>,
+    /// when the provider last published the keys
+    published: Option<Instant>,
 }
 
 /// The cache.
@@ -85,7 +94,7 @@ pub struct JwksCache {
 
 impl JwksCache {
     pub fn new(source: Box<dyn JwksSource>, min_refresh: Duration, default_ttl: Duration, max_ttl: Duration) -> Self {
-        JwksCache { source, state: Mutex::new(State { keys: None, fresh_until: None, last_fetch: None }), min_refresh, default_ttl, max_ttl, fetches: AtomicUsize::new(0) }
+        JwksCache { source, state: Mutex::new(State { keys: None, fresh_until: None, last_fetch: None, published: None }), min_refresh, default_ttl, max_ttl, fetches: AtomicUsize::new(0) }
     }
 
     /// The cache with the defaults (30 s between refreshes, 5 min without a
@@ -106,6 +115,7 @@ impl JwksCache {
         let ttl = ks.max_age.unwrap_or(self.default_ttl).min(self.max_ttl);
         st.fresh_until = Some(now + ttl);
         st.keys = Some(ks.keys);
+        st.published = Some(now);
         Ok(())
     }
 
@@ -119,6 +129,13 @@ impl JwksCache {
         let mut st = self.state.lock().await;
         let stale = st.fresh_until.is_none_or(|t| now >= t);
         let may_fetch = st.last_fetch.is_none_or(|t| now.duration_since(t) >= self.min_refresh);
+        // stale keys end too: a provider away for longer than `max_ttl` vouches for nothing
+        if st.published.is_some_and(|t| now.duration_since(t) > self.max_ttl) && stale {
+            st.keys = None;
+        }
+        if st.keys.is_none() && st.last_fetch.is_some_and(|t| now.duration_since(t) < self.min_refresh.min(RETRY_WITHOUT_KEYS)) {
+            return Err(IdprError::Provider("the provider's keys could not be fetched a moment ago".into()));
+        }
         if st.keys.is_none() || (stale && may_fetch) {
             if let Err(e) = self.fetch_into(&mut st, now).await {
                 if st.keys.is_none() {

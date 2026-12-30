@@ -5,6 +5,7 @@
 name: show config
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show idpr's configuration in force: the file, the provider, the issuer, the audience, the key cache's timing
 runner: shell

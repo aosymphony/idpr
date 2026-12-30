@@ -5,6 +5,7 @@
 name: check token
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Check a provider's access token against the token rules: the algorithm on the allowlist (RS256, PS256, ES256, EdDSA), a key the provider published, the issuer and the audience exact, exp/nbf/iat within ±60 s, its kind (no ID token; `typ` `at+jwt` under `tokens.access_profile: rfc9068`) — an opaque token at the provider's introspection endpoint (RFC 7662, `tokens.introspection: true`)
 runner: shell

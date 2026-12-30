@@ -5,6 +5,7 @@
 name: list requirements
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the per-action requirements in force: the least level and the longest authentication age of each action or pattern, and the default
 runner: shell

@@ -5,6 +5,7 @@
 name: check assurance
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Check whether the caller's assurance meets an action's requirement; otherwise show the step-up answer (RFC 9470)
 runner: shell

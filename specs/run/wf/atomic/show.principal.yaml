@@ -5,6 +5,7 @@
 name: show principal
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show the caller as AO services see them: account, subject, groups, provider roles, assurance, session
 runner: shell

@@ -5,6 +5,7 @@
 name: list profiles
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the driver profiles and whether each is built
 runner: shell

@@ -5,6 +5,7 @@
 name: show profile
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show a driver profile: where the claims are, the assurance table, how the provider is asked for more
 runner: shell

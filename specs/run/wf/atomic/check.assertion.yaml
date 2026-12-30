@@ -5,6 +5,7 @@
 name: check assertion
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Check a SAML response from the estate's SAML provider: the signature by the provider's configured certificate covering the assertion, the issuer, the destination, the audience, the time window, the bearer confirmation, a first use — then the principal
 runner: shell

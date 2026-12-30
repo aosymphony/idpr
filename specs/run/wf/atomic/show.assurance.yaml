@@ -5,6 +5,7 @@
 name: show assurance
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Show the caller's assurance: the level (aal1–3), the methods, when they authenticated, and the provider's own words
 runner: shell

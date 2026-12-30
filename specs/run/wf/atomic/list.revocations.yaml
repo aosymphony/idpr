@@ -5,6 +5,7 @@
 name: list revocations
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   List the revocations in force on the token path: the subjects and sessions the provider ended (back-channel logout) or an operator revoked, when, until when, why
 runner: shell

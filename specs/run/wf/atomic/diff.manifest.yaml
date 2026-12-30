@@ -5,6 +5,7 @@
 name: diff manifest
 kind: atomic
 group: execute
+after_loss: repeatable
 description: |-
   Compare the identity provider with the manifest (assisted mode, read only): AO's clients, roles, groups, claim mappers and realm settings as the provider holds them against the manifest (Keycloak, ZITADEL)
 runner: shell

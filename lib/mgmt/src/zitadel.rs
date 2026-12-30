@@ -313,7 +313,7 @@ mod tests {
             let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
             let base_url = format!("http://{}", l.local_addr().unwrap());
             let served = tokio::spawn(async move { axum::serve(l, app).await });
-            let z = Zitadel { http: reqwest::Client::new(), base_url, token: "t".into(), org_id: None, secrets_dir: None };
+            let z = Zitadel { http: idpr_oidc::http_client(None, std::time::Duration::from_secs(10)).unwrap(), base_url, token: "t".into(), org_id: None, secrets_dir: None };
             match (z.apps("p1").await, want) {
                 (Ok(a), Some(n)) => assert_eq!((a.len(), s(&a[n - 1], "name")), (n, "app-249".to_string())),
                 (Err(e), None) => assert!(e.to_string().contains("same page"), "{e}"),

@@ -21,7 +21,6 @@
 //! contract is tested on both sides: `tests/usrl_contract.rs`); `aoex idpr
 //! revoke session` records by a logout token or by hand.
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::SystemTime;
@@ -160,13 +159,7 @@ impl RevocationList {
             all.push(r);
         }
         let body: String = all.iter().map(|x| format!("{}\n", serde_json::to_string(x).unwrap_or_default())).collect();
-        let tmp = self.path.with_extension("tmp");
-        {
-            let mut f = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&tmp).map_err(|e| IdprError::Config(format!("{}: {e}", tmp.display())))?;
-            f.write_all(body.as_bytes()).map_err(|e| IdprError::Config(e.to_string()))?;
-            f.sync_all().map_err(|e| IdprError::Config(e.to_string()))?;
-        }
-        std::fs::rename(&tmp, &self.path).map_err(|e| IdprError::Config(format!("{}: {e}", self.path.display())))?;
+        fndn_prim::durable::atomic_write(&self.path, body.as_bytes(), 0o600).map_err(|e| IdprError::Config(format!("{}: {e}", self.path.display())))?;
         if let Ok(mut c) = self.cache.lock() {
             c.0 = None;
         }
@@ -189,6 +182,7 @@ fn lock_file(f: &std::fs::File) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
 
     fn r(sub: Option<&str>, sid: Option<&str>, at: i64) -> Revocation {
         Revocation { iss: "https://kc/realms/ao".into(), sub: sub.map(str::to_string), sid: sid.map(str::to_string), at, until: now() + 3600, reason: "test".into() }

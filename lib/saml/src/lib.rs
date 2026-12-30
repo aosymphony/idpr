@@ -715,15 +715,7 @@ pub fn consume_once(file: &Path, assertion_id: &str, keep_secs: i64) -> Result<(
     }
     let own = format!("{assertion_id} {}", now + keep_secs);
     keep.push(&own);
-    // the lock is held: the name beside it is this writer's alone
-    let tmp = file.with_extension("tmp");
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        let _ = std::fs::remove_file(&tmp);
-        let mut f = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp).map_err(err)?;
-        f.write_all(format!("{}\n", keep.join("\n")).as_bytes()).and_then(|()| f.sync_all()).map_err(err)?;
-    }
-    std::fs::rename(&tmp, file).map_err(err)
+    fndn_prim::durable::atomic_write(file, format!("{}\n", keep.join("\n")).as_bytes(), 0o600).map_err(err)
 }
 
 #[cfg(test)]

@@ -55,19 +55,14 @@ pub fn token_file(provider: &str) -> PathBuf {
 }
 
 pub fn write_private(f: &Path, body: &str) -> Result<(), Fail> {
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    use std::os::unix::fs::PermissionsExt;
     if let Some(d) = f.parent() {
         if !d.exists() {
             std::fs::create_dir_all(d).map_err(|e| Fail(1, format!("{}: {e}", d.display())))?;
             let _ = std::fs::set_permissions(d, std::fs::Permissions::from_mode(0o700));
         }
     }
-    // a name of this process: two writers never share one
-    let tmp = f.with_extension(format!("tmp{}", std::process::id()));
-    let _ = std::fs::remove_file(&tmp);
-    let mut h = std::fs::OpenOptions::new().create_new(true).write(true).mode(0o600).open(&tmp).map_err(|e| Fail(1, format!("{}: {e}", tmp.display())))?;
-    h.write_all(body.as_bytes()).and_then(|()| h.sync_all()).map_err(|e| Fail(1, format!("{}: {e}", tmp.display())))?;
-    std::fs::rename(&tmp, f).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
+    fndn_prim::durable::atomic_write(f, body.as_bytes(), 0o600).map_err(|e| Fail(1, format!("{}: {e}", f.display())))
 }
 
 /// The kept login of a provider: refused when absent or readable by others.

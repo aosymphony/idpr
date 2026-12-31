@@ -149,10 +149,7 @@ impl RevocationList {
         if let Some(d) = self.path.parent() {
             std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
         }
-        use std::os::unix::fs::OpenOptionsExt;
-        let lock_path = self.path.with_extension("lock");
-        let lock = std::fs::OpenOptions::new().create(true).truncate(false).write(true).mode(0o600).open(&lock_path).map_err(|e| IdprError::Config(format!("{}: {e}", lock_path.display())))?;
-        lock_file(&lock)?;
+        let _held = fndn_prim::durable::StoreLock::of_file(&self.path).map_err(|e| IdprError::Config(format!("{}: {e}", self.path.display())))?;
         let mut all = self.read_file()?;
         if !all.iter().any(|x| x.iss == r.iss && x.sub == r.sub && x.sid == r.sid && x.at >= r.at) {
             all.retain(|x| !(x.iss == r.iss && x.sub == r.sub && x.sid == r.sid));
@@ -165,18 +162,6 @@ impl RevocationList {
         }
         Ok(())
     }
-}
-
-fn lock_file(f: &std::fs::File) -> Result<()> {
-    use std::os::fd::AsRawFd;
-    extern "C" {
-        fn flock(fd: i32, op: i32) -> i32;
-    }
-    // LOCK_EX = 2; released when the file is closed
-    if unsafe { flock(f.as_raw_fd(), 2) } != 0 {
-        return Err(IdprError::Config(format!("the revocation list's lock: {}", std::io::Error::last_os_error())));
-    }
-    Ok(())
 }
 
 #[cfg(test)]

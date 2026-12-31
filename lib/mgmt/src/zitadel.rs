@@ -44,6 +44,9 @@ fn strs(v: &Value, k: &str) -> Vec<String> {
     v.get(k).and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).map(str::to_string).collect()).unwrap_or_default()
 }
 
+/// How many rows one page of a search is asked for.
+const PAGE: usize = 1000;
+
 const CODE: &str = "OIDC_GRANT_TYPE_AUTHORIZATION_CODE";
 const DEVICE: &str = "OIDC_GRANT_TYPE_DEVICE_CODE";
 const REFRESH: &str = "OIDC_GRANT_TYPE_REFRESH_TOKEN";
@@ -132,24 +135,40 @@ impl Zitadel {
         json_of(r, &format!("{method} {path}")).await
     }
 
+    /// A SEARCH, WHOLE: page after page. A page given again never ends: an error.
+    async fn all(&self, path: &str) -> Result<Vec<Value>> {
+        let mut all: Vec<Value> = Vec::new();
+        let mut before = Vec::new();
+        loop {
+            let v = self.call(reqwest::Method::POST, path, &json!({"query": {"offset": all.len().to_string(), "limit": PAGE}})).await?;
+            let page = v.get("result").and_then(Value::as_array).cloned().unwrap_or_default();
+            if !page.is_empty() && page == before {
+                return Err(IdprError::Provider(format!("{path}: the same page came again — the list is not whole")));
+            }
+            all.extend(page.iter().cloned());
+            // an instance may give less than was asked for: how many there are is said beside the page
+            let total = v.pointer("/details/totalResult").and_then(|t| t.as_u64().or_else(|| t.as_str()?.parse().ok()));
+            if page.is_empty() || total.map_or(page.len() < PAGE, |t| all.len() as u64 >= t) {
+                return Ok(all);
+            }
+            before = page;
+        }
+    }
+
     async fn project(&self, name: &str) -> Result<Option<Value>> {
         let v = self.call(reqwest::Method::POST, "/projects/_search", &json!({"queries": [{"nameQuery": {"name": name, "method": "TEXT_QUERY_METHOD_EQUALS"}}]})).await?;
         Ok(v.get("result").and_then(Value::as_array).and_then(|a| a.iter().find(|p| s(p, "name") == name).cloned()))
     }
 
     async fn apps(&self, project: &str) -> Result<Vec<Value>> {
-        let v = self.call(reqwest::Method::POST, &format!("/projects/{project}/apps/_search"), &json!({"query": {"limit": 1000}})).await?;
-        Ok(v.get("result").and_then(Value::as_array).cloned().unwrap_or_default())
+        self.all(&format!("/projects/{project}/apps/_search")).await
     }
 
     fn keep_secret(&self, app: &str, secret: &str) -> Result<Option<PathBuf>> {
         let Some(d) = &self.secrets_dir else { return Ok(None) };
         std::fs::create_dir_all(d).map_err(|e| IdprError::Config(format!("{}: {e}", d.display())))?;
         let f = d.join(format!("zitadel-{app}.secret"));
-        use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
-        let mut h = std::fs::OpenOptions::new().create(true).write(true).truncate(true).mode(0o600).open(&f).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))?;
-        h.write_all(format!("{secret}\n").as_bytes()).map_err(|e| IdprError::Config(e.to_string()))?;
+        fndn_prim::durable::atomic_write(&f, format!("{secret}\n").as_bytes(), 0o600).map_err(|e| IdprError::Config(format!("{}: {e}", f.display())))?;
         Ok(Some(f))
     }
 }
@@ -176,8 +195,8 @@ impl Manager for Zitadel {
                 _ => None,
             })
             .collect();
-        let roles = self.call(reqwest::Method::POST, &format!("/projects/{pid}/roles/_search"), &json!({"query": {"limit": 1000}})).await?;
-        let roles: Vec<RoleSpec> = roles.get("result").and_then(Value::as_array).into_iter().flatten().map(|r| RoleSpec { name: s(r, "key"), description: s(r, "displayName") }).filter(|r| want.roles.iter().any(|w| w.name == r.name)).collect();
+        let roles = self.all(&format!("/projects/{pid}/roles/_search")).await?;
+        let roles: Vec<RoleSpec> = roles.iter().map(|r| RoleSpec { name: s(r, "key"), description: s(r, "displayName") }).filter(|r| want.roles.iter().any(|w| w.name == r.name)).collect();
         let apps = self.apps(&pid).await?;
         let mut clients = Vec::new();
         for c in &want.clients {
@@ -205,8 +224,8 @@ impl Manager for Zitadel {
             self.call(reqwest::Method::PUT, &format!("/projects/{pid}"), &json!({"name": want.realm, "projectRoleAssertion": flag("project_role_assertion"), "projectRoleCheck": flag("project_role_check")})).await?;
             done.push(format!("project {}: role assertion and check", want.realm));
         }
-        let have_roles = self.call(reqwest::Method::POST, &format!("/projects/{pid}/roles/_search"), &json!({"query": {"limit": 1000}})).await?;
-        let have_roles: Vec<String> = have_roles.get("result").and_then(Value::as_array).into_iter().flatten().map(|r| s(r, "key")).collect();
+        let have_roles = self.all(&format!("/projects/{pid}/roles/_search")).await?;
+        let have_roles: Vec<String> = have_roles.iter().map(|r| s(r, "key")).collect();
         let apps = self.apps(&pid).await?;
         for (kind, name) in objs {
             match kind.as_str() {
@@ -277,6 +296,30 @@ mod tests {
             let app = json!({"id": "1", "name": c.client_id, "oidcConfig": app_config(c)});
             let back = client_spec(&app, c);
             assert_eq!(&back, c, "{}", c.client_id);
+        }
+    }
+
+    /// An instance that gives at most 100 rows a page: the 250th app is found,
+    /// an instance that gives one page for ever is an error.
+    #[tokio::test]
+    async fn a_search_is_read_whole() {
+        for (honest, want) in [(true, Some(250)), (false, None)] {
+            let app = axum::Router::new().fallback(move |body: String| async move {
+                let from: usize = serde_json::from_str::<Value>(&body).unwrap()["query"]["offset"].as_str().unwrap().parse().unwrap();
+                let from = if honest { from } else { 0 };
+                let rows: Vec<Value> = (from..(from + 100).min(250)).map(|i| json!({"id": i.to_string(), "name": format!("app-{i}")})).collect();
+                json!({"details": {"totalResult": "250"}, "result": rows}).to_string()
+            });
+            let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let base_url = format!("http://{}", l.local_addr().unwrap());
+            let served = tokio::spawn(async move { axum::serve(l, app).await });
+            let z = Zitadel { http: idpr_oidc::http_client(None, std::time::Duration::from_secs(10)).unwrap(), base_url, token: "t".into(), org_id: None, secrets_dir: None };
+            match (z.apps("p1").await, want) {
+                (Ok(a), Some(n)) => assert_eq!((a.len(), s(&a[n - 1], "name")), (n, "app-249".to_string())),
+                (Err(e), None) => assert!(e.to_string().contains("same page"), "{e}"),
+                (r, w) => panic!("{r:?} instead of {w:?}"),
+            }
+            served.abort();
         }
     }
 }

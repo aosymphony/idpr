@@ -14,6 +14,8 @@ name = "aoex-idpr"
 path = "src/main.rs"
 
 [dependencies]
+# info and docs, alike in every family
+cli-about = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.89" }
 # the fleet's roots (fndn_prim::place)
 fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.89" }
 idpr-core.workspace = true

@@ -616,10 +616,10 @@ fn run(cli: Cli) -> Result<(), Fail> {
         Top::GenMan { out } => gen_man(&out),
         Top::GenSpecsCli { out } => gen_specs_cli(&out),
         Top::Info { json } => {
-            about::info(FAMILY, &Cli::command(), json);
+            about::info(&Cli::command(), json);
             Ok(())
         }
-        Top::Docs { name, json } => about::docs(FAMILY, name.as_deref(), json).map_err(|m| Fail(1, m)),
+        Top::Docs { name, json } => about::docs(name.as_deref(), json).map_err(|m| Fail(1, m)),
         Top::Show { cmd: ShowCmd::Principal { token, json } } => {
             let (p, link) = runtime()?.block_on(principal(&token))?;
             if json {

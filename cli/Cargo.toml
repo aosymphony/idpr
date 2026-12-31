@@ -15,9 +15,9 @@ path = "src/main.rs"
 
 [dependencies]
 # info and docs, alike in every family
-cli-about = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.92" }
+cli-about = { git = "https://github.com/aosymphony/clap.git", tag = "v1.1.93" }
 # the fleet's roots (fndn_prim::place)
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.92" }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.93" }
 idpr-core.workspace = true
 idpr-oidc.workspace = true
 idpr-user.workspace = true
@@ -37,7 +37,7 @@ time.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]
-fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.92", features = ["fixtures"] }
+fndn-prim = { git = "https://github.com/aosymphony/fndn.git", tag = "v1.1.93", features = ["fixtures"] }
 tempfile.workspace = true
 jsonwebtoken.workspace = true
 axum.workspace = true

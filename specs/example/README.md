@@ -57,7 +57,7 @@ aoex sdlc run example --family idpr --name check-token-negative-cases
 
 ## The fixture — `fixtures/oidc-stand-in.py`
 
-| Verb | What it does |
+| Command | What it does |
 |---|---|
 | `keygen DIR [--kid K]` | a throwaway RSA key of the run and its public JWKS |
 | `serve DIR [--path P] [--ttl S]` | an OpenID Connect provider on `127.0.0.1` (an ephemeral port): the discovery document and the keys; writes `DIR/url` and `DIR/pid`, ends by itself after `--ttl` seconds |

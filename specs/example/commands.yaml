@@ -37,9 +37,9 @@ commands:
     result: 'The text `"username": "anna"` and `"level": "aal1"`'
     proof: run
     scenario: saml-stand-in
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex idpr check assertion --response-file /srv/demo/r4.b64'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `InResponseTo`'
     proof: run
     scenario: saml-stand-in
@@ -51,7 +51,7 @@ commands:
     result: 'Exit 0: allowed; exit 1: a step-up is needed (the level is too low, the authentication too old, or its time unknown)'
     proof: run
     scenario: ao-session-assurance
-  - title: 'The provider''s token `aoex idpr login` kept for the caller'
+  - title: 'With the provider''s token `aoex idpr login` kept for the caller'
     call: 'aoex idpr check assurance --action proj.read --cached true'
     shows: '`--cached true`'
     proof: run
@@ -60,9 +60,9 @@ commands:
     call: 'aoex idpr check assurance --action prot.backup.delete --output json'
     shows: '`--output json`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex idpr check assurance --action wfen.queue.change'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `step-up needed: wfen.queue.change needs aal2 (default) — the level is aal1` and `insufficient_user_authentication`'
     proof: run
     scenario: ao-session-assurance
@@ -74,13 +74,13 @@ commands:
     result: 'The text `introspection (RFC 7662)`'
     proof: run
     scenario: token-kinds-stand-in
-  - title: 'The answer as JSON, for a script; The audience the token must carry'
+  - title: 'The answer as JSON, for a script; with the audience the token must carry'
     call: 'aoex idpr check token --token-file /srv/demo/delegated.jwt --audience orders --output json'
     shows: '`--audience`, `--output json`'
     result: 'The text `svc-gateway`'
     proof: run
     scenario: token-exchange-stand-in
-  - title: 'The provider''s token `aoex idpr login` kept for the caller'
+  - title: 'With the provider''s token `aoex idpr login` kept for the caller'
     call: 'aoex idpr check token --cached true'
     shows: '`--cached true`'
     proof: run
@@ -91,7 +91,7 @@ commands:
     proof: parsed
   - title: 'Refused: an ID token is no access token'
     call: 'aoex idpr check token --token-file /srv/demo/id.jwt'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `an ID token is no access token`'
     proof: run
     scenario: token-kinds-stand-in
@@ -104,7 +104,7 @@ commands:
     proof: run
     scenario: live-idra-manifest
     live: true
-  - title: 'The answer as JSON, for a script; The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr''s `app.realm`'
+  - title: 'The answer as JSON, for a script; with the realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr''s `app.realm`'
     call: 'aoex idpr diff manifest --realm ao-tf --cli-client ao-cli --redirect http://192.0.2.10:8975/callback --output json'
     shows: '`--realm`, `--cli-client`, `--redirect`, `--output json`'
     proof: run
@@ -127,7 +127,7 @@ commands:
     shows: '`--output json`'
     proof: run
     scenario: info-docs-config-assurance
-  - title: 'By its name'
+  - title: 'The one with this name'
     call: 'aoex idpr docs --name commands'
     shows: '`--name`'
     proof: run
@@ -184,7 +184,7 @@ commands:
     shows: '`--timeout`, `--url-file`'
     proof: run
     scenario: logins-stand-in
-  - title: 'The least level the login must prove; The longest time since the authentication'
+  - title: 'With the least level the login must prove; with the longest time since the authentication'
     call: 'aoex idpr login code --min aal3 --max-age 5m --timeout 30 --url-file /srv/demo/up.url'
     shows: '`--min`, `--max-age`'
     result: 'The text `the login came back short: aal3 asked, aal2 proven`'
@@ -211,9 +211,9 @@ commands:
     shows: '`--url-file`'
     proof: run
     scenario: logins-stand-in
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex idpr login device --timeout 20 --url-file /srv/demo/w.url'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `invalid_client`'
     proof: run
     scenario: live-keycloak-clients
@@ -226,7 +226,7 @@ commands:
     proof: run
     scenario: live-keycloak-saml-encrypted
     live: true
-  - title: 'The least level the login must prove'
+  - title: 'With the least level the login must prove'
     call: 'aoex idpr login saml --min aal3 --timeout 30 --url-file /srv/demo/authn.url'
     shows: '`--min`'
     proof: run
@@ -254,18 +254,18 @@ commands:
     shows: 'the shortest call'
     proof: run
     scenario: profiles-requirements-manifest
-  - title: 'The command line''s client'
+  - title: 'With the command line''s client'
     call: 'aoex idpr render manifest --cli-client ao-cli'
     shows: '`--cli-client`'
     result: 'The text `resource "zitadel_application_oidc" "app_ao_cli"`'
     proof: run
     scenario: profiles-requirements-manifest
-  - title: 'A redirect address of the login client; write the result to a file or directory'
+  - title: 'With a redirect address of the login client; write the result to a file or directory'
     call: 'aoex idpr render manifest --redirect ''https://ao.example.org/*'' --out /srv/demo/manifest.yaml'
     shows: '`--redirect`, `--out`'
     proof: run
     scenario: profiles-requirements-manifest
-  - title: 'The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr''s `app.realm`'
+  - title: 'With the realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr''s `app.realm`'
     call: 'aoex idpr render manifest --realm ao-tf --cli-client ao-cli --redirect http://192.0.2.10:8975/callback --out /srv/demo/main.tf'
     shows: '`--realm`'
     proof: run
@@ -276,13 +276,13 @@ commands:
     call: 'aoex idpr request token'
     shows: 'the shortest call'
     proof: parsed
-  - title: 'Read the provider''s token from this file; The audience the new token is for'
+  - title: 'Read the provider''s token from this file; set the audience'
     call: 'aoex idpr request token --token-file /srv/demo/anna.jwt --audience orders --out /srv/demo/orders.jwt'
     shows: '`--token-file`, `--audience`, `--out`'
     result: 'The text `exchanged at op: a access_token (Bearer), 120 s`'
     proof: run
     scenario: token-exchange-stand-in
-  - title: 'The answer as JSON, for a script; The acting party''s token'
+  - title: 'The answer as JSON, for a script; with the acting party''s token'
     call: 'aoex idpr request token --token-file /srv/demo/anna.jwt --actor-token-file /srv/demo/gateway.jwt --audience orders --out /srv/demo/delegated.jwt --output json'
     shows: '`--actor-token-file`, `--output json`'
     result: 'The text `"issued_token_type": "urn:ietf:params:oauth:token-type:access_token"`'
@@ -294,9 +294,9 @@ commands:
     result: 'The text `would exchange at op`'
     proof: run
     scenario: token-exchange-stand-in
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex idpr request token --token-file /srv/demo/anna.jwt --audience orders'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `--out FILE`'
     proof: run
     scenario: token-exchange-stand-in
@@ -314,14 +314,14 @@ commands:
     result: 'What it would do; nothing is changed'
     proof: run
     scenario: session-revocation-stand-in
-  - title: 'The provider''s session id whose tokens are refused; give the reason, for the record'
+  - title: 'With the provider''s session id whose tokens are refused; give the reason, for the record'
     call: 'aoex idpr revoke session --sid s-9 --reason ''incident 7'''
     shows: '`--sid`, `--reason`'
     proof: run
     scenario: session-revocation-stand-in
-  - title: 'A call that is refused'
+  - title: 'A call that ends with an error'
     call: 'aoex idpr revoke session --logout-token-file /srv/demo/nonce.jwt'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `nonce`'
     proof: run
     scenario: session-revocation-stand-in
@@ -342,7 +342,7 @@ commands:
     proof: parsed
   - title: 'Refused: the identity file has no OpenID Connect provider — name one'
     call: 'aoex idpr show assurance --token-file /srv/demo/some.jwt --output json'
-    shows: 'a call the command does not accept'
+    shows: 'a call that fails'
     result: 'The text `the identity file has no OpenID Connect provider — name one`'
     proof: run
     scenario: info-docs-config-assurance
@@ -365,7 +365,7 @@ commands:
     result: 'The text `the AO session''s record: amr pwd otp → aal2`'
     proof: run
     scenario: ao-session-assurance
-  - title: 'The provider''s token `aoex idpr login` kept for the caller; the answer as JSON, for a script'
+  - title: 'With the provider''s token `aoex idpr login` kept for the caller'
     call: 'aoex idpr show principal --cached true --output json'
     shows: '`--cached true`, `--output json`'
     result: 'The text `"username": "anna"`'

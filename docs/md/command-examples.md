@@ -103,7 +103,7 @@ Shows: `--token-file`. Checked against the command's parameters.
 aoex idpr show assurance --token-file /srv/demo/some.jwt --output json
 ```
 
-Shows: a call the command does not accept. Result: The text `the identity file has no OpenID Connect provider — name one`. Tested in [`info-docs-config-assurance`](../../specs/test/cli/wf/info-docs-config-assurance.yaml).
+Shows: a call that fails. Result: The text `the identity file has no OpenID Connect provider — name one`. Tested in [`info-docs-config-assurance`](../../specs/test/cli/wf/info-docs-config-assurance.yaml).
 
 ### idpr show config
 
@@ -133,7 +133,7 @@ aoex idpr diff manifest
 
 Result: The text `clients.ao-fleet`. Tested in [`live-idra-manifest`](../../specs/test/cli/wf/live-idra-manifest.yaml) (needs the real system).
 
-**The answer as JSON, for a script; The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr's `app.realm`**
+**The answer as JSON, for a script; with the realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr's `app.realm`**
 
 ```sh
 aoex idpr diff manifest \
@@ -163,7 +163,7 @@ aoex idpr show principal
 
 Result: The text `the AO session's record: amr pwd otp → aal2`. Tested in [`ao-session-assurance`](../../specs/test/cli/wf/ao-session-assurance.yaml).
 
-**The provider's token `aoex idpr login` kept for the caller; the answer as JSON, for a script**
+**With the provider's token `aoex idpr login` kept for the caller**
 
 ```sh
 aoex idpr show principal --cached true --output json
@@ -289,13 +289,13 @@ aoex idpr check assertion --response-file /srv/demo/r1.b64 --request-id _req-che
 
 Shows: `--output json`. Result: The text `"username": "anna"` and `"level": "aal1"`. Tested in [`saml-stand-in`](../../specs/test/cli/wf/saml-stand-in.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex idpr check assertion --response-file /srv/demo/r4.b64
 ```
 
-Shows: a call the command does not accept. Result: The text `InResponseTo`. Tested in [`saml-stand-in`](../../specs/test/cli/wf/saml-stand-in.yaml).
+Shows: a call that fails. Result: The text `InResponseTo`. Tested in [`saml-stand-in`](../../specs/test/cli/wf/saml-stand-in.yaml).
 
 ### idpr check assurance
 
@@ -307,7 +307,7 @@ aoex idpr check assurance --action proj.read
 
 Result: Exit 0: allowed; exit 1: a step-up is needed (the level is too low, the authentication too old, or its time unknown). Tested in [`ao-session-assurance`](../../specs/test/cli/wf/ao-session-assurance.yaml).
 
-**The provider's token `aoex idpr login` kept for the caller**
+**With the provider's token `aoex idpr login` kept for the caller**
 
 ```sh
 aoex idpr check assurance --action proj.read --cached true
@@ -323,13 +323,13 @@ aoex idpr check assurance --action prot.backup.delete --output json
 
 Shows: `--output json`. Checked against the command's parameters.
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex idpr check assurance --action wfen.queue.change
 ```
 
-Shows: a call the command does not accept. Result: The text `step-up needed: wfen.queue.change needs aal2 (default) — the level is aal1` and `insufficient_user_authentication`. Tested in [`ao-session-assurance`](../../specs/test/cli/wf/ao-session-assurance.yaml).
+Shows: a call that fails. Result: The text `step-up needed: wfen.queue.change needs aal2 (default) — the level is aal1` and `insufficient_user_authentication`. Tested in [`ao-session-assurance`](../../specs/test/cli/wf/ao-session-assurance.yaml).
 
 ### idpr check token
 
@@ -341,7 +341,7 @@ aoex idpr check token --token-file /srv/demo/anna.opaque
 
 Shows: `--token-file`. Result: The text `introspection (RFC 7662)`. Tested in [`token-kinds-stand-in`](../../specs/test/cli/wf/token-kinds-stand-in.yaml).
 
-**The answer as JSON, for a script; The audience the token must carry**
+**The answer as JSON, for a script; with the audience the token must carry**
 
 ```sh
 aoex idpr check token --token-file /srv/demo/delegated.jwt --audience orders --output json
@@ -349,7 +349,7 @@ aoex idpr check token --token-file /srv/demo/delegated.jwt --audience orders --o
 
 Shows: `--audience`, `--output json`. Result: The text `svc-gateway`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
 
-**The provider's token `aoex idpr login` kept for the caller**
+**With the provider's token `aoex idpr login` kept for the caller**
 
 ```sh
 aoex idpr check token --cached true
@@ -371,7 +371,7 @@ Shows: `--ca-file`. Checked against the command's parameters.
 aoex idpr check token --token-file /srv/demo/id.jwt
 ```
 
-Shows: a call the command does not accept. Result: The text `an ID token is no access token`. Tested in [`token-kinds-stand-in`](../../specs/test/cli/wf/token-kinds-stand-in.yaml).
+Shows: a call that fails. Result: The text `an ID token is no access token`. Tested in [`token-kinds-stand-in`](../../specs/test/cli/wf/token-kinds-stand-in.yaml).
 
 ## Run
 
@@ -385,7 +385,7 @@ aoex idpr login code --timeout 30 --url-file /srv/demo/code.url
 
 Shows: `--timeout`, `--url-file`. Tested in [`logins-stand-in`](../../specs/test/cli/wf/logins-stand-in.yaml).
 
-**The least level the login must prove; The longest time since the authentication**
+**With the least level the login must prove; with the longest time since the authentication**
 
 ```sh
 aoex idpr login code --min aal3 --max-age 5m --timeout 30 --url-file /srv/demo/up.url
@@ -427,13 +427,13 @@ aoex idpr login device --timeout 30 --url-file /srv/demo/device.url
 
 Shows: `--url-file`. Tested in [`logins-stand-in`](../../specs/test/cli/wf/logins-stand-in.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex idpr login device --timeout 20 --url-file /srv/demo/w.url
 ```
 
-Shows: a call the command does not accept. Result: The text `invalid_client`. Tested in [`live-keycloak-clients`](../../specs/test/cli/wf/live-keycloak-clients.yaml) (needs the real system).
+Shows: a call that fails. Result: The text `invalid_client`. Tested in [`live-keycloak-clients`](../../specs/test/cli/wf/live-keycloak-clients.yaml) (needs the real system).
 
 ### idpr apply manifest
 
@@ -471,7 +471,7 @@ aoex idpr login saml --timeout 60 --url-file /srv/demo/authn.url
 
 Shows: `--timeout`, `--url-file`. Tested in [`live-keycloak-saml-encrypted`](../../specs/test/cli/wf/live-keycloak-saml-encrypted.yaml) (needs the real system).
 
-**The least level the login must prove**
+**With the least level the login must prove**
 
 ```sh
 aoex idpr login saml --min aal3 --timeout 30 --url-file /srv/demo/authn.url
@@ -517,7 +517,7 @@ aoex idpr render manifest
 
 Tested in [`profiles-requirements-manifest`](../../specs/test/cli/wf/profiles-requirements-manifest.yaml).
 
-**The command line's client**
+**With the command line's client**
 
 ```sh
 aoex idpr render manifest --cli-client ao-cli
@@ -525,7 +525,7 @@ aoex idpr render manifest --cli-client ao-cli
 
 Shows: `--cli-client`. Result: The text `resource "zitadel_application_oidc" "app_ao_cli"`. Tested in [`profiles-requirements-manifest`](../../specs/test/cli/wf/profiles-requirements-manifest.yaml).
 
-**A redirect address of the login client; write the result to a file or directory**
+**With a redirect address of the login client; write the result to a file or directory**
 
 ```sh
 aoex idpr render manifest --redirect 'https://ao.example.org/*' --out /srv/demo/manifest.yaml
@@ -533,7 +533,7 @@ aoex idpr render manifest --redirect 'https://ao.example.org/*' --out /srv/demo/
 
 Shows: `--redirect`, `--out`. Tested in [`profiles-requirements-manifest`](../../specs/test/cli/wf/profiles-requirements-manifest.yaml).
 
-**The realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr's `app.realm`**
+**With the realm (Keycloak), project (ZITADEL) or tenant (Entra ID) (default: idpr's `app.realm`**
 
 ```sh
 aoex idpr render manifest \
@@ -565,7 +565,7 @@ aoex idpr revoke session --logout-token-file /srv/demo/logout.form --dry-run tru
 
 Shows: `--dry-run`. Result: What it would do; nothing is changed. Tested in [`session-revocation-stand-in`](../../specs/test/cli/wf/session-revocation-stand-in.yaml).
 
-**The provider's session id whose tokens are refused; give the reason, for the record**
+**With the provider's session id whose tokens are refused; give the reason, for the record**
 
 ```sh
 aoex idpr revoke session --sid s-9 --reason 'incident 7'
@@ -573,13 +573,13 @@ aoex idpr revoke session --sid s-9 --reason 'incident 7'
 
 Shows: `--sid`, `--reason`. Tested in [`session-revocation-stand-in`](../../specs/test/cli/wf/session-revocation-stand-in.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex idpr revoke session --logout-token-file /srv/demo/nonce.jwt
 ```
 
-Shows: a call the command does not accept. Result: The text `nonce`. Tested in [`session-revocation-stand-in`](../../specs/test/cli/wf/session-revocation-stand-in.yaml).
+Shows: a call that fails. Result: The text `nonce`. Tested in [`session-revocation-stand-in`](../../specs/test/cli/wf/session-revocation-stand-in.yaml).
 
 ### idpr request token
 
@@ -591,7 +591,7 @@ aoex idpr request token
 
 Checked against the command's parameters.
 
-**Read the provider's token from this file; The audience the new token is for**
+**Read the provider's token from this file; set the audience**
 
 ```sh
 aoex idpr request token --token-file /srv/demo/anna.jwt --audience orders --out /srv/demo/orders.jwt
@@ -599,7 +599,7 @@ aoex idpr request token --token-file /srv/demo/anna.jwt --audience orders --out 
 
 Shows: `--token-file`, `--audience`, `--out`. Result: The text `exchanged at op: a access_token (Bearer), 120 s`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
 
-**The answer as JSON, for a script; The acting party's token**
+**The answer as JSON, for a script; with the acting party's token**
 
 ```sh
 aoex idpr request token \
@@ -624,13 +624,13 @@ aoex idpr request token \
 
 Shows: `--dry-run`. Result: The text `would exchange at op`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
 
-**A call that is refused**
+**A call that ends with an error**
 
 ```sh
 aoex idpr request token --token-file /srv/demo/anna.jwt --audience orders
 ```
 
-Shows: a call the command does not accept. Result: The text `--out FILE`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
+Shows: a call that fails. Result: The text `--out FILE`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
 
 ## Settings & reference
 
@@ -652,7 +652,7 @@ aoex idpr docs --output json
 
 Shows: `--output json`. Tested in [`info-docs-config-assurance`](../../specs/test/cli/wf/info-docs-config-assurance.yaml).
 
-**By its name**
+**The one with this name**
 
 ```sh
 aoex idpr docs --name commands

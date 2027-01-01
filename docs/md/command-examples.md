@@ -5,7 +5,7 @@ title: IDPR — examples of every command
 
 # IDPR: examples of every command
 
-21 commands, 66 examples. Find the task in the list, copy the call, change the names.
+21 commands, 65 examples. Find the task in the list, copy the call, change the names.
 
 Names, paths and addresses are examples (`example.com`, `192.0.2.x`, `/srv/demo`). A secret is always a reference (`safe://…`, `file:…`, `env:…`), never a value.
 
@@ -97,7 +97,7 @@ aoex idpr show assurance --token-file /etc/aoex/keys/demo.token
 
 Shows: `--token-file`. Checked against the command's parameters.
 
-**A call that is refused**
+**Refused: the identity file has no OpenID Connect provider — name one**
 
 ```sh
 aoex idpr show assurance --token-file /srv/demo/some.jwt --output json
@@ -336,18 +336,18 @@ Shows: a call the command does not accept. Result: The text `step-up needed: wfe
 **Check a provider's access token against the token rules**
 
 ```sh
-aoex idpr check token
+aoex idpr check token --token-file /srv/demo/anna.opaque
 ```
 
-Result: Exit 0: valid (the verified claims' summary is shown, never the token); exit 1: refused, with the rule it broke. Checked against the command's parameters.
+Shows: `--token-file`. Result: The text `introspection (RFC 7662)`. Tested in [`token-kinds-stand-in`](../../specs/test/cli/wf/token-kinds-stand-in.yaml).
 
-**The answer as JSON, for a script; Read the provider's token from this file**
+**The answer as JSON, for a script; The audience the token must carry**
 
 ```sh
 aoex idpr check token --token-file /srv/demo/delegated.jwt --audience orders --output json
 ```
 
-Shows: `--token-file`, `--audience`, `--output json`. Result: The text `svc-gateway`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
+Shows: `--audience`, `--output json`. Result: The text `svc-gateway`. Tested in [`token-exchange-stand-in`](../../specs/test/cli/wf/token-exchange-stand-in.yaml).
 
 **The provider's token `aoex idpr login` kept for the caller**
 
@@ -550,14 +550,6 @@ Shows: `--realm`. Tested in [`live-keycloak-terraform`](../../specs/test/cli/wf/
 ### idpr revoke session
 
 **Refuse the provider's tokens of a person or a session on the token path**
-
-```sh
-aoex idpr revoke session
-```
-
-Checked against the command's parameters.
-
-**The provider's logout token**
 
 ```sh
 aoex idpr revoke session --logout-token-file /srv/demo/logout.form

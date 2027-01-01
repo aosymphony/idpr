@@ -69,13 +69,14 @@ commands:
     refused: true
   check token:
   - title: 'Check a provider''s access token against the token rules'
-    call: 'aoex idpr check token'
-    shows: 'the shortest call'
-    result: 'Exit 0: valid (the verified claims'' summary is shown, never the token); exit 1: refused, with the rule it broke'
-    proof: parsed
-  - title: 'The answer as JSON, for a script; Read the provider''s token from this file'
+    call: 'aoex idpr check token --token-file /srv/demo/anna.opaque'
+    shows: '`--token-file`'
+    result: 'The text `introspection (RFC 7662)`'
+    proof: run
+    scenario: token-kinds-stand-in
+  - title: 'The answer as JSON, for a script; The audience the token must carry'
     call: 'aoex idpr check token --token-file /srv/demo/delegated.jwt --audience orders --output json'
-    shows: '`--token-file`, `--audience`, `--output json`'
+    shows: '`--audience`, `--output json`'
     result: 'The text `svc-gateway`'
     proof: run
     scenario: token-exchange-stand-in
@@ -302,10 +303,6 @@ commands:
     refused: true
   revoke session:
   - title: 'Refuse the provider''s tokens of a person or a session on the token path'
-    call: 'aoex idpr revoke session'
-    shows: 'the shortest call'
-    proof: parsed
-  - title: 'The provider''s logout token'
     call: 'aoex idpr revoke session --logout-token-file /srv/demo/logout.form'
     shows: '`--logout-token-file`'
     result: 'The text `back-channel logout lt-1`'
@@ -343,7 +340,7 @@ commands:
     call: 'aoex idpr show assurance --token-file /etc/aoex/keys/demo.token'
     shows: '`--token-file`'
     proof: parsed
-  - title: 'A call that is refused'
+  - title: 'Refused: the identity file has no OpenID Connect provider — name one'
     call: 'aoex idpr show assurance --token-file /srv/demo/some.jwt --output json'
     shows: 'a call the command does not accept'
     result: 'The text `the identity file has no OpenID Connect provider — name one`'
